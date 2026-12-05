@@ -58,6 +58,9 @@ fn all_binaries_are_discovered() {
                     .iter()
                     .map(|t| (t.at, t.table, t.count))
                     .collect(),
+                unaligned_functions: hints.unaligned_functions,
+                flat_segments: hints.flat_segments,
+                dos_paths: hints.dos_paths,
                 use_relocs,
                 ..Options::default()
             };

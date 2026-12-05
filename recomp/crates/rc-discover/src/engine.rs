@@ -217,6 +217,13 @@ pub struct Options {
     pub jump_tables: Vec<(u32, u32, u32)>,
     /// Try to decode leftover gaps as functions (dead or only indirectly reachable code).
     pub gap_functions: bool,
+    /// Functions are not aligned (Watcom): gap candidates also right after a `ret` or zero fill.
+    pub unaligned_functions: bool,
+    /// Segment overrides other than `fs` and `gs` are ordinary (Watcom's `cs:` and `es:`), not
+    /// a sign of data decoded as code.
+    pub flat_segments: bool,
+    /// The binary carries code of a DOS build (port I/O): such instructions are plausible.
+    pub dos_paths: bool,
     /// Use the base relocations (DLLs) as exact pointer information. Off only to validate
     /// the heuristics against them.
     pub use_relocs: bool,
@@ -231,6 +238,9 @@ impl Default for Options {
             data: Vec::new(),
             jump_tables: Vec::new(),
             gap_functions: true,
+            unaligned_functions: false,
+            flat_segments: false,
+            dos_paths: false,
             use_relocs: true,
         }
     }
@@ -437,9 +447,22 @@ fn falls_through(f: Flow) -> bool {
 
 /// Instructions that do not occur in MSVC 6 user-mode code: a candidate that decodes to one
 /// of them is data.
-fn suspicious(i: &Instruction) -> bool {
+fn suspicious(i: &Instruction, flat_segments: bool, dos_paths: bool) -> bool {
+    // Port I/O in a binary that carries a DOS build's code (lifted as traps if ever run).
+    if dos_paths
+        && matches!(
+            i.mnemonic(),
+            Mnemonic::In | Mnemonic::Out | Mnemonic::Cli | Mnemonic::Sti
+        )
+    {
+        return false;
+    }
     if i.is_privileged() {
         return true;
+    }
+    // Far pointers loaded into ES or DS (Watcom's runtime), with flat segments.
+    if flat_segments && matches!(i.mnemonic(), Mnemonic::Les | Mnemonic::Lds) {
+        return false;
     }
     if matches!(
         i.mnemonic(),
@@ -471,10 +494,28 @@ fn suspicious(i: &Instruction) -> bool {
     ) {
         return true;
     }
-    if matches!(
-        i.segment_prefix(),
-        Register::ES | Register::CS | Register::SS | Register::DS | Register::GS
-    ) {
+    // A segment override is rare in flat code, except that Watcom puts `cs:` on its calls and
+    // jumps through the import table (`call dword ptr cs:[__imp_X]`): there it is plausible.
+    let flat = flat_segments
+        && matches!(
+            i.segment_prefix(),
+            Register::ES | Register::CS | Register::SS | Register::DS
+        );
+    let watcom_import = i.segment_prefix() == Register::CS
+        && matches!(
+            i.flow_control(),
+            FlowControl::IndirectCall | FlowControl::IndirectBranch
+        )
+        && i.op0_kind() == OpKind::Memory
+        && i.memory_base() == Register::None
+        && i.memory_index() == Register::None;
+    if !watcom_import
+        && !flat
+        && matches!(
+            i.segment_prefix(),
+            Register::ES | Register::CS | Register::SS | Register::DS | Register::GS
+        )
+    {
         return true;
     }
     if i.has_xacquire_prefix() || i.has_xrelease_prefix() {
@@ -713,7 +754,10 @@ impl<'a> Engine<'a> {
             let Some(insn) = decode_at(self.img, va) else {
                 return self.conflict(va, "invalid instruction", trusted);
             };
-            if !trusted && (suspicious(&insn) || (first && insn.mnemonic() == Mnemonic::Nop)) {
+            if !trusted
+                && (suspicious(&insn, self.opts.flat_segments, self.opts.dos_paths)
+                    || (first && insn.mnemonic() == Mnemonic::Nop))
+            {
                 return Err(format!("implausible instruction at {va:#x}"));
             }
             let len = insn.len() as u32;
@@ -894,6 +938,8 @@ impl<'a> Engine<'a> {
                     && i.memory_base() == Register::None
                 {
                     self.jump_table(i, va, trusted)?
+                } else if let Some((from, idx, disp, bytes)) = self.register_table(i, va) {
+                    self.jump_table_of(va, from, idx, disp, bytes, trusted)?
                 } else {
                     Flow::JmpInd
                 }
@@ -1101,8 +1147,66 @@ impl<'a> Engine<'a> {
     }
 
     fn jump_table(&mut self, i: &Instruction, va: u32, trusted: bool) -> Result<Flow, String> {
-        let disp = i.memory_displacement32();
-        let (mut bound, index_table) = self.table_bound(va, i.memory_index());
+        self.jump_table_of(
+            va,
+            va,
+            i.memory_index(),
+            i.memory_displacement32(),
+            false,
+            trusted,
+        )
+    }
+
+    /// A jump through a register loaded from a table just before (Watcom's switches):
+    /// `mov reg, [idx*4 + table]; jmp reg`, or with a byte offset already scaled,
+    /// `mov reg, [off + table]; jmp reg`. The load's address, the index register, the table
+    /// and whether the index is a byte offset.
+    fn register_table(&self, i: &Instruction, va: u32) -> Option<(u32, Register, u32, bool)> {
+        let reg = i.op0_register().full_register32();
+        let p = self.prev(va)?;
+        let m = decode_at(self.img, p)?;
+        if m.mnemonic() != Mnemonic::Mov
+            || m.op0_kind() != OpKind::Register
+            || m.op0_register().full_register32() != reg
+            || m.op1_kind() != OpKind::Memory
+            || m.memory_size() != MemorySize::UInt32
+            || m.segment_prefix() != Register::None
+        {
+            return None;
+        }
+        let disp = m.memory_displacement32();
+        if !self.img.relocs.is_empty()
+            && !self
+                .img
+                .relocs
+                .contains(&(p + u32::from(m.len() as u8) - 4))
+        {
+            return None; // the table's address is no relocated pointer
+        }
+        match (m.memory_base(), m.memory_index(), m.memory_index_scale()) {
+            (Register::None, idx, 4) if idx != Register::None => Some((p, idx, disp, false)),
+            (base, Register::None, _) if base != Register::None => Some((p, base, disp, true)),
+            _ => None,
+        }
+    }
+
+    /// A jump table used by the jump at `va`: indexed by `idx` (a byte offset when `bytes`),
+    /// bounded by what comes before `from`.
+    fn jump_table_of(
+        &mut self,
+        va: u32,
+        from: u32,
+        idx: Register,
+        disp: u32,
+        bytes: bool,
+        trusted: bool,
+    ) -> Result<Flow, String> {
+        let (mut bound, mut index_table) = self.table_bound(from, idx);
+        if bytes {
+            // A byte offset: `and idx, 0xc` reaches 4 entries, `cmp idx, 12; ja` too.
+            bound = bound.map(|(n, k)| ((n - 1) / 4 + 1, k));
+            index_table = None;
+        }
         let mut table = disp;
         if let Some(&(_, t, n)) = self.opts.jump_tables.iter().find(|h| h.0 == va) {
             bound = Some((n, Bound::Hint));
@@ -1685,6 +1789,19 @@ impl<'a> Engine<'a> {
                         starts.push(q);
                     }
                     q += 16;
+                }
+                if self.opts.unaligned_functions {
+                    // Right after a `ret` or after zero fill, at any address.
+                    for q in p + 1..e {
+                        let (prev, here) = (self.img.byte(q - 1), self.img.byte(q));
+                        if (prev == Some(0xc3) || (prev == Some(0) && here != Some(0)))
+                            && q % 16 != 0
+                        {
+                            starts.push(q);
+                        }
+                    }
+                    starts.sort_unstable();
+                    starts.dedup();
                 }
                 for q in starts {
                     if self.sp.get(q) != Some(UNK) || !self.try_candidate(q, Source::Gap, q) {

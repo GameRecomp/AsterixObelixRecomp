@@ -302,6 +302,18 @@ pub struct DiscoverHints {
     /// Switch tables that analysis cannot bound: `jmp` at `at`, `count` dword entries at `table`.
     #[serde(default)]
     pub jump_tables: Vec<JumpTableHint>,
+    /// Functions follow each other without alignment, with zero fill between some (Watcom):
+    /// the gap filler also tries a function right after a `ret` or a run of zeros.
+    #[serde(default)]
+    pub unaligned_functions: bool,
+    /// Segment overrides other than `fs` and `gs` are ordinary code (Watcom's `cs:` on switch
+    /// tables in the code, `es:` in its string routines): no sign of data decoded as code.
+    #[serde(default)]
+    pub flat_segments: bool,
+    /// The binary carries a DOS build's code beside the Windows one (port I/O, `cli`/`sti`):
+    /// plausible instructions, lifted as traps should they ever run.
+    #[serde(default)]
+    pub dos_paths: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

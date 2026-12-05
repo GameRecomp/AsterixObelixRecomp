@@ -65,6 +65,9 @@ pub fn options(known: Option<&Known>) -> Options {
             .iter()
             .map(|t| (t.at, t.table, t.count))
             .collect();
+        o.unaligned_functions = h.unaligned_functions;
+        o.flat_segments = h.flat_segments;
+        o.dos_paths = h.dos_paths;
     }
     o
 }
