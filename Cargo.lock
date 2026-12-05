@@ -45,6 +45,7 @@ dependencies = [
  "rc-manifest",
  "rc-platform",
  "rc-runtime",
+ "resvg",
  "sha2",
 ]
 

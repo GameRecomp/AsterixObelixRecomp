@@ -5,9 +5,28 @@
 use std::path::PathBuf;
 
 include!("build_info.rs");
+include!("build_res.rs");
 
 fn main() {
     build_info(&["src"]);
+    // Windows: the program's icon and file information.
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
+        let svg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/icons/asterix.svg");
+        println!("cargo:rerun-if-changed={}", svg.display());
+        let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("resources.o");
+        windows_resources(
+            &std::fs::read(&svg).expect("tools/icons/asterix.svg"),
+            &FileInfo {
+                version: env!("CARGO_PKG_VERSION"),
+                description: "Astérix & Obélix",
+                product: "AsterixObelixRecomp",
+                file_name: "asterix.exe",
+                comments: "Astérix & Obélix, recompiled from your own copy",
+                copyright: "AsterixObelixRecomp contributors, MIT License",
+            },
+            &out,
+        );
+    }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../generated/asterix");
     let set = root.join("set.rs");
     println!("cargo:rerun-if-changed={}", set.display());

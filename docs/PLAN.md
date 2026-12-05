@@ -217,7 +217,9 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [x] The page's whole flow in headless Firefox (`tools/web-test/flow.html` on a site from `tools/build-web`):
       the ISO read and converted by `rc-web` in a worker (5 s), stored in the browser, played by `play.html`
 - [ ] The player's input, gamepads and Web Audio checked in a real browser (by hand)
-- [ ] Windows x86-64 and ARM64: the shell with SDL3 linked statically, the program's icon and file information
+- [ ] Windows x86-64 and ARM64: the shell with SDL3 linked statically (templates.yml) run on Windows
+- [x] The Windows program's icon and file information, written by the build script in Rust (TechnoMageRecomp's
+      `build_res.rs`)
 - [ ] Linux x86-64 and ARM64: an AppImage with the desktop entry and AppStream metadata, built on the oldest
       Ubuntu runner
 - [ ] macOS: an app bundle with a universal shell (Apple silicon and Intel)
