@@ -50,7 +50,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | M5  | Picture and input | 🔶 | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
 | M6  | Sound and music | 🔶 | DirectSound effects; the MIDI music (MCI) played by a SoundFont synthesizer (`rustysynth`). |
 | M7  | In game | ⬜ | Every level can be played through; settings and progress kept. |
-| M8  | Converter and platforms | ⬜ | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS and browser builds. |
+| M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS and browser builds. |
 | M9  | **Release v1.0** | ⬜ | Played through on Linux, Windows and in the browser; release notes. |
 
 ### M0 – Foundation
@@ -186,8 +186,9 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 
 - [ ] `recomp download asterix multi` from the fixed archive.org URL, size and SHA-256 checked; `recomp convert`
       builds with cargo into `out/asterix/`
-- [ ] Native code from the converter: a package's `data/code-<target>-obelixw.exe.bin` (Cranelift) with
-      `data/game`; `RC_NO_GENERATED` builds the template shell; `recomp convert --system linux` end to end
+- [x] Native code from the converter: a package's `data/code-<target>-obelixw.exe.bin` (Cranelift) with
+      `data/game`; `RC_NO_GENERATED` builds the template shell; `recomp convert --system linux` end to end: the
+      ISO to a 44 MiB package in 2.5 s, which plays the first level as the compiled build does (the same frame)
 - [ ] CI: audit, fmt, clippy, tests on Linux, Windows and macOS, the wasm crates; the Pages workflow (the page and
       the templates) and the release workflow (the converters), SDL3 built from source on every runner
 - [ ] Converter page (`web/`, `rc-web`): the ISO downloaded from archive.org (`/cors/`) or the user's own copy

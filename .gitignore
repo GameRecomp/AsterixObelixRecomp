@@ -33,3 +33,4 @@
 *.BNK
 *.hlp
 *.386
+/templates/
