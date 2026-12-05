@@ -6,6 +6,8 @@
 resolver = "2"
 members = [
   "recomp/crates/*",
+  "runtime",
+  "runtime/abi",
 ]
 
 [workspace.package]
