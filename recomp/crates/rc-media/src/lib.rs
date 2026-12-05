@@ -612,14 +612,42 @@ fn open_installer(
     ))
 }
 
+/// Where a CD's InstallShield cabinet is (the root, or a folder in it such as `disk1/`: the
+/// prefix of its path) and its header: `DATA1.HDR`, or for the old format without one the start
+/// of `DATA1.CAB` ([`iscab::header_len`]).
+fn installshield_dir(img: &mut iso::Iso) -> Result<Option<(String, Vec<u8>)>> {
+    let mut dirs: Vec<String> = img
+        .entries()
+        .iter()
+        .filter_map(|e| {
+            let (dir, name) = match e.path.rsplit_once('/') {
+                Some((d, n)) => (format!("{d}/"), n),
+                None => (String::new(), e.path.as_str()),
+            };
+            (name.eq_ignore_ascii_case("DATA1.CAB") && dir.matches('/').count() <= 1).then_some(dir)
+        })
+        .collect();
+    dirs.sort_by_key(|d| (d.len(), d.clone())); // the root first
+    let Some(dir) = dirs.into_iter().next() else {
+        return Ok(None);
+    };
+    if let Some(h) = img.find(&format!("{dir}DATA1.HDR")) {
+        return Ok(Some((dir, img.read_entry(h)?)));
+    }
+    let cab = img.find(&format!("{dir}DATA1.CAB")).expect("found above");
+    let len = iscab::header_len(&mut img.open_entry(cab))?;
+    let mut hdr = vec![0u8; len];
+    img.open_entry(cab).read_exact(&mut hdr)?;
+    Ok(Some((dir, hdr)))
+}
+
 /// A CD image: its InstallShield setup, its installer program, or the files on it.
 fn open_cd(r: Box<dyn ReadSeek>) -> Result<(MediaType, Box<dyn Archive>)> {
     let mut img = iso::Iso::from_reader(r)?;
-    if let (Some(h), Some(_)) = (img.find("DATA1.HDR"), img.find("DATA1.CAB")) {
-        let hdr = img.read_entry(h)?;
+    if let Some((dir, hdr)) = installshield_dir(&mut img)? {
         // DATA1.CAB, DATA2.CAB, … as far as they go.
         let mut volumes = Vec::new();
-        while let Some(v) = img.find(&format!("DATA{}.CAB", volumes.len() + 1)) {
+        while let Some(v) = img.find(&format!("{dir}DATA{}.CAB", volumes.len() + 1)) {
             volumes.push(v);
         }
         let readers = img

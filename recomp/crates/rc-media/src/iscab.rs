@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! InstallShield 5, 6 and 7 cabinet readers (`DATA1.HDR` + `DATA1.CAB`, `DATA2.CAB`, …), as used on
-//! the German Cultures Gold CD (5), the Russian Sacked CD (6) and the German TechnoMage cover CD (7). Files may span volumes. Other
-//! versions are reported as unsupported.
+//! the German Cultures Gold CD (5), the Russian Sacked CD (6) and the German TechnoMage cover CD (7),
+//! and the older format of the early InstallShield 5 (version field `0x01000004`, the Astérix &
+//! Obélix CD): no `.hdr`, the header at the start of `DATA1.CAB` ([`header_len`]), version 5's
+//! layout. Files may span volumes. Other versions are reported as unsupported.
 //!
 //! Compressed file data is a sequence of chunks, each a little-endian u16 length followed
-//! by that many bytes of raw DEFLATE. Obfuscated files are de-obfuscated first. Version 6 keeps
+//! by that many bytes of raw DEFLATE; in the old format one raw DEFLATE stream without lengths
+//! (the compressor's sync flushes, `00 00 FF FF`, where the newer format starts a chunk). Obfuscated files are de-obfuscated first. Version 6 keeps
 //! 64-bit sizes and an MD5 per file (checked here) and may link a file to another one's data.
 
 use crate::md5::Md5;
@@ -46,6 +49,8 @@ struct VolumeHeader {
 }
 
 pub struct Cabinet {
+    /// The old format: compressed data as one DEFLATE stream.
+    old: bool,
     /// `DATA1.CAB`, `DATA2.CAB`, … (`None`: not available).
     volumes: Vec<Option<(Box<dyn ReadSeek>, VolumeHeader)>>,
     entries: Vec<Entry>,
@@ -59,6 +64,35 @@ fn major_version(v: u32) -> u32 {
         2 | 4 => (v & 0xffff) / 100,
         _ => 0,
     }
+}
+
+/// The old format (`0x01000004`): version 1's encoding with a major version of 0.
+fn is_old(v: u32) -> bool {
+    v >> 24 == 1 && major_version(v) == 0
+}
+
+/// How many bytes at the start of a cabinet volume hold its header (the common header, the
+/// cabinet descriptor and the file table after it): for the old format, whose header is not in
+/// a `.hdr` of its own.
+pub fn header_len(volume: &mut dyn ReadSeek) -> Result<usize> {
+    let mut common = [0u8; 0x14];
+    volume.seek(SeekFrom::Start(0))?;
+    volume.read_exact(&mut common)?;
+    if le32(&common, 0)? != SIGNATURE {
+        return format_err("not an InstallShield cabinet (signature)");
+    }
+    let (b, size) = (le32(&common, 0x0c)? as usize, le32(&common, 0x10)? as usize);
+    let mut desc = [0u8; 0x1c];
+    volume.seek(SeekFrom::Start(b as u64))?;
+    volume.read_exact(&mut desc)?;
+    // The file table: its offset in the descriptor, and the larger of its two sizes.
+    let table = le32(&desc, 0x0c)? as usize;
+    let table_size = le32(&desc, 0x14)?.max(le32(&desc, 0x18)?) as usize;
+    let len = (b + size).max(b + table + table_size);
+    if len > 64 << 20 {
+        return format_err("implausible cabinet header size");
+    }
+    Ok(len)
 }
 
 fn le64(b: &[u8], o: usize) -> Result<u64> {
@@ -76,8 +110,11 @@ impl Cabinet {
         if le32(hdr, 0)? != SIGNATURE {
             return format_err("not an InstallShield header (signature)");
         }
-        let major = major_version(le32(hdr, 4)?);
-        // Version 7 (the German TechnoMage cover CD) keeps version 6's layout.
+        let version = le32(hdr, 4)?;
+        let old = is_old(version);
+        // The old format and version 7 (the German TechnoMage cover CD) keep the layout of
+        // versions 5 and 6.
+        let major = if old { 5 } else { major_version(version) };
         if !(5..=7).contains(&major) {
             return Err(Error::Unsupported(format!(
                 "InstallShield cabinet version {major} (only 5, 6 and 7)"
@@ -215,6 +252,7 @@ impl Cabinet {
             vols.push(Some((r, h)));
         }
         Ok(Cabinet {
+            old,
             volumes: vols,
             entries,
             files,
@@ -279,6 +317,8 @@ impl Cabinet {
         let written = if f.flags & FLAG_COMPRESSED == 0 {
             sum.write_all(&raw)?;
             raw.len() as u64
+        } else if self.old {
+            inflate_stream(&raw, &mut sum)?
         } else {
             inflate_chunks(&raw, &mut sum)?
         };
@@ -371,6 +411,31 @@ fn inflate_chunks(mut data: &[u8], out: &mut dyn Write) -> Result<u64> {
     Ok(total)
 }
 
+/// Decode one raw DEFLATE stream (the old format's), which may end without a final block, into
+/// `out`. Returns the number of bytes written.
+fn inflate_stream(mut input: &[u8], out: &mut dyn Write) -> Result<u64> {
+    let mut total = 0u64;
+    let mut buf = vec![0u8; 1 << 16];
+    let mut z = Decompress::new(false);
+    loop {
+        let (before_in, before_out) = (z.total_in(), z.total_out());
+        let status = z
+            .decompress(input, &mut buf, FlushDecompress::Sync)
+            .map_err(|e| Error::Format(format!("deflate: {e}")))?;
+        let used = (z.total_in() - before_in) as usize;
+        let produced = (z.total_out() - before_out) as usize;
+        input = &input[used..];
+        out.write_all(&buf[..produced])?;
+        total += produced as u64;
+        match status {
+            Status::StreamEnd => break,
+            _ if used == 0 && produced == 0 => break, // the input used up
+            _ => {}
+        }
+    }
+    Ok(total)
+}
+
 impl Archive for Cabinet {
     fn entries(&self) -> &[Entry] {
         &self.entries
@@ -430,6 +495,9 @@ mod tests {
         assert_eq!(major_version(0x0100_5201), 5); // Cultures Gold
         assert_eq!(major_version(0x0200_0258), 6);
         assert_eq!(major_version(0x0700_0000), 0);
+        // The old format (Astérix & Obélix).
+        assert!(is_old(0x0100_0004));
+        assert!(!is_old(0x0100_5201));
     }
 
     #[test]
@@ -460,5 +528,35 @@ mod tests {
         let mut out = Vec::new();
         assert_eq!(inflate_chunks(&stream, &mut out).unwrap(), 43);
         assert_eq!(out, b"first chunk, first chunk, first chunksecond");
+    }
+
+    /// The old format: one stream, sync-flushed between chunks, without a final block.
+    #[test]
+    fn sync_flushed_stream() {
+        let mut c = Compress::new(Compression::default(), false);
+        let mut stream = vec![0u8; 512];
+        let mut n = 0;
+        for p in [&b"first chunk, first chunk, "[..], b"second"] {
+            c.compress(p, &mut stream[n..], FlushCompress::Sync)
+                .unwrap();
+            n = c.total_out() as usize;
+            assert_eq!(stream[n - 4..n], [0, 0, 0xff, 0xff]);
+        }
+        let mut out = Vec::new();
+        assert_eq!(inflate_stream(&stream[..n], &mut out).unwrap(), 32);
+        assert_eq!(out, b"first chunk, first chunk, second");
+    }
+
+    #[test]
+    fn old_header_length() {
+        let mut h = vec![0u8; 0x240];
+        h[..4].copy_from_slice(&SIGNATURE.to_le_bytes());
+        h[0x0c..0x10].copy_from_slice(&0x200u32.to_le_bytes());
+        h[0x10..0x14].copy_from_slice(&0xa55u32.to_le_bytes());
+        h[0x20c..0x210].copy_from_slice(&0xa2du32.to_le_bytes());
+        h[0x214..0x218].copy_from_slice(&0x8a8u32.to_le_bytes());
+        h[0x218..0x21c].copy_from_slice(&0x8a8u32.to_le_bytes());
+        assert_eq!(header_len(&mut std::io::Cursor::new(&h)).unwrap(), 0x14d5);
+        assert!(header_len(&mut std::io::Cursor::new(vec![0u8; 0x240])).is_err());
     }
 }
