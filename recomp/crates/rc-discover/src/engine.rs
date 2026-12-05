@@ -353,6 +353,9 @@ pub(crate) struct Engine<'a> {
     seh_cands: Vec<(u32, u32, u32)>,
     data_refs: Vec<u32>,
     tried: HashSet<u32>,
+    /// Addresses tried as gap candidates (a guess, under the strict rules): a pointer to one
+    /// found later is still tried, since a pointer is better evidence than a guess.
+    tried_gap: HashSet<u32>,
     work: Vec<u32>,
     /// Addresses right after calls that do not return.
     after_noret: HashSet<u32>,
@@ -452,7 +455,16 @@ fn suspicious(i: &Instruction, flat_segments: bool, dos_paths: bool) -> bool {
     if dos_paths
         && matches!(
             i.mnemonic(),
-            Mnemonic::In | Mnemonic::Out | Mnemonic::Cli | Mnemonic::Sti
+            Mnemonic::In
+                | Mnemonic::Out
+                | Mnemonic::Insb
+                | Mnemonic::Insw
+                | Mnemonic::Insd
+                | Mnemonic::Outsb
+                | Mnemonic::Outsw
+                | Mnemonic::Outsd
+                | Mnemonic::Cli
+                | Mnemonic::Sti
         )
     {
         return false;
@@ -571,6 +583,7 @@ impl<'a> Engine<'a> {
             seh_cands: Vec::new(),
             data_refs: Vec::new(),
             tried: HashSet::new(),
+            tried_gap: HashSet::new(),
             work: Vec::new(),
             after_noret: HashSet::new(),
             dead: Vec::new(),
@@ -1458,8 +1471,15 @@ impl<'a> Engine<'a> {
                 ));
                 false
             }
-            Some(UNK) if !self.tried.contains(&t) => {
-                self.tried.insert(t);
+            Some(UNK)
+                if !self.tried.contains(&t)
+                    && !(src == Source::Gap && self.tried_gap.contains(&t)) =>
+            {
+                if src == Source::Gap {
+                    self.tried_gap.insert(t);
+                } else {
+                    self.tried.insert(t);
+                }
                 self.begin();
                 self.add_func(t, src);
                 self.cand_entry = t;
@@ -1784,6 +1804,11 @@ impl<'a> Engine<'a> {
             }
             let mut p = s;
             while p < e {
+                // Watcom fills between functions with zeros (`unaligned_functions`).
+                if self.opts.unaligned_functions && self.img.byte(p) == Some(0) {
+                    p += 1;
+                    continue;
+                }
                 let n = self
                     .img
                     .tail(p)

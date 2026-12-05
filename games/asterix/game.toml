@@ -42,6 +42,8 @@ notes = "Linked 1999-10-12 by the Watcom linker 2.18 (Watcom C/C++ 11, register 
 unaligned_functions = true
 flat_segments = true
 dos_paths = true
+# The C runtime's copyright text sits in the code, without a terminating NUL.
+data = [{ start = 0x421e75, end = 0x421ee0 }]
 
 [[binary]]
 name = "LOADPATS.EXE"

@@ -306,7 +306,8 @@ pub struct DiscoverHints {
     #[serde(default)]
     pub jump_tables: Vec<JumpTableHint>,
     /// Functions follow each other without alignment, with zero fill between some (Watcom):
-    /// the gap filler also tries a function right after a `ret` or a run of zeros.
+    /// the gap filler also tries a function right after a `ret` or a run of zeros, and takes zeros
+    /// at a gap's start for padding.
     #[serde(default)]
     pub unaligned_functions: bool,
     /// Segment overrides other than `fs` and `gs` are ordinary code (Watcom's `cs:` on switch
