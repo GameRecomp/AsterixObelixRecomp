@@ -9,13 +9,14 @@ then read `docs/PLAN.md` (milestones, decision log), `docs/RESEARCH.md` and `doc
 
 ## State (2026-12-05)
 
-M0–M4 done, M5 in progress (docs/PLAN.md). The workspace builds (SDL3 built from source by the `sdl3`
-crate). `recomp extract` reads the CD image in Rust (ISO 9660, the old InstallShield 5 cabinet in `disk1/`, and
-`Obelix.bmp` for the CD check). Discovery classifies 99.5 % of the code (Watcom-specific hints in the
-manifest); `recomp lift` writes 1 557 functions that compile warning-free into `asterix`. Every import is
-implemented: the game passes its CD check and draws its copyright screen, the Infogrames logo and its language
-screen (640×400, windowed DirectDraw). Next: input through the language screen and the menus (M5), then the
-sound and the MIDI music (M6).
+M0–M4 and M2 done, M5–M8 far along (docs/PLAN.md). The game plays: the title, the menus, level 1 completed
+and level 2 by scripted input (arrows, C run, V jump, B punch; the gamepad: South jump, East punch, West run),
+with the DirectSound effects and the MIDI music (`rustysynth`, a GeneralUser GS subset built in). Discovery
+classifies 99.82 % (the rest unreferenced). The converter makes a Linux package from the ISO in seconds
+(Cranelift), and the page converts the ISO and plays the game in the browser (checked in headless Firefox).
+CI, pages and release workflows written (not yet run on GitHub). Open: the game's settings dialog (a property
+sheet, answered as cancelled: how to offer it is the maintainer's decision), Android and iOS shells, a
+playthrough by hand, the window, the sound and a gamepad tried by hand.
 
 ```sh
 cargo run -p rc-cli --release -- extract orig/Asterix.iso     # orig/asterix/cd-multi/
