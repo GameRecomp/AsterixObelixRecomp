@@ -62,7 +62,10 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [x] `games/asterix`: shell (`--game-dir`, `--check`, `--headless`), 4 shard crates, `game.toml`
 - [x] `tools/audit.sh` and hooks for this game's file types; icon (`tools/icons/asterix.svg`, our own drawing)
 - [x] Workspace tests, `cargo fmt`, clippy clean
-- [ ] CI workflows (`.github/`) adapted
+- [x] CI workflow (`.github/workflows/ci.yml`, after WarioLand3Recomp's): audit; fmt, clippy and tests on
+      Linux (the oldest runner), Windows and macOS with SDL3 built from source; the wasm crates (its checks pass
+      here; the first run on GitHub is the maintainer's push)
+- [ ] The pages and release workflows (with M8's templates)
 
 ### M1 – Read the input
 

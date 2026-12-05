@@ -1,0 +1,66 @@
+# SPDX-License-Identifier: MIT
+name: ci
+on:
+  push:
+  pull_request:
+
+# A new run cancels the one still running for the same branch or pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # No lifted code in CI (generated/ is never committed): the shell builds without it.
+  RC_NO_GENERATED: "1"
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/audit.sh
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux on the oldest runner, as the release builds will be (TechnoMageRecomp's decision log).
+        os: [ubuntu-22.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Headers SDL3 builds in (Linux)
+        if: runner.os == 'Linux'
+        run: >
+          sudo apt-get update && sudo apt-get install -y cmake libx11-dev libxext-dev libxrandr-dev
+          libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev
+          libegl1-mesa-dev libgles2-mesa-dev libdrm-dev libgbm-dev libasound2-dev libpulse-dev libudev-dev
+          libdbus-1-dev
+      - run: cargo fmt --all --check
+      # The shell's default features build SDL3 from source and link it statically.
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # The converter for the page and the browser player's runtime module (no SDL there).
+      - run: cargo clippy --target wasm32-unknown-unknown -p rc-web -p asterix-web -p rc-platform -- -D warnings
+      - run: cargo build --release --target wasm32-unknown-unknown -p rc-web -p asterix-web
