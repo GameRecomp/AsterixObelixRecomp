@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! dsound: DirectSound as Bink uses it for the videos' sound (the object comes from Miles'
-//! `AIL_get_DirectSound_info`, or `DirectSoundCreate`). A secondary buffer's bytes live in guest
-//! memory for `Lock`; `Unlock` copies what was written into the mixer's streaming copy, which
-//! plays round and round; the play cursor is the mixer's position.
+//! dsound: DirectSound (`DirectSoundCreate`, by name or by ordinal 1). A secondary buffer's bytes
+//! live in guest memory for `Lock`; `Unlock` copies what was written into the mixer's copy.
+//! `Play` with `DSBPLAY_LOOPING` plays that copy round and round (a stream the game refills
+//! ahead of the play cursor); without it the buffer plays once, from its current position, and
+//! ends (a sound effect). The play cursor is the mixer's position.
 
 #![allow(non_snake_case)]
 
@@ -25,7 +26,14 @@ struct Buffer {
     block: u32,
     stream: Arc<Mutex<Vec<i16>>>,
     playing: bool,
+    looping: bool,
     volume: f32,
+    /// -1 left .. 1 right.
+    pan: f32,
+    /// The frequency set (0: the buffer's own).
+    freq: u32,
+    /// Where `Play` starts, in frames (`SetCurrentPosition`).
+    start: usize,
 }
 
 static BUFFERS: Mutex<BTreeMap<u32, Buffer>> = Mutex::new(BTreeMap::new());
@@ -96,7 +104,11 @@ fn ds_CreateSoundBuffer(c: &mut Cpu) {
             block: block.max(1),
             stream: Arc::new(Mutex::new(vec![0; frames * usize::from(channels.max(1))])),
             playing: false,
+            looping: false,
             volume: 1.0,
+            pan: 0.0,
+            freq: 0,
+            start: 0,
         },
     );
     m.st32(out, com::new_object(m, &BUFFER, id));
@@ -168,12 +180,19 @@ fn b_GetFormat(c: &mut Cpu) {
 
 fn b_GetStatus(c: &mut Cpu) {
     let id = bid(c);
-    let playing = BUFFERS
-        .lock()
-        .expect("dsound")
-        .get(&id)
-        .is_some_and(|b| b.playing);
-    c.mem().st32(c.arg(1), if playing { 1 | 4 } else { 0 }); // PLAYING | LOOPING
+    let looping = BUFFERS.lock().expect("dsound").get(&id).map(|b| b.looping);
+    let playing = looping.is_some() && crate::mixer::playing(VOICE_BASE + id);
+    if !playing {
+        if let Some(b) = BUFFERS.lock().expect("dsound").get_mut(&id) {
+            b.playing = false;
+        }
+    }
+    let status = match (playing, looping) {
+        (true, Some(true)) => 1 | 4, // DSBSTATUS_PLAYING | DSBSTATUS_LOOPING
+        (true, _) => 1,
+        _ => 0,
+    };
+    c.mem().st32(c.arg(1), status);
     ret_stdcall(c, S_OK, 2);
 }
 
@@ -249,19 +268,71 @@ fn b_Unlock(c: &mut Cpu) {
     ret_stdcall(c, S_OK, 5);
 }
 
+/// `Play(this, reserved, priority, flags)`.
 fn b_Play(c: &mut Cpu) {
-    let id = bid(c);
+    let (id, flags) = (bid(c), c.arg(3));
+    const DSBPLAY_LOOPING: u32 = 1;
+    let looping = flags & DSBPLAY_LOOPING != 0;
     let v = {
         let mut bs = BUFFERS.lock().expect("dsound");
         bs.get_mut(&id).map(|b| {
             b.playing = true;
-            (b.stream.clone(), b.channels, b.rate, b.volume)
+            b.looping = looping;
+            (
+                b.stream.clone(),
+                b.channels,
+                if b.freq != 0 { b.freq } else { b.rate },
+                b.volume,
+                b.pan,
+                b.start,
+            )
         })
     };
-    if let Some((s, ch, rate, vol)) = v {
-        crate::mixer::play_stream(VOICE_BASE + id, s, ch, rate, vol, 0.0);
+    if let Some((s, ch, rate, vol, pan, start)) = v {
+        if looping {
+            crate::mixer::play_stream(VOICE_BASE + id, s, ch, rate, vol, pan);
+            crate::mixer::set(VOICE_BASE + id, |x| x.pos = start as f64);
+        } else {
+            // Once, from the current position: what the buffer holds now.
+            let samples = {
+                let all = s.lock().expect("stream");
+                let from = (start * usize::from(ch)).min(all.len());
+                all[from..].to_vec()
+            };
+            let pcm = crate::mixer::Pcm {
+                samples,
+                channels: ch,
+                rate,
+            };
+            crate::mixer::play(VOICE_BASE + id, Arc::new(pcm), rate, 1, vol, pan);
+        }
     }
     ret_stdcall(c, S_OK, 4);
+}
+
+/// `SetCurrentPosition(this, bytes)`: where the next `Play` starts (or the playing sound goes on).
+fn b_SetCurrentPosition(c: &mut Cpu) {
+    let (id, pos) = (bid(c), c.arg(1));
+    let frame = BUFFERS.lock().expect("dsound").get_mut(&id).map(|b| {
+        b.start = (pos % b.size.max(1) / b.block.max(1)) as usize;
+        (b.start, b.looping && b.playing)
+    });
+    if let Some((f, true)) = frame {
+        crate::mixer::set(VOICE_BASE + id, |x| x.pos = f as f64);
+    }
+    ret_stdcall(c, S_OK, 2);
+}
+
+/// `SetPan(this, pan)`: hundredths of a decibel taken off the other side (-10000 left only).
+fn b_SetPan(c: &mut Cpu) {
+    let id = bid(c);
+    let db = (c.arg(1) as i32).clamp(-10000, 10000) as f32 / 100.0;
+    let pan = db.signum() * (1.0 - 10f32.powf(-db.abs() / 20.0));
+    if let Some(b) = BUFFERS.lock().expect("dsound").get_mut(&id) {
+        b.pan = pan;
+    }
+    crate::mixer::set(VOICE_BASE + id, |x| x.pan = pan);
+    ret_stdcall(c, S_OK, 2);
 }
 
 fn b_Stop(c: &mut Cpu) {
@@ -287,6 +358,9 @@ fn b_SetVolume(c: &mut Cpu) {
 
 fn b_SetFrequency(c: &mut Cpu) {
     let (id, f) = (bid(c), c.arg(1));
+    if let Some(b) = BUFFERS.lock().expect("dsound").get_mut(&id) {
+        b.freq = f;
+    }
     if f != 0 {
         crate::mixer::set(VOICE_BASE + id, |x| x.rate = f);
     }
@@ -333,10 +407,10 @@ static BUFFER: Interface = Interface {
         ("Initialize", Some(ok3)),
         ("Lock", Some(b_Lock)),
         ("Play", Some(b_Play)),
-        ("SetCurrentPosition", Some(ok2)),
+        ("SetCurrentPosition", Some(b_SetCurrentPosition)),
         ("SetFormat", Some(ok2)),
         ("SetVolume", Some(b_SetVolume)),
-        ("SetPan", Some(ok2)),
+        ("SetPan", Some(b_SetPan)),
         ("SetFrequency", Some(b_SetFrequency)),
         ("Stop", Some(b_Stop)),
         ("Unlock", Some(b_Unlock)),
