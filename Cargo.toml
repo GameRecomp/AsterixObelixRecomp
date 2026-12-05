@@ -11,6 +11,7 @@ members = [
   "hle",
   "platform",
   "games/asterix",
+  "games/asterix-web",
   "games/asterix/lifted/shard*",
 ]
 

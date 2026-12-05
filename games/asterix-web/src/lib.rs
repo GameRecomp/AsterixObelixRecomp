@@ -1,0 +1,219 @@
+// SPDX-License-Identifier: MIT
+//! The Astérix & Obélix player in a browser: the runtime and the HLE layer for
+//! `wasm32-unknown-unknown`, driven by web/player.js (taken over from TechnoMageRecomp).
+//!
+//! The page instantiates this module, then the game's code (the converter's WebAssembly
+//! module, `code.wasm`), which shares this module's memory and function table and calls the
+//! runtime through the helper table ([`rc_helpers`]). It hands the code's tables over
+//! ([`rc_load_code`]) and runs [`rc_main`] as a JSPI `promising` export. The game's files are
+//! the page's (`/game`, the user's writes in `/user`), see `rc_runtime::host`.
+//!
+//! Exports, all `extern "C"`:
+//!
+//! | export | what |
+//! |---|---|
+//! | `rc_alloc(n) -> ptr` | `n` bytes for the page to copy into |
+//! | `rc_helpers() -> ptr` | the helper table slots (u32 each) |
+//! | `rc_load_code(ptr, len, table_base) -> i32` | the code module's `rc.code` section; 0 or an error |
+//! | `rc_main() -> i32` | run the game (suspends); its exit code, or 2 on an error |
+//! | `rc_thread_main(id)` | guest thread `id`'s body (suspends) |
+//! | `rc_key(scan, vk, down)`, `rc_mouse(dx, dy)`, `rc_button(b, down)`, `rc_wheel(dz)`, `rc_cursor(x, y)`, `rc_pad(buttons, x, y)`, `rc_pad_connected(on)` | input |
+//! | `rc_mix(ptr, n)` | `n` interleaved stereo f32 samples at 44.1 kHz into `ptr` |
+//!
+//! The player's other exports (`rc_output`, `rc_finger`, `rc_touch_used`, `rc_pad_style`,
+//! `rc_rumble`, `rc_hardware_cursor`) belong to TechnoMage's options and do nothing here.
+
+#[cfg(target_family = "wasm")]
+mod web {
+    use rc_platform::Input;
+    use rc_runtime::host;
+    use std::path::Path;
+
+    const EXE: &str = "obelixw.exe";
+    const GAME_ROOT: &str = "C:\\ASTERIX";
+
+    #[link(wasm_import_module = "rc_js")]
+    unsafe extern "C" {
+        /// A frame: RGBA8, `width * height * 4` bytes at `ptr`.
+        fn present_js(ptr: *const u8, width: u32, height: u32);
+    }
+
+    fn present(f: &rc_platform::Frame) {
+        // SAFETY: the frame's pixels are valid for the call.
+        unsafe { present_js(f.rgba.as_ptr(), f.width, f.height) }
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_alloc(n: usize) -> *mut u8 {
+        Box::leak(vec![0u8; n].into_boxed_slice()).as_mut_ptr()
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_helpers() -> *const *const () {
+        rc_runtime::native::helper_table().as_ptr()
+    }
+
+    /// # Safety
+    ///
+    /// `ptr` must hold `len` bytes (from [`rc_alloc`]).
+    #[no_mangle]
+    pub unsafe extern "C" fn rc_load_code(ptr: *const u8, len: usize, table_base: u32) -> i32 {
+        // SAFETY: the caller's promise.
+        let b = unsafe { std::slice::from_raw_parts(ptr, len) };
+        match rc_runtime::native::load_wasm(b, table_base) {
+            Ok(l) => {
+                rc_runtime::log!("asterix: {} functions as WebAssembly", l.functions);
+                0
+            }
+            Err(e) => {
+                rc_runtime::log!("asterix: the game's code: {e}");
+                1
+            }
+        }
+    }
+
+    /// The file in `dir` whose name matches `name` case-insensitively.
+    fn find(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
+        host::read_dir(dir)?
+            .into_iter()
+            .find(|n| n.eq_ignore_ascii_case(name))
+            .map(|n| dir.join(n))
+    }
+
+    fn run() -> Result<i32, String> {
+        let dir = Path::new("/game");
+        let exe_path = find(dir, EXE).ok_or("no obelixw.exe in the game")?;
+        let exe = host::read(&exe_path).map_err(|e| format!("{EXE}: {e}"))?;
+        rc_runtime::vfs::set_game(GAME_ROOT, EXE);
+        rc_runtime::clock::init_from_env();
+        // The browser's language (the page passes `navigator.language`), else English.
+        let language = host::env("RC_LANGUAGE").unwrap_or_default();
+        let language: String = language
+            .chars()
+            .take_while(char::is_ascii_alphabetic)
+            .collect();
+        if !rc_hle::kernel32::set_language(&language) {
+            rc_hle::kernel32::set_language("en");
+        }
+        rc_runtime::vfs::init(dir, Some("/user".into()));
+        rc_hle::register_all();
+        rc_platform::set_present_hook(present);
+        if host::env("RC_TRACE").is_some_and(|v| v.contains("imports")) {
+            rc_runtime::imports::set_trace(true);
+        }
+        let mem = rc_runtime::mem::GuestMemory::get(u64::from(rc_runtime::mem::GUEST_TOP)).mem();
+        let image = rc_runtime::process::image_of(&exe).map_err(|e| e.to_string())?;
+        let module =
+            rc_runtime::process::map(mem, EXE, &image, None, &[]).map_err(|e| e.to_string())?;
+        rc_runtime::vm::set_floor(module.base + module.size);
+        rc_hle::kernel32::set_image_base(module.base);
+        rc_runtime::process::add_module(module.clone());
+        rc_runtime::threads::init_main();
+        let mut cpu = rc_runtime::Cpu::new(mem);
+        rc_runtime::process::main_thread(&mut cpu, module.base);
+        rc_runtime::dispatch::dispatch(&mut cpu, module.entry);
+        Ok(cpu.r[rc_runtime::cpu::EAX] as i32)
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_main() -> i32 {
+        std::panic::set_hook(Box::new(|p| host::log(&format!("asterix: {p}"))));
+        match run() {
+            Ok(c) => c,
+            Err(e) => {
+                rc_runtime::log!("asterix: {e}");
+                2
+            }
+        }
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_thread_main(id: u32) {
+        rc_runtime::threads::thread_main(id);
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_key(scan: u32, vk: u32, down: u32) {
+        rc_platform::input(Input::Key {
+            scan: scan as u8,
+            vk,
+            down: down != 0,
+            repeat: false,
+        });
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_mouse(dx: i32, dy: i32) {
+        rc_platform::input(Input::MouseMotion { dx, dy });
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_button(button: u32, down: u32) {
+        rc_platform::input(Input::MouseButton {
+            button: button as u8,
+            down: down != 0,
+        });
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_wheel(dz: i32) {
+        rc_platform::input(Input::Wheel { dz });
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_cursor(x: i32, y: i32) {
+        rc_platform::input(Input::Cursor { x, y });
+    }
+
+    /// The gamepads as one joystick: `rc_platform::pad`'s buttons, the direction (-32768 to
+    /// 32767, y down). A gamepad reporting makes the joystick present.
+    #[no_mangle]
+    pub extern "C" fn rc_pad(buttons: u32, x: i32, y: i32) {
+        rc_platform::pad::set_connected(true);
+        rc_platform::input(Input::Pad {
+            buttons: buttons as u16,
+            x: x.clamp(-32768, 32767) as i16,
+            y: y.clamp(-32768, 32767) as i16,
+        });
+    }
+
+    /// Whether a gamepad is connected (the page's `gamepadconnected`/`gamepaddisconnected`).
+    #[no_mangle]
+    pub extern "C" fn rc_pad_connected(on: u32) {
+        rc_platform::pad::set_connected(on != 0);
+    }
+
+    /// # Safety
+    ///
+    /// `ptr` must hold `n` f32 (from [`rc_alloc`]).
+    #[no_mangle]
+    pub unsafe extern "C" fn rc_mix(ptr: *mut f32, n: usize) {
+        // SAFETY: the caller's promise.
+        let out = unsafe { std::slice::from_raw_parts_mut(ptr, n) };
+        rc_platform::audio::mix(out);
+    }
+
+    // TechnoMage's options the player still calls: nothing to do here.
+
+    #[no_mangle]
+    pub extern "C" fn rc_output(_width: u32, _height: u32) {}
+
+    #[no_mangle]
+    pub extern "C" fn rc_finger(_id: u32, _phase: u32, _x: i32, _y: i32) -> u32 {
+        0
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_touch_used(_on: u32) {}
+
+    #[no_mangle]
+    pub extern "C" fn rc_pad_style(_style: u32) {}
+
+    #[no_mangle]
+    pub extern "C" fn rc_rumble() -> u32 {
+        0
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_hardware_cursor(_on: u32) {}
+}

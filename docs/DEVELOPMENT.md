@@ -65,3 +65,15 @@ cargo fmt --all --check
 tools/audit.sh
 cargo test -p rc-cli -- --ignored    # tests that read the media in orig/
 ```
+
+## The browser player
+
+```sh
+cargo build --release --target wasm32-unknown-unknown -p asterix-web
+cargo run -p rc-cli --release -- lift --native wasm --out GAME_DIR orig/asterix/cd-multi   # code-wasm.wasm
+#   GAME_DIR/code.wasm (renamed) and GAME_DIR/game/ (the install, with cd/) as the page stores them
+PROFILE_PARENT=$PWD/target/ff tools/web-test/run GAME_DIR OUT_DIR "RC_FRAMES=1500&shots=700&RC_LANGUAGE=en"
+```
+
+`tools/web-test/run` needs Firefox 139 or later (JSPI); a snap-packaged Firefox has a `/tmp` of its own, hence
+`PROFILE_PARENT`. `tools/build-web SITE [TEMPLATES]` assembles the page (needs `wasm-bindgen-cli`).

@@ -740,7 +740,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "the converter page (web/) comes with M8, docs/PLAN.md"]
     fn the_converter_page_offers_every_medium() {
         // web/games.js lists the releases the page downloads: the same files as the manifests.
         let page = fs::read_to_string(repo_games().join("../web/games.js")).expect("web/games.js");
