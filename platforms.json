@@ -4,7 +4,7 @@
   "linux": true,
   "linux-arm64": true,
   "macos": true,
-  "android": true,
-  "ios": true,
+  "android": false,
+  "ios": false,
   "web": true
 }

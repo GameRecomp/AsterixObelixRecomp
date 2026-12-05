@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: MIT
+# The converter page on GitHub Pages (tools/build-web): the converter as WebAssembly, the browser
+# player, and the shell templates it fills (templates.yml).
+name: pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  RC_NO_GENERATED: "1"
+
+jobs:
+  templates:
+    uses: ./.github/workflows/templates.yml
+  site:
+    needs: templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: template-*
+          merge-multiple: true
+          path: build/templates
+      - run: tools/build-web out/web build/templates
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: out/web
+  deploy:
+    needs: site
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

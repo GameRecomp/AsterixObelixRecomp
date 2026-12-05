@@ -65,7 +65,9 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [x] CI workflow (`.github/workflows/ci.yml`, after WarioLand3Recomp's): audit; fmt, clippy and tests on
       Linux (the oldest runner), Windows and macOS with SDL3 built from source; the wasm crates (its checks pass
       here; the first run on GitHub is the maintainer's push)
-- [ ] The pages and release workflows (with M8's templates)
+- [x] The pages and release workflows, sharing `templates.yml` (the desktop shells and converters, SDL3 built
+      from source on each runner); Android and iOS off in `platforms.json` until their shells exist; the
+      Windows code cross-checked here (`cargo check --target x86_64-pc-windows-msvc`, without SDL)
 
 ### M1 – Read the input
 

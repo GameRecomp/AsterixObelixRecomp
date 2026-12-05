@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+# A release (a tag v*): for every desktop system the converter `recomp` with that system's shell
+# template, README and LICENSE, as AsterixObelixRecomp-converter-<system>.zip on the release.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  templates:
+    uses: ./.github/workflows/templates.yml
+  publish:
+    needs: templates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: converter-*
+          path: converters
+      - name: Package
+        run: |
+          for d in converters/converter-*; do
+            system=${d#converters/converter-}
+            (cd "$d" && chmod +x recomp 2>/dev/null; zip -qr "$GITHUB_WORKSPACE/AsterixObelixRecomp-converter-$system.zip" .)
+          done
+          ls -la AsterixObelixRecomp-converter-*.zip
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: AsterixObelixRecomp-converter-*.zip
