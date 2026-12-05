@@ -95,11 +95,172 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 
 ### M4 – Boots
 
-- [ ] The 53 missing imports (`asterix --check`; the first called is `FindWindowA`, at the start of `WinMain`): advapi32 registry (backed by a file in the user directory),
-      winmm joystick and MCI, user32 menus and dialogs, kernel32 TLS, events, `GetFileSize`, `GetTickCount`,
-      `GetUserDefaultLCID`, comctl32 `PropertySheetA`, DirectSound ordinal 1
-- [ ] The CD check passes (a virtual CD drive with the disc's label)
-- [ ] The game creates its window and DirectDraw
+- [ ] kernel32: the 17 missing imports of the game and its runtime: TLS (`TlsAlloc`, `TlsGetValue`,
+      `TlsSetValue`, `TlsFree`), events and mutexes (`CreateEventA`, `SetEvent`, `ReleaseMutex`),
+      `SetConsoleCtrlHandler`, `GetFileSize`, `GetTickCount`, `GetUserDefaultLCID`, `GetProfileStringA`,
+      `GetShortPathNameA`, `GetLogicalDriveStringsA`, `FormatMessageA`, `LocalFree`; both import descriptors
+      (`KERNEL32.dll` and `KERNEL32.DLL`) bound
+- [ ] Watcom's C runtime start-up: its heap (`VirtualAlloc` blocks), its `__CHK` stack probes, its exception and
+      `SetConsoleCtrlHandler` set-up, threads (`CreateThread` for the music or input?) **(open)**
+- [ ] advapi32: the registry (`RegCreateKeyExA`, `RegOpenKeyA`, `RegQueryValueExA`, `RegSetValueExA`) backed by
+      a file in the user directory, pre-filled with what the installer writes (`Software\Infogrames\Asterix &
+      Obelix`: installation path, version, language)
+- [ ] user32: `FindWindowA` (another instance), `RegisterClassExA`, `ShowWindow`, `MoveWindow`,
+      `SetWindowLongA`, `CallWindowProcA`, `SystemParametersInfoA`, `WaitMessage`, `OffsetRect`, `LoadBitmapA`,
+      `wsprintfA`; the menu (`CreateMenu`, `AppendMenuA`, `SetMenu`, `GetMenu`, `CheckMenuItem`, `DrawMenuBar`)
+      kept as state and offered by the shell; dialogs (`DialogBoxParamA`, `GetDlgItem`, `SetDlgItemTextA`,
+      `SendDlgItemMessageA`, `EndDialog`, `EnableWindow`) answered without a window of their own
+- [ ] comctl32 `PropertySheetA` (the settings dialog): which pages, what it sets **(open)**; its choices offered
+      by the shell's settings instead
+- [ ] gdi32 `GetDeviceCaps`, `GetStockObject`
+- [ ] winmm: the joystick (`joyGetDevCapsA`, `joyGetPos`, `joySetCapture`, `joyReleaseCapture`) from the
+      platform's gamepads; MCI (`mciSendStringA`, `mciGetErrorStringA`) as a command parser (M6 plays it)
+- [ ] DirectSound by ordinal 1 (`DirectSoundCreate`) bound to the HLE's `dsound`
+- [ ] The CD check passes: a virtual CD drive (`GetLogicalDriveStringsA`, `GetDriveTypeA`) with the disc's label
+      and the files it looks for (`recomp extract` copies them, manifest `cd_dirs` or files) **(open)**
+- [ ] The language: what decides it (registry, `GetUserDefaultLCID`, the launcher's choice) and how the shell
+      sets it **(open)**
+- [ ] The game creates its window and DirectDraw; `asterix --check` lists nothing
+
+### M5 – Picture and input
+
+- [ ] The display mode the game sets (expected 640×480 with an 8-bit palette) **(open)**
+- [ ] DirectDraw: the version 1 interface and what `QueryInterface` reaches, palettes (`CreatePalette`,
+      `SetPalette`, `SetEntries`, `GetEntries`), 8-bit surfaces converted through the palette at `Flip`, palette
+      animation (fades) shown as the game changes the entries, `Blt`/`BltFast` with colour keys at 8 bits,
+      `Lock` on the primary and the back buffer, `WaitForVerticalBlank`
+- [ ] The title screen, the menus and the first level in the SDL3 window
+- [ ] The game's pacing: its timer (`GetTickCount`, `timeGetTime`, the vertical blank) at the original speed
+- [ ] Keyboard through window messages (`WM_KEYDOWN`/`WM_KEYUP`, the scan codes the game reads); the controls as
+      on the original, redefinable as the game allows
+- [ ] Joystick through winmm from SDL's gamepads: the directions and the buttons the game uses; the pad's
+      layout chosen to match the console versions' (decision)
+- [ ] Window: any size, the picture scaled with its proportions kept; F11 and Alt+Enter for full screen;
+      sharp pixels (nearest) or smooth as a setting
+- [ ] Scripted runs: `RC_INPUT`, `RC_FRAMES`, `RC_SCREENSHOT`, `RC_CLOCK=virtual` reach the first level
+- [ ] Improvements decided one by one (decision log), each an option with the original as one choice: integer
+      scaling, a scanline or smoothing filter, a frame rate display, the settings menu (F1, as in
+      WarioLand3Recomp) for what the game's property sheet set
+
+### M6 – Sound and music
+
+- [ ] DirectSound: primary and secondary buffers, `Play` (looping), `Stop`, volume, pan, frequency,
+      `GetCurrentPosition`, `Lock`/`Unlock`, duplicate buffers; the HLE mixer at 44.1 kHz on the SDL audio stream
+- [ ] The effects heard as on Windows (the maintainer, by hand)
+- [ ] MCI: the commands the game sends (`open … type sequencer`, `play`, `stop`, `close`, `status … mode`,
+      `notify` and `MM_MCINOTIFY` when a piece ends) **(open: the exact strings)**
+- [ ] MIDI: a standard MIDI file player (format 0 and 1, tempo, running status) and a SoundFont 2 synthesizer
+      (`rustysynth`, pure Rust, MIT) with a General MIDI SoundFont of a free licence built in (GeneralUser GS, cut
+      to the instruments the 23 pieces use, as in WarioLand3Recomp); the music's volume as a setting
+- [ ] The music heard as on Windows' General MIDI synthesizer (the maintainer, by hand)
+
+### M7 – In game
+
+- [ ] A new game starts and the first level plays (keyboard and gamepad)
+- [ ] Scripted soak: an hour of input in the first levels without a trap
+- [ ] Settings and progress kept: what the game writes (registry, files) goes to the user directory and is read
+      at the next start
+- [ ] Every language of the executable starts (English, French, German, Spanish, Italian, Dutch, Swedish …: as
+      many as the game has) **(open: which and how chosen)**
+- [ ] All levels played through by hand, bonus levels included (the maintainer)
+
+### M8 – Converter and platforms
+
+- [ ] `recomp download asterix multi` from the fixed archive.org URL, size and SHA-256 checked; `recomp convert`
+      builds with cargo into `out/asterix/`
+- [ ] Native code from the converter: a package's `data/code-<target>-obelixw.exe.bin` (Cranelift) with
+      `data/game`; `RC_NO_GENERATED` builds the template shell; `recomp convert --system linux` end to end
+- [ ] CI: audit, fmt, clippy, tests on Linux, Windows and macOS, the wasm crates; the Pages workflow (the page and
+      the templates) and the release workflow (the converters), SDL3 built from source on every runner
+- [ ] Converter page (`web/`, `rc-web`): the ISO downloaded from archive.org (`/cors/`) or the user's own copy
+      chosen, read in the browser by the same `rc-media` (ISO 9660, the old cabinet), the wasm converter in a
+      worker writes the same package as `recomp convert`
+- [ ] Browser player: the Rust runtime for `wasm32-unknown-unknown`, guest code from `rc-emit-wasm`, JSPI,
+      frames on a canvas, input, gamepads, Web Audio (effects and the MIDI synthesizer), the game's writes kept
+      in the browser's storage; the page's whole flow scripted in headless Firefox
+- [ ] Windows x86-64 and ARM64: the shell with SDL3 linked statically, the program's icon and file information
+- [ ] Linux x86-64 and ARM64: an AppImage with the desktop entry and AppStream metadata, built on the oldest
+      Ubuntu runner
+- [ ] macOS: an app bundle with a universal shell (Apple silicon and Intel)
+- [ ] Android: the shell as a native library in an APK with SDL3's Android support (its Java glue is SDL's own,
+      decision before starting), the data unpacked on the first start, touch controls (an on-screen pad and
+      buttons) and gamepads
+- [ ] iOS: the code in the program (`__TEXT,__rcode`), an IPA for sideloading, touch controls
+- [ ] Every system checked by hand (the maintainer)
+
+### M9 – Release v1.0
+
+- [ ] Played through by hand; every system checked (M8)
+- [ ] Release notes with the known issues (`docs/RELEASE-NOTES.md`); README for players
+- [ ] Tag `v1.0.0` and publish the release (the converters for Linux, Windows and macOS attached)
+
+## Patches
+
+No official patch for the Windows version is known **(open)**: the CD's executable (linked 1999-10-12) is the
+one supported. Should a patch turn up on archive.org, it is pinned like a medium (fixed URL, size, SHA-256) and
+applied by `recomp extract`, as the sister projects do.
+
+## Platform: SDL3
+
+The platform layer uses **SDL3 through the `sdl3` crate** (its safe API): window, renderer, keyboard, mouse,
+gamepads, haptics, touch, audio, on Windows, Linux, macOS, Android and iOS. SDL3 is the one C dependency; the crate
+builds it from source and links it statically (`sdl-static`, the shell's default), so neither players nor
+developers install anything.
+
+How the recompiled game fits into it:
+
+- **Who owns the loop.** Natively SDL3 does, on the main thread: the guest (the game's own message loop) runs
+  on its own thread, hands over finished frames (`rc_platform::submit_frame`) and takes input through the HLE
+  layer's queues. In the browser there is no SDL: the guest is a JSPI coroutine on the page's thread that gives
+  way at every frame (as in TechnoMageRecomp).
+- **Drawing.** DirectDraw surfaces live in guest memory; at each flip the HLE layer converts the shown surface
+  (through the palette at 8 bits) to RGBA and hands it over; the window uploads it into a streaming texture and
+  SDL's renderer (Vulkan, Direct3D, Metal or OpenGL, as SDL picks) scales it with its proportions kept.
+- **Audio.** The HLE mixer (DirectSound buffers and the MIDI synthesizer) fills an SDL audio stream through its
+  callback at 44.1 kHz stereo.
+- **Input.** SDL's keyboard events become window messages with scan codes and virtual keys; the mouse is mapped
+  through the letterboxing; gamepads become one winmm joystick.
+- **Scripted runs and CI.** The null backend (no SDL): frames kept for screenshots, scripted input, virtual
+  clock, as in the sister projects.
+- **Costs.** SDL3's build adds about a minute to a clean build and needs CMake and a C compiler on the build
+  machine (not on the players'); the crate's version is pinned in the workspace and upgrades are their own
+  commits.
+
+## Definition of done (per release)
+
+- The game can be played to the end natively and in the browser.
+- No trap and no unimplemented import in a one-hour soak.
+- The converter produces the builds from the archive.org ISO and from a local copy.
+- Docs current: PLAN ticked, RESEARCH answered, TARGETS and the manifest in sync.
+
+## Risks
+
+| Risk | Impact | Plan |
+|------|--------|------|
+| Watcom code meets a recompiler built for MSVC | functions missed, wrong bounds, traps | opt-in hints per compiler, the coverage report to 100 %, every leftover explained (M2) |
+| DOS code inside the Windows executable | traps if a DOS path is taken | named traps; find out which paths the Windows build can take (`int 31h` in the runtime's start-up?) |
+| Segment register handling in Watcom's runtime | a far pointer to another selector | guarded loads trap with the address; the flat selector is all the game should use |
+| MIDI through MCI | music silent or wrong | a MIDI player and `rustysynth` with a free General MIDI SoundFont, compared with Windows' synthesizer by ear |
+| 8-bit palette effects | wrong colours, missing fades | the palette applied at every flip and on `SetEntries` of the primary's palette; screenshots compared with a capture from Windows (by hand) |
+| The game's timing (vertical blank, `GetTickCount`) | runs too fast or uneven | the original rate measured on Windows; the frame limit as a setting |
+| SDL3 on Android and iOS (its Java glue on Android) | a dependency beyond Rust | decided before M8 starts (decision log) |
+| archive.org item changes or vanishes | download fails | the pinned SHA-256 refuses a changed file; a local copy keeps working |
+
+## Research questions
+
+Tracked with answers in [RESEARCH.md](RESEARCH.md):
+
+1. How does the CD check work (`GetLogicalDriveStringsA`, `GetDriveTypeA`, a file on the disc,
+   `C:\asterix.CD\OBELIX.CFG`)?
+2. How is the language chosen (registry, `GetUserDefaultLCID`, the launcher)? Which languages does the
+   executable have?
+3. Which display mode and pixel format, and which DirectDraw interface level?
+4. Which MCI commands, and how does the game learn that a piece ended?
+5. What does the property sheet (`PropertySheetA`) and the window's menu set?
+6. Which threads does the game start?
+7. Is any of the DOS code (`int 21h`, `int 31h`, port I/O) reachable on Windows?
+8. `OBELIX.EPF`: its format, as far as the HLE or the shell need it (probably not at all).
+9. Does an official patch exist?
 
 ## Decision log
 
@@ -112,3 +273,4 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | 2026-12-05 | Segment loads (`mov ds`, `pop fs`, `les`) are lifted as a guard: the flat selector is a no-op, another value traps | Watcom's runtime saves, restores and reloads segment registers with the values they hold; a real segment change cannot be honoured |
 | 2026-12-05 | 4 shards instead of 16 | the game's code is about a ninth of TechnoMage's |
 | 2026-12-05 | `rc-unpack` kept although the executable is not packed | a shared crate; removing it would change four others |
+| 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |
