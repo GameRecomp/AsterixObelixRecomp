@@ -1,0 +1,324 @@
+// SPDX-License-Identifier: MIT
+//! High-level emulation of everything Astérix & Obélix imports, one module per DLL.
+//!
+//! | Module      | Backed by                         | Imported by |
+//! |-------------|-----------------------------------|-------------|
+//! | `kernel32`  | runtime (files, heap, threads)    | game |
+//! | `user32`    | platform window and input         | game |
+//! | `gdi32`, `advapi32`, `comctl32`, `winmm` (`small`) | runtime, platform | game |
+//! | `ddraw`     | guest memory, frames to the platform (SDL3) | game |
+//! | `dsound`    | platform audio                    | game |
+//!
+//! Every HLE function has the signature of lifted code, `fn(&mut Cpu)`, reads its arguments
+//! from the guest stack and pops them (`stdcall`). See docs/ARCHITECTURE.md.
+
+pub mod codepage;
+pub mod com;
+pub mod ddraw;
+pub mod dsound;
+pub mod kernel32;
+pub mod mixer;
+pub mod profile;
+pub mod small;
+pub mod user32;
+
+pub use rc_platform as platform;
+pub use rc_runtime as runtime;
+
+use rc_runtime::cpu::Cpu;
+use std::sync::Mutex;
+
+/// The game's window (`user32` hands out this handle).
+pub(crate) const HWND: u32 = 0x10010;
+
+/// The gamepads as one joystick (`joyGetPos`): buttons held and the direction.
+static PAD: Mutex<(u16, i16, i16)> = Mutex::new((0, 0, 0));
+
+/// The joystick's state: buttons ([`rc_platform::pad`]'s bits), x and y (-32768 to 32767).
+pub fn pad_state() -> (u16, i16, i16) {
+    *PAD.lock().expect("pad")
+}
+
+fn key_message(scan: u8, vk: u32, down: bool, repeat: bool) {
+    let lp = (u32::from(scan) << 16)
+        | 1
+        | if down {
+            if repeat {
+                0x4000_0000
+            } else {
+                0
+            }
+        } else {
+            0xc000_0000
+        };
+    user32::post_input(user32::Msg {
+        hwnd: HWND,
+        msg: if down {
+            user32::WM_KEYDOWN
+        } else {
+            user32::WM_KEYUP
+        },
+        wparam: vk,
+        lparam: lp,
+    });
+}
+
+fn on_input(i: rc_platform::Input) {
+    use rc_platform::Input;
+    match i {
+        Input::Key {
+            scan,
+            vk,
+            down,
+            repeat,
+        } => key_message(scan, vk, down, repeat),
+        Input::MouseMotion { .. } | Input::Wheel { .. } => {}
+        Input::MouseButton { button, down } => {
+            let msg = match (button, down) {
+                (0, true) => user32::WM_LBUTTONDOWN,
+                (0, false) => user32::WM_LBUTTONUP,
+                (1, true) => user32::WM_RBUTTONDOWN,
+                (1, false) => user32::WM_RBUTTONUP,
+                _ => return,
+            };
+            let (x, y) = user32::cursor();
+            user32::post_input(user32::Msg {
+                hwnd: HWND,
+                msg,
+                wparam: u32::from(down),
+                lparam: ((y as u32) << 16) | (x as u32 & 0xffff),
+            });
+        }
+        Input::Cursor { x, y } => user32::post_input(user32::Msg {
+            hwnd: HWND,
+            msg: user32::WM_MOUSEMOVE,
+            wparam: 0,
+            lparam: ((y as u32) << 16) | (x as u32 & 0xffff),
+        }),
+        Input::Pad { buttons, x, y } => *PAD.lock().expect("pad") = (buttons, x, y),
+    }
+}
+
+pub fn register_all() {
+    rc_platform::set_input_sink(on_input);
+    rc_platform::audio::set_mixer(mixer::mix);
+    kernel32::register();
+    user32::register();
+    small::register();
+    ddraw::register();
+    dsound::register();
+    rc_runtime::dispatch::set_import_resolver(rc_runtime::imports::resolve);
+}
+
+/// The base of a lifted DLL the process mapped.
+pub(crate) fn lifted_module_base(name: &str) -> Option<u32> {
+    rc_runtime::process::module_base(name)
+}
+
+/// An export of a lifted DLL, by its module handle (its base).
+pub(crate) fn lifted_export(base: u32, name: &str) -> Option<u32> {
+    rc_runtime::process::module_export(base, name)
+}
+
+/// After each frame the game shows (`Flip`): the virtual clock moves on a frame, a scripted run
+/// ends after `RC_FRAMES` frames, and the other guest threads get their turn.
+/// Time spent in HLE work of a frame worth measuring (`RC_TRACE=fps`), in nanoseconds.
+pub(crate) static RASTER_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn fps_trace(n: u64) {
+    use std::sync::atomic::Ordering;
+    use std::sync::Mutex;
+    static LAST: Mutex<Option<rc_runtime::host::Stamp>> = Mutex::new(None);
+    if !n.is_multiple_of(100)
+        || !rc_runtime::host::env("RC_TRACE").is_some_and(|v| v.contains("fps"))
+    {
+        return;
+    }
+    let mut last = LAST.lock().expect("fps");
+    if let Some(t) = *last {
+        let secs = t.elapsed_secs();
+        let raster = RASTER_NS.swap(0, Ordering::Relaxed) as f64 / 1e9;
+        rc_runtime::log!(
+            "[fps] frame {n}: {:.1} frames/s, time outside the game {:.0} %",
+            100.0 / secs,
+            100.0 * raster / secs
+        );
+    }
+    *last = Some(rc_runtime::host::Stamp::now());
+}
+
+/// The frame rate for `rc_platform::fps`: frames shown over about half a second.
+fn measure_fps() {
+    use std::sync::Mutex;
+    static SINCE: Mutex<Option<(rc_runtime::host::Stamp, u32)>> = Mutex::new(None);
+    let mut s = SINCE.lock().expect("fps");
+    match s.as_mut() {
+        Some((t, frames)) => {
+            *frames += 1;
+            let secs = t.elapsed_secs();
+            if secs >= 0.5 {
+                rc_platform::fps::set((f64::from(*frames) / secs) as f32);
+                *s = Some((rc_runtime::host::Stamp::now(), 0));
+            }
+        }
+        None => *s = Some((rc_runtime::host::Stamp::now(), 0)),
+    }
+}
+
+pub(crate) fn frame_done(c: &mut Cpu) {
+    if rc_runtime::clock::is_virtual() {
+        rc_runtime::clock::advance_ms(16);
+    }
+    let n = rc_platform::frame_number();
+    measure_fps();
+    fps_trace(n);
+    profile::frame_end(n);
+    scripted_input(n);
+    if let Some(limit) = rc_runtime::host::env("RC_FRAMES").and_then(|v| v.parse::<u64>().ok()) {
+        if n >= limit {
+            rc_runtime::log!("[hle] {n} frames shown: the scripted run ends");
+            rc_runtime::host::exit(0);
+        }
+    }
+    profile::time(profile::Section::Yield, rc_runtime::host::frame_yield);
+    yield_point(c);
+}
+
+/// `RC_INPUT="150:esc 400:enter 450-500:right 520:click@320,240 600:pad-south"`: at the given
+/// frames, a key pressed for two frames (`a-b:key` held between, `a-b:key+` with the system's
+/// repeats), the left button clicked at a position of the game's screen, or a button of the
+/// gamepad (`pad-south` … `pad-start`, a direction `pad-left` …) held for four frames;
+/// `fullscreen` switches the window (F11).
+fn scripted_input(frame: u64) {
+    static RELEASE: Mutex<Vec<(u64, u8, u32)>> = Mutex::new(Vec::new());
+    static PAD_RELEASE: Mutex<Option<u64>> = Mutex::new(None);
+    let Some(script) = rc_runtime::host::env("RC_INPUT") else {
+        return;
+    };
+    {
+        let mut p = PAD_RELEASE.lock().expect("input");
+        if p.is_some_and(|f| f <= frame) {
+            *p = None;
+            on_input(rc_platform::Input::Pad {
+                buttons: 0,
+                x: 0,
+                y: 0,
+            });
+        }
+    }
+    let mut rel = RELEASE.lock().expect("input");
+    rel.retain(|&(f, scan, vk)| {
+        if f > frame {
+            return true;
+        }
+        if scan == 0 {
+            on_input(rc_platform::Input::MouseButton {
+                button: 0,
+                down: false,
+            });
+        } else {
+            key_message(scan, vk, false, false);
+        }
+        false
+    });
+    for item in script.split_whitespace() {
+        let Some((f, what)) = item.split_once(':') else {
+            continue;
+        };
+        if let Some((a, b)) = f.split_once('-') {
+            let (a, b) = (a.parse::<u64>().unwrap_or(0), b.parse::<u64>().unwrap_or(0));
+            let (what, repeats) = match what.strip_suffix('+') {
+                Some(w) => (w, true),
+                None => (what, false),
+            };
+            let Some((scan, vk)) = scripted_key(what) else {
+                continue;
+            };
+            if frame == a || frame == b {
+                key_message(scan, vk, frame == a, false);
+            } else if repeats && (a..b).contains(&frame) {
+                key_message(scan, vk, true, true);
+            }
+            continue;
+        }
+        if f.parse::<u64>().ok() != Some(frame) {
+            continue;
+        }
+        if let Some(b) = what.strip_prefix("pad-") {
+            use rc_platform::pad;
+            let (buttons, x, y) = match b {
+                "south" => (pad::SOUTH, 0, 0),
+                "east" => (pad::EAST, 0, 0),
+                "west" => (pad::WEST, 0, 0),
+                "north" => (pad::NORTH, 0, 0),
+                "back" => (pad::BACK, 0, 0),
+                "start" => (pad::START, 0, 0),
+                "left" => (0, -32768, 0),
+                "right" => (0, 32767, 0),
+                "up" => (0, 0, -32768),
+                "down" => (0, 0, 32767),
+                _ => continue,
+            };
+            on_input(rc_platform::Input::Pad { buttons, x, y });
+            *PAD_RELEASE.lock().expect("input") = Some(frame + 4);
+            continue;
+        }
+        if what == "fullscreen" {
+            rc_platform::render::toggle_fullscreen();
+            continue;
+        }
+        if let Some(pos) = what.strip_prefix("click@") {
+            let (x, y) = pos.split_once(',').unwrap_or(("0", "0"));
+            let (x, y): (i32, i32) = (x.parse().unwrap_or(0), y.parse().unwrap_or(0));
+            on_input(rc_platform::Input::Cursor { x, y });
+            on_input(rc_platform::Input::MouseButton {
+                button: 0,
+                down: true,
+            });
+            rel.push((frame + 2, 0, 0));
+            continue;
+        }
+        let Some((scan, vk)) = scripted_key(what) else {
+            continue;
+        };
+        key_message(scan, vk, true, false);
+        rel.push((frame + 2, scan, vk));
+    }
+}
+
+/// A scripted key's scan code (set 1) and virtual key.
+fn scripted_key(what: &str) -> Option<(u8, u32)> {
+    Some(match what {
+        "esc" => (0x01, 0x1b),
+        "enter" => (0x1c, 0x0d),
+        "space" => (0x39, 0x20),
+        "ctrl" => (0x1d, 0x11),
+        "z" => (0x2c, 0x5a),
+        "x" => (0x2d, 0x58),
+        "up" => (0x48, 0x26),
+        "down" => (0x50, 0x28),
+        "left" => (0x4b, 0x25),
+        "right" => (0x4d, 0x27),
+        "m" => (0x32, 0x4d),
+        "i" => (0x17, 0x49),
+        "tab" => (0x0f, 0x09),
+        "f11" => (0x57, 0x7a),
+        "f12" => (0x58, 0x7b),
+        "alt" => (0x38, 0x12),
+        "s" => (0x1f, 0x53),
+        "q" => (0x10, 0x51),
+        "c" => (0x2e, 0x43),
+        "v" => (0x2f, 0x56),
+        "f1" => (0x3b, 0x70),
+        "f2" => (0x3c, 0x71),
+        "f3" => (0x3d, 0x72),
+        "f4" => (0x3e, 0x73),
+        _ => return None,
+    })
+}
+
+/// Where a guest thread may give way to another (`Sleep`, waits, the message loop).
+pub(crate) fn yield_point(c: &mut Cpu) {
+    let _ = c;
+    profile::time(profile::Section::Yield, rc_runtime::threads::yield_now);
+}

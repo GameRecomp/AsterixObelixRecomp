@@ -477,7 +477,7 @@ mod tests {
         sec.extend_from_slice(SECTION_MAGIC);
         sec.extend_from_slice(&1u32.to_le_bytes());
         let mut entry = [0u8; SECTION_ENTRY];
-        entry[..14].copy_from_slice(b"technomage.exe");
+        entry[..11].copy_from_slice(b"obelixw.exe");
         entry[64..68].copy_from_slice(&128u32.to_le_bytes());
         entry[68..72].copy_from_slice(&5u32.to_le_bytes());
         sec.extend_from_slice(&entry);
@@ -485,8 +485,8 @@ mod tests {
         sec.extend_from_slice(b"hello");
         sec.resize(4096, 0);
         let sec: &'static [u8] = Box::leak(sec.into_boxed_slice());
-        assert_eq!(section_blob(sec, "technomage.exe"), Some(&b"hello"[..]));
+        assert_eq!(section_blob(sec, "obelixw.exe"), Some(&b"hello"[..]));
         assert_eq!(section_blob(sec, "binkw32.dll"), None);
-        assert_eq!(section_blob(&[0u8; 64], "technomage.exe"), None);
+        assert_eq!(section_blob(&[0u8; 64], "obelixw.exe"), None);
     }
 }

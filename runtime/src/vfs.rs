@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The guest's file system: Windows paths onto the host.
 //!
-//! - `C:\TECHNOMAGE\` (and relative paths, from the current directory) is the game's install.
+//! - [`game_root`] (`C:\GAME\` unless the shell sets another with [`set_game`]; relative paths, from the current directory) is the game's install.
 //! - `D:\` is the CD drive: the folder `recomp extract` copied the disc's run-time files to
 //!   (`<install>/cd`), with the disc's label from `cd/volume-label.txt`.
 //! - Names match case-insensitively, `\` and `/` both separate.
@@ -12,7 +12,30 @@ use crate::host;
 use std::path::{Path, PathBuf};
 use std::sync::RwLock;
 
-pub const GAME_ROOT: &str = "C:\\TECHNOMAGE";
+/// Where the game believes it is installed, and its executable's name there; the shell sets
+/// them once before the game starts ([`set_game`]).
+static GAME: std::sync::OnceLock<(String, String)> = std::sync::OnceLock::new();
+
+/// Set the install's Windows path (`C:\ASTERIX`) and the executable's file name in it.
+pub fn set_game(root: &str, exe: &str) {
+    let _ = GAME.set((root.trim_end_matches('\\').to_string(), exe.to_string()));
+}
+
+/// The install's Windows path, without a trailing `\`.
+pub fn game_root() -> &'static str {
+    GAME.get().map_or("C:\\GAME", |g| g.0.as_str())
+}
+
+/// The executable's file name (`GAME.EXE` unless set).
+pub fn exe_name() -> &'static str {
+    GAME.get().map_or("GAME.EXE", |g| g.1.as_str())
+}
+
+/// The executable's full Windows path.
+pub fn exe_path() -> String {
+    format!("{}\\{}", game_root(), exe_name())
+}
+
 pub const CD_DRIVE: char = 'D';
 
 #[derive(Debug, Clone, Default)]
@@ -41,13 +64,13 @@ pub fn init(game_dir: &Path, user_dir: Option<PathBuf>) {
         cd_dir,
         user_dir,
         cd_label,
-        cwd: GAME_ROOT.to_string(),
+        cwd: game_root().to_string(),
     });
 }
 
 pub fn get() -> Vfs {
     VFS.read().expect("vfs").clone().unwrap_or_else(|| Vfs {
-        cwd: GAME_ROOT.to_string(),
+        cwd: game_root().to_string(),
         ..Vfs::default()
     })
 }
@@ -100,10 +123,10 @@ fn split(full: &str) -> Option<(PathBuf, Vec<String>, bool)> {
     let v = get();
     let up = full.to_ascii_uppercase();
     let rest: &str;
-    let (root, is_game) = if up.starts_with(&GAME_ROOT.to_ascii_uppercase())
-        && (up.len() == GAME_ROOT.len() || up.as_bytes()[GAME_ROOT.len()] == b'\\')
+    let (root, is_game) = if up.starts_with(&game_root().to_ascii_uppercase())
+        && (up.len() == game_root().len() || up.as_bytes()[game_root().len()] == b'\\')
     {
-        rest = &full[GAME_ROOT.len()..];
+        rest = &full[game_root().len()..];
         (v.game_dir.clone(), true)
     } else if up.starts_with(&format!("{CD_DRIVE}:")) {
         rest = &full[2..];
