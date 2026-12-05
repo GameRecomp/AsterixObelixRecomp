@@ -149,13 +149,13 @@ pub(crate) mod tests {
         let (off, size) = find_section(&bin, SEGMENT, SECTION).unwrap();
         assert_eq!(size, 4096);
         let blob = vec![7u8; 1000];
-        let out = fill(&bin, &[("technomage.exe".into(), &blob)]).unwrap();
+        let out = fill(&bin, &[("obelixw.exe".into(), &blob)]).unwrap();
         assert_eq!(out.len(), bin.len());
         assert_eq!(&out[..off], &bin[..off]);
         let section = &out[off..off + size];
         assert_eq!(&section[..8], MAGIC);
         assert_eq!(u32::from_le_bytes(section[8..12].try_into().unwrap()), 1);
-        assert_eq!(&section[12..26], b"technomage.exe");
+        assert_eq!(&section[12..23], b"obelixw.exe");
         let at = u32::from_le_bytes(section[76..80].try_into().unwrap()) as usize;
         let len = u32::from_le_bytes(section[80..84].try_into().unwrap()) as usize;
         assert_eq!(at % BLOB_ALIGN, 0);

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: MIT -->
+<!-- AsterixObelixRecomp's icon: a standing stone on a hill at dusk (our own drawing). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b5c8a"/>
+      <stop offset="1" stop-color="#f2b05e"/>
+    </linearGradient>
+    <linearGradient id="stone" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#9aa3ab"/>
+      <stop offset="1" stop-color="#5f6870"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="48" fill="url(#sky)"/>
+  <path d="M8 196 Q128 150 248 196 V200 Q248 248 200 248 H56 Q8 248 8 200 Z" fill="#4f8a3c"/>
+  <path d="M104 186 C96 140 100 84 120 52 C134 34 156 44 160 74 C166 116 164 154 158 188 Q131 198 104 186 Z"
+        fill="url(#stone)" stroke="#3d444a" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M126 78 C122 96 124 112 130 126" fill="none" stroke="#3d444a" stroke-width="4" stroke-linecap="round" opacity="0.6"/>
+</svg>

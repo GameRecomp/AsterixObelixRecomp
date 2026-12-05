@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-recomp - static recompiler for TechnoMage: Return of Eternity (Die Rückkehr der Ewigkeit)
+recomp - static recompiler for Astérix & Obélix (Infogrames, 1999)
 
 USAGE:
     recomp identify [--games DIR] PATH...   match files (installers, ISO, binaries) by SHA-256
@@ -72,7 +72,7 @@ USAGE:
                                             packages are AppImages
     recomp download [--games DIR] [--dest DIR] GAME LANGUAGE
                                             download the game's medium in that language
-                                            (technomage: de, en) and the media that supplement
+                                            (asterix: multi) and the media that supplement
                                             it from archive.org into DIR (default: the current
                                             folder), checked by their SHA-256
     recomp convert --download GAME --language LANGUAGE [--dest DIR] ...
@@ -305,7 +305,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             let o = parse_opts(rest)?;
             let [game, language] = o.paths.as_slice() else {
                 return Err(
-                    "download needs a game and a language (recomp download technomage de)".into(),
+                    "download needs a game and a language (recomp download asterix multi)".into(),
                 );
             };
             let dest = o.dest.clone().unwrap_or_else(|| PathBuf::from("."));

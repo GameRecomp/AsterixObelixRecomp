@@ -416,8 +416,8 @@ mod tests {
     #[test]
     fn the_linux_files_name_this_version() {
         let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../games");
-        let (id, desktop, metainfo) = linux_files(&games, "technomage").unwrap().unwrap();
-        assert_eq!(id, "io.github.gamerecomp.technomagerecomp");
+        let (id, desktop, metainfo) = linux_files(&games, "asterix").unwrap().unwrap();
+        assert_eq!(id, "io.github.gamerecomp.asterixobelixrecomp");
         let metainfo = String::from_utf8(metainfo).unwrap();
         assert!(metainfo.contains(&format!("<id>{id}</id>")));
         assert!(metainfo.contains(&format!(
@@ -440,13 +440,13 @@ mod tests {
     #[test]
     fn the_appimage_template_has_the_desktop_files() {
         let games = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../games");
-        let (id, desktop, metainfo) = linux_files(&games, "technomage").unwrap().unwrap();
-        let svg = include_bytes!("../../../../tools/icons/technomage.svg");
+        let (id, desktop, metainfo) = linux_files(&games, "asterix").unwrap().unwrap();
+        let svg = include_bytes!("../../../../tools/icons/asterix.svg");
         let png = icon_png(svg, 256).unwrap();
         let zip = rc_convert::make_template(
-            "technomage",
+            "asterix",
             "linux",
-            "technomage",
+            "asterix",
             b"shell",
             Some(rc_convert::AppImageParts {
                 runtime: b"runtime",
@@ -465,7 +465,7 @@ mod tests {
         let file = |name: &str| {
             entries
                 .iter()
-                .find(|e| e.name == format!("TechnoMage/{name}"))
+                .find(|e| e.name == format!("Asterix/{name}"))
                 .unwrap_or_else(|| panic!("{name}"))
                 .data
                 .to_vec()
@@ -497,7 +497,7 @@ mod tests {
 
     #[test]
     fn the_ios_icons_have_their_sizes() {
-        let svg = include_bytes!("../../../../tools/icons/technomage.svg");
+        let svg = include_bytes!("../../../../tools/icons/asterix.svg");
         let icons = ios_icons(svg).unwrap();
         assert_eq!(icons.len(), rc_convert::IOS_ICON_SIZES.len());
         for ((name, png), (want, px)) in icons.iter().zip(rc_convert::IOS_ICON_SIZES) {

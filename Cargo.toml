@@ -10,6 +10,8 @@ members = [
   "runtime/abi",
   "hle",
   "platform",
+  "games/asterix",
+  "games/asterix/lifted/shard*",
 ]
 
 [workspace.package]

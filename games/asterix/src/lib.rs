@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: MIT
+//! Astérix & Obélix shell: finds the install (`--game-dir`, `$RC_GAME_DIR`), checks the
+//! executable against the lifted builds' hashes, maps it into guest memory and runs its entry
+//! point on the runtime, in an SDL3 window.
+//!
+//! `--check` lists the imports the HLE layer does not implement yet, without running the game.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+// The shards hold the lifted functions; naming them links them in.
+use asterix_shard_00 as _;
+use asterix_shard_01 as _;
+use asterix_shard_02 as _;
+use asterix_shard_03 as _;
+
+#[allow(clippy::all)]
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+}
+
+/// The executable's name in the install, as the game's installer writes it.
+pub const EXE: &str = "obelixw.exe";
+/// Where the game believes it is installed (the guest's view, `rc_runtime::vfs`).
+pub const GAME_ROOT: &str = "C:\\ASTERIX";
+/// The application id (reverse DNS): the window's name for the desktop.
+pub const APP_ID: &str = "io.github.gamerecomp.asterixobelixrecomp";
+
+struct Args {
+    game_dir: Option<PathBuf>,
+    check: bool,
+    headless: bool,
+}
+
+fn args() -> Args {
+    let mut a = Args {
+        game_dir: std::env::var_os("RC_GAME_DIR").map(PathBuf::from),
+        check: false,
+        headless: std::env::var_os("RC_HEADLESS").is_some(),
+    };
+    let mut it = std::env::args().skip(1);
+    while let Some(x) = it.next() {
+        match x.as_str() {
+            "--game-dir" => a.game_dir = it.next().map(PathBuf::from),
+            "--check" => a.check = true,
+            "--headless" => a.headless = true,
+            _ => {}
+        }
+    }
+    a
+}
+
+/// The file in `dir` whose name matches `name` case-insensitively.
+fn find(dir: &Path, name: &str) -> Option<PathBuf> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .find_map(|e| {
+            e.file_name()
+                .to_string_lossy()
+                .eq_ignore_ascii_case(name)
+                .then(|| e.path())
+        })
+}
+
+fn sha256_hex(data: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(data)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+#[cfg(rc_have_generated)]
+fn lifted() -> &'static [&'static rc_runtime::lifted::GeneratedBinary] {
+    generated::set::SET.binaries
+}
+
+#[cfg(not(rc_have_generated))]
+fn lifted() -> &'static [&'static rc_runtime::lifted::GeneratedBinary] {
+    &[]
+}
+
+/// A converter package's `data/`, beside this program.
+fn data_dir() -> Option<PathBuf> {
+    std::env::current_exe()
+        .ok()?
+        .parent()
+        .map(|d| d.join("data"))
+}
+
+fn run(a: &Args) -> Result<ExitCode, String> {
+    // In a converter package the game's files are in data/game beside the program.
+    let packaged = data_dir().map(|d| d.join("game")).filter(|d| d.is_dir());
+    let Some(dir) = a.game_dir.clone().or(packaged) else {
+        return Err(
+            "usage: asterix --game-dir DIR [--check] [--headless] (see docs/DEVELOPMENT.md)".into(),
+        );
+    };
+    let dir = &dir;
+    let exe_path = find(dir, EXE).ok_or_else(|| format!("{}: no {EXE}", dir.display()))?;
+    let exe = std::fs::read(&exe_path).map_err(|e| format!("{}: {e}", exe_path.display()))?;
+    let sha = sha256_hex(&exe);
+    let rust = lifted().iter().find(|b| b.sha256 == sha);
+    match rust {
+        Some(b) => eprintln!(
+            "asterix: {} ({}), {} lifted functions",
+            b.name,
+            b.variant,
+            b.table.len()
+        ),
+        None => {
+            // A package: data/code-<target>-obelixw.exe.bin beside the program.
+            let target =
+                rc_runtime::native::target_name().ok_or("no native code for this machine")?;
+            let blob_path = data_dir()
+                .map(|d| d.join(format!("code-{target}-{EXE}.bin")))
+                .filter(|p| p.is_file())
+                .ok_or_else(|| {
+                    format!(
+                        "{}: no lifted code for this build ({}): run `recomp lift`, or use a converter package",
+                        exe_path.display(),
+                        &sha[..16]
+                    )
+                })?;
+            let blob =
+                std::fs::read(&blob_path).map_err(|e| format!("{}: {e}", blob_path.display()))?;
+            let l = rc_runtime::native::load(&blob)
+                .map_err(|e| format!("{}: {e}", blob_path.display()))?;
+            eprintln!("asterix: native code, {} functions", l.functions);
+        }
+    }
+
+    rc_runtime::vfs::set_game(GAME_ROOT, EXE);
+    rc_runtime::clock::init_from_env();
+    rc_runtime::vfs::init(dir, user_dir());
+    rc_hle::register_all();
+    if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
+        rc_runtime::imports::set_trace(true);
+    }
+    let mem = rc_runtime::mem::GuestMemory::get(u64::from(rc_runtime::mem::GUEST_TOP)).mem();
+    let image = rc_runtime::process::image_of(&exe).map_err(|e| e.to_string())?;
+    let module =
+        rc_runtime::process::map(mem, EXE, &image, None, &[]).map_err(|e| e.to_string())?;
+    rc_runtime::vm::set_floor(module.base + module.size);
+    rc_hle::kernel32::set_image_base(module.base);
+    rc_runtime::process::add_module(module.clone());
+    if let Some(b) = rust {
+        rc_runtime::dispatch::add_lifted(b.table);
+    }
+
+    if a.check {
+        let missing = rc_runtime::imports::missing();
+        for m in &missing {
+            println!("missing {m}");
+        }
+        println!("{} imports not implemented", missing.len());
+        return Ok(if missing.is_empty() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::from(1)
+        });
+    }
+
+    rc_runtime::threads::init_main();
+    let mut cpu = rc_runtime::Cpu::new(mem);
+    rc_runtime::process::main_thread(&mut cpu, module.base);
+    rc_runtime::dispatch::dispatch(&mut cpu, module.entry);
+    Ok(ExitCode::from(cpu.r[rc_runtime::cpu::EAX] as u8))
+}
+
+/// Where the game's settings and saves go: `$XDG_DATA_HOME/asterixobelixrecomp` or the
+/// platform's equivalent (`RC_USER_DIR` overrides it).
+fn user_dir() -> Option<PathBuf> {
+    let base = std::env::var_os("RC_USER_DIR")
+        .map(PathBuf::from)
+        .or_else(|| {
+            if cfg!(windows) {
+                std::env::var_os("APPDATA").map(PathBuf::from)
+            } else if cfg!(target_os = "macos") {
+                std::env::var_os("HOME")
+                    .map(|h| PathBuf::from(h).join("Library/Application Support"))
+            } else {
+                std::env::var_os("XDG_DATA_HOME")
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))
+                    })
+            }
+        })?;
+    let d = base.join("asterixobelixrecomp");
+    std::fs::create_dir_all(&d).ok()?;
+    Some(d)
+}
+
+/// A panic (on any thread) also goes to `crash.log` in the user directory, with a backtrace:
+/// started from a desktop, stderr is lost.
+fn crash_log() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        previous(info);
+        let Some(dir) = user_dir() else {
+            return;
+        };
+        let thread = std::thread::current();
+        let text = format!(
+            "AsterixObelixRecomp {} ({} {}, {}), thread {}:\n{info}\n\n{}\n",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            env!("RC_COMMIT"),
+            thread.name().unwrap_or("?"),
+            std::backtrace::Backtrace::force_capture(),
+        );
+        if std::fs::write(dir.join("crash.log"), text).is_ok() {
+            eprintln!("asterix: written to {}", dir.join("crash.log").display());
+        }
+    }));
+}
+
+/// The program: the game in a window (or headless, see [`Args`]).
+pub fn main() -> ExitCode {
+    crash_log();
+    let a = args();
+    #[cfg(feature = "window")]
+    if !a.headless && !a.check {
+        rc_platform::sdl_app::run("Astérix & Obélix", move || {
+            if let Err(e) = run(&a) {
+                eprintln!("asterix: {e}");
+                std::process::exit(2);
+            }
+        });
+    }
+    match run(&a) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("asterix: {e}");
+            ExitCode::from(2)
+        }
+    }
+}

@@ -52,7 +52,7 @@ pub fn default_targets(system: &str) -> Option<&'static [&'static str]> {
 /// How a game's packages are named: the folder (and file stem) in the zip.
 pub fn stem(game: &str) -> &'static str {
     match game {
-        "technomage" => "TechnoMage",
+        "asterix" => "Asterix",
         "sacked" => "Sacked",
         "crazyschool" => "CrazySchool",
         _ => "Game",
@@ -757,13 +757,13 @@ mod tests {
     #[test]
     fn an_ios_package_has_the_code_in_its_program() {
         let shell = macho::tests::program(1 << 16);
-        let zip = make_template("technomage", "ios", "technomage", &shell, None, &[]).unwrap();
+        let zip = make_template("asterix", "ios", "asterix", &shell, None, &[]).unwrap();
         let t = template(&zip).unwrap();
         assert!(t.ios);
-        assert_eq!(t.data, "Payload/TechnoMage.app/data/");
+        assert_eq!(t.data, "Payload/Asterix.app/data/");
         assert_eq!(t.targets.len(), 1);
         let blob = vec![9u8; 3000];
-        let blobs = vec![(t.targets[0], "technomage.exe".to_string(), blob.clone())];
+        let blobs = vec![(t.targets[0], "obelixw.exe".to_string(), blob.clone())];
         let out = package(
             Vec::new(),
             &t,
@@ -778,25 +778,25 @@ mod tests {
         assert!(!entries.iter().any(|e| e.name.contains("code-")));
         let program = entries
             .iter()
-            .find(|e| e.name == "Payload/TechnoMage.app/technomage")
+            .find(|e| e.name == "Payload/Asterix.app/asterix")
             .unwrap();
         let (off, _) = macho::find_section(&program.data, macho::SEGMENT, macho::SECTION).unwrap();
         assert_eq!(&program.data[off..off + 8], b"RCCODES\0");
         assert!(program.data.windows(blob.len()).any(|w| w == &blob[..]));
         // A shell without the section is no iOS shell.
-        assert!(make_template("technomage", "ios", "technomage", b"shell", None, &[]).is_err());
+        assert!(make_template("asterix", "ios", "asterix", b"shell", None, &[]).is_err());
         // With icons: in the app, named in its Info.plist.
         let icons: Vec<(String, Vec<u8>)> = IOS_ICON_SIZES
             .iter()
             .map(|(n, _)| (n.to_string(), b"png".to_vec()))
             .collect();
-        let zip = make_template("technomage", "ios", "technomage", &shell, None, &icons).unwrap();
+        let zip = make_template("asterix", "ios", "asterix", &shell, None, &icons).unwrap();
         let entries = zip::read_stored(&zip).unwrap();
         for (n, _) in IOS_ICON_SIZES {
             assert!(
                 entries
                     .iter()
-                    .any(|e| e.name == format!("Payload/TechnoMage.app/{n}"))
+                    .any(|e| e.name == format!("Payload/Asterix.app/{n}"))
             );
         }
         let plist = entries
@@ -813,16 +813,16 @@ mod tests {
 
     #[test]
     fn a_macos_template_is_an_app() {
-        let zip = make_template("technomage", "macos", "technomage", b"shell", None, &[]).unwrap();
+        let zip = make_template("asterix", "macos", "asterix", b"shell", None, &[]).unwrap();
         let t = template(&zip).unwrap();
-        assert_eq!(t.data, "TechnoMage.app/Contents/MacOS/data/");
+        assert_eq!(t.data, "Asterix.app/Contents/MacOS/data/");
         assert_eq!(t.targets.len(), 2);
         let names: Vec<&str> = t.entries.iter().map(|e| e.name.as_str()).collect();
-        assert!(names.contains(&"TechnoMage.app/Contents/Info.plist"));
+        assert!(names.contains(&"Asterix.app/Contents/Info.plist"));
         let shell = t
             .entries
             .iter()
-            .find(|e| e.name == "TechnoMage.app/Contents/MacOS/technomage")
+            .find(|e| e.name == "Asterix.app/Contents/MacOS/asterix")
             .unwrap();
         assert_eq!(shell.mode & 0o777, 0o755);
         let plist = t
@@ -831,6 +831,6 @@ mod tests {
             .find(|e| e.name.ends_with("Info.plist"))
             .unwrap();
         let plist = String::from_utf8_lossy(&plist.data);
-        assert!(plist.contains("<key>CFBundleExecutable</key><string>technomage</string>"));
+        assert!(plist.contains("<key>CFBundleExecutable</key><string>asterix</string>"));
     }
 }

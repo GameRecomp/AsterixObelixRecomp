@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MIT
+# The Linux AppImage's desktop entry, put into the template by `recomp template`, which adds
+# X-AppImage-Version.
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Astérix & Obélix
+Name[de]=Asterix & Obelix
+GenericName=Platform Game
+GenericName[de]=Jump 'n' Run
+GenericName[fr]=Jeu de plates-formes
+Comment=The 1999 platform game, recompiled from your own copy
+Comment[de]=Das Jump 'n' Run von 1999, neu übersetzt aus deiner eigenen Kopie
+Comment[fr]=Le jeu de plates-formes de 1999, recompilé à partir de votre propre copie
+Keywords=Asterix;Obelix;Infogrames;platform;
+Exec=AppRun
+Icon=io.github.gamerecomp.asterixobelixrecomp
+Terminal=false
+Categories=Game;ActionGame;
+StartupNotify=true
+StartupWMClass=io.github.gamerecomp.asterixobelixrecomp
+SingleMainWindow=true

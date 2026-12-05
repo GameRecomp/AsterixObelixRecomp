@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: MIT
+# Manifest for Astérix & Obélix (Infogrames, 1999; developed by East Point Software), the Windows
+# version of the side-scrolling platform game. Human-readable overview: docs/TARGETS.md
+schema = 1
+
+[game]
+id = "asterix"
+title = "Astérix & Obélix"
+title_de = "Asterix & Obelix"
+engine = "asterix"
+
+[[variant]]
+id = "cd-multi"
+store = "cd"
+language = "multi"
+content = ["base"]
+notes = """The multilingual European CD (mastered 1999-10-13, volume label "Asterix"), as archived on \
+archive.org (item asterix_202012, "Asterix&OBELIX 2001/CD Image/Asterix.iso"): a cooked ISO 9660 image \
+with an InstallShield 5 setup in the old cabinet format (disk1/data1.cab, its header inside the cabinet, \
+no data1.hdr), the launcher and DirectX 6.1. The game's data (OBELIX.EPF) and music (MIDI) are all in \
+the cabinet; the game asks for the CD only to check that it is there. One executable for every \
+language (English, French, German, Spanish, Italian, Dutch, Swedish, ...)."""
+media = [
+  { file = "Asterix.iso", kind = "iso", size = 61483008, sha256 = "33892b34407bb6607cf55d6f2b78c02526a870fa157799d266e25d3c9b52aacb", url = "https://archive.org/download/asterix_202012/Asterix%26OBELIX%202001/CD%20Image/Asterix.iso" },
+]
+
+[[binary]]
+name = "obelixw.exe"
+role = "main"
+treatment = "lift"
+size = 581499
+sha256 = "110429b1a7b32b24f90edd1398fb683b6caceb61da0d9603da6037d92c07ad48"
+variants = ["cd-multi"]
+notes = "Linked 1999-10-12 by the Watcom linker 2.18 (Watcom C/C++ 11, register calling convention), base 0x400000, with .reloc. Imports kernel32, user32, gdi32, advapi32 (the registry), winmm (joystick, MCI for the MIDI music), comctl32 (a property sheet), ddraw (DirectDrawCreate) and dsound (by ordinal)."
+
+# Watcom places functions one after another without alignment, some after zero fill, and puts
+# `cs:` and `es:` overrides on ordinary accesses (switch tables in the code, its string routines).
+# The binary also carries the DOS version's code (port I/O for the PC speaker, interrupts).
+[binary.discover]
+unaligned_functions = true
+flat_segments = true
+dos_paths = true
+
+[[binary]]
+name = "LOADPATS.EXE"
+role = "tool"
+treatment = "ignore"
+size = 49194
+sha256 = "bb9a4f0f3beb2c2294175d3bbecbcff3846fb72d880b7956245d79ff3172b899"
+variants = ["cd-multi"]
+notes = "A DOS program (MZ) that loads the FM instrument banks (DRUM.BNK, MELODIC.BNK) for the DOS version's sound drivers (HMIDRV.386). Not used by the Windows game."
