@@ -41,6 +41,13 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
     `cc eb fd 90 90 90 90` and zero fill up to the first function at `0x401010`.
   - Register calling convention (arguments in `eax`, `edx`, `ebx`, `ecx`): irrelevant to the lifter, which keeps
     the whole register state.
+- Code discovery's leftovers (M2): 0.18 % of `BEGTEXT` (282 bytes in 30 runs) stays unclassified, all of it
+  unreferenced (no relocated pointer, no branch from known code): Watcom's string routines that jump into the
+  middle of an instruction (`66 a9 89 cf`, `test ax,imm` whose immediate is `mov edi,ecx` for the jump), DOS
+  fragments (VGA palette writes with `rep outsb`), and the code section's start marker (`int3; jmp $`, which
+  the runtime only takes the address of). The four indirect jumps discovery does not resolve (a table indexed
+  by a global without a bound check, a table load with an `and` before the jump, and two tables of tables)
+  reach 157 targets, each a relocated pointer and so an entry of the lifted code.
 - The binary contains code shared with the DOS version (`int 0x10`, `0x16`, `0x21`, `0x31`; port I/O such as
   `in al,0x61` / `out 0x61,al` for the PC speaker): DPMI and BIOS calls. `WinMain` (`0x40119f`, called by the
   runtime through a pointer) statically reaches some of it. The strings name "VERSION DOS ET WINDOWS 95". Whether any of it is reachable on Windows: **(open)**.

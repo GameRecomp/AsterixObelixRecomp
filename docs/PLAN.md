@@ -44,7 +44,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 |-----|-----------|--------|----------------|
 | M0  | Foundation | ✅ | Workspace builds with the shared crates, the SDL3 platform and the shell; manifest pins the medium and the binaries; `recomp identify` recognises them; audit and hooks. |
 | M1  | Read the input | ✅ | `recomp extract` turns `Asterix.iso` into `orig/asterix/cd-multi/` with our own readers, every binary verified, byte-identical to `unshield -O`. |
-| M2  | Find the code | 🔶 | Coverage report for `obelixw.exe`: 100 % classified, every leftover settled by analysis or a manifest hint. |
+| M2  | Find the code | ✅ | Coverage report for `obelixw.exe`: 100 % classified, every leftover settled by analysis or a manifest hint. |
 | M3  | Lift and build | 🔶 | Every reachable function lifts without trap; the Rust compiles warning-free and links into `asterix`. |
 | M4  | Boots | ✅ | Watcom's CRT start-up, registry, files and the CD check; the game opens its window and DirectDraw. |
 | M5  | Picture and input | 🔶 | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
@@ -82,13 +82,19 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       form) as jump tables: 70 tables
 - [x] `cs:` on import calls accepted; hints `unaligned_functions`, `flat_segments` (also `les`/`lds`) and
       `dos_paths` (port I/O of the DOS version's code) for Watcom's layout
-- [x] 99.5 % classified, 46 125 instructions, 4 indirect jumps unresolved, 0 warnings
-- [ ] The remaining 0.5 % (760 bytes) settled
-- [ ] The 4 unresolved jumps explained (one is a table of tables at `0x412944`)
+- [x] 99.82 % classified, 46 271 instructions, 1 566 functions lifted, 0 warnings
+- [x] Zero fill at a gap's start taken for padding (`unaligned_functions`); string port I/O in DOS code
+      (`dos_paths`); the runtime's copyright text in the code a data hint
+- [x] A gap's guess that failed no longer keeps a pointer to the same address from being tried (an
+      alternate entry, `mov eax,1` falling into the next function, is reached only through a stored pointer)
+- [x] The remaining 0.18 % (282 bytes in 30 runs) settled by analysis: no relocated pointer and no branch from
+      known code reaches them (RESEARCH.md)
+- [x] The 4 unresolved jumps explained: every one of their 157 possible targets (tables, two of them tables of
+      tables) is a relocated pointer and so an entry the dispatcher finds (RESEARCH.md)
 
 ### M3 – Lift and build
 
-- [x] `recomp lift`: 1 557 functions, 46 387 instructions, 11.9 MB of Rust in 4 shards, in 2 s
+- [x] `recomp lift`: 1 566 functions, 46 533 instructions, 11.9 MB of Rust in 4 shards, in 2 s
 - [x] `cargo build --release -p asterix` warning-free in under 3 minutes on 16 cores
 - [x] Lifter: loading DS, ES or SS (`mov`), popping FS, GS or SS and far pointers (`les`, `lds`) under the flat
       model, guarded: the flat selector changes nothing, any other value traps
