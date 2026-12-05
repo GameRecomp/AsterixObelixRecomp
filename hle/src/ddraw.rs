@@ -199,6 +199,8 @@ struct State {
     mode: (u32, u32, u32),
     /// The screen surfaces' margin now (see [`margin`]).
     margin: u32,
+    /// The game took the screen (`DDSCL_FULLSCREEN`); otherwise it draws into its window.
+    fullscreen: bool,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
@@ -206,7 +208,15 @@ static STATE: Mutex<State> = Mutex::new(State {
     next: 1,
     mode: (640, 480, 16),
     margin: 0,
+    fullscreen: false,
 });
+
+/// `SetCooperativeLevel(this, window, flags)`: whether the game takes the whole screen.
+fn dd_SetCooperativeLevel(c: &mut Cpu) {
+    const DDSCL_FULLSCREEN: u32 = 0x1;
+    st().fullscreen = c.arg(2) & DDSCL_FULLSCREEN != 0;
+    ret_stdcall(c, S_OK, 3);
+}
 
 /// Widescreen (`rc_platform::render::widescreen`): the surfaces of the screen (the primary
 /// surface, its back buffer, z-buffers and render targets of the display mode's size) are wider
@@ -963,6 +973,9 @@ fn present_if_primary(c: &mut Cpu, id: u32) {
     if s.caps & DDSCAPS_PRIMARYSURFACE == 0 {
         return;
     }
+    // A game that draws by blitting to the primary surface (windowed) is held to the frame
+    // rate's limit here, as one that flips is at `Flip`.
+    crate::profile::time(crate::profile::Section::Sleep, rc_platform::pace);
     let m = c.mem();
     let rgba = crate::profile::time(crate::profile::Section::ToRgba, || to_rgba(m, &s));
     let picture = PICTURE
@@ -986,7 +999,20 @@ fn present_if_primary(c: &mut Cpu, id: u32) {
         crate::frame_done(c);
         return;
     }
-    rc_platform::submit_frame(s.width, s.height, rgba);
+    // Windowed: what the window shows, its client area (at the screen's top left: the window
+    // has no place of its own on the host's screen).
+    let (ww, wh) = crate::user32::window_size();
+    if !st().fullscreen && ww > 0 && wh > 0 && (ww, wh) != (s.width, s.height) {
+        let (w, h) = (ww.min(s.width), wh.min(s.height));
+        let mut out = Vec::with_capacity((w * h * 4) as usize);
+        for r in 0..h {
+            let at = ((r * s.width + s.ox) * 4) as usize;
+            out.extend_from_slice(&rgba[at..at + (w * 4) as usize]);
+        }
+        rc_platform::submit_frame(w, h, out);
+    } else {
+        rc_platform::submit_frame(s.width, s.height, rgba);
+    }
     apply_margin(c.mem());
     crate::frame_done(c);
 }
@@ -1330,7 +1356,7 @@ static DDRAW7: Interface = Interface {
         ("GetVerticalBlankStatus", Some(dd_GetVerticalBlankStatus)),
         ("Initialize", Some(ok2)),
         ("RestoreDisplayMode", Some(ok1)),
-        ("SetCooperativeLevel", Some(ok3)),
+        ("SetCooperativeLevel", Some(dd_SetCooperativeLevel)),
         ("SetDisplayMode", Some(dd_SetDisplayMode)),
         ("WaitForVerticalBlank", Some(ok3)),
         ("GetAvailableVidMem", Some(dd_GetAvailableVidMem)),
@@ -1369,7 +1395,7 @@ static DDRAW1: Interface = Interface {
         ("GetVerticalBlankStatus", Some(dd_GetVerticalBlankStatus)),
         ("Initialize", Some(ok2)),
         ("RestoreDisplayMode", Some(ok1)),
-        ("SetCooperativeLevel", Some(ok3)),
+        ("SetCooperativeLevel", Some(dd_SetCooperativeLevel)),
         ("SetDisplayMode", Some(dd_SetDisplayMode1)),
         ("WaitForVerticalBlank", Some(ok3)),
     ],
