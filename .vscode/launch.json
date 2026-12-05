@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: MIT
+// Debugging with the C/C++ extension (gdb through rust-gdb on Linux, the Visual Studio debugger on
+// Windows). Each configuration builds the active CMake preset first and starts <build dir>/bin/,
+// which is that preset's cargo build: "dev" has full debug information, "release" line tables.
+// A lifted function is named after its address (obelixw_exe_cd_multi_00401000): a breakpoint on
+// that name stops where the game's code at that address runs.
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Astérix & Obélix",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "build game",
+      "program": "${command:cmake.buildDirectory}/bin/asterix",
+      "args": ["--game-dir", "${workspaceFolder}/orig/asterix/cd-multi"],
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        { "name": "RUST_BACKTRACE", "value": "1" }
+      ],
+      "MIMode": "gdb",
+      "miDebuggerPath": "rust-gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "text": "set breakpoint pending on", "ignoreFailures": true },
+        { "text": "set debuginfod enabled off", "ignoreFailures": true }
+      ],
+      "windows": {
+        "type": "cppvsdbg",
+        "program": "${command:cmake.buildDirectory}/bin/asterix.exe",
+        "console": "integratedTerminal"
+      }
+    },
+    {
+      "name": "Astérix & Obélix (German)",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "build game",
+      "program": "${command:cmake.buildDirectory}/bin/asterix",
+      "args": ["--game-dir", "${workspaceFolder}/orig/asterix/cd-multi", "--language", "de"],
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        { "name": "RUST_BACKTRACE", "value": "1" }
+      ],
+      "MIMode": "gdb",
+      "miDebuggerPath": "rust-gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "text": "set breakpoint pending on", "ignoreFailures": true },
+        { "text": "set debuginfod enabled off", "ignoreFailures": true }
+      ],
+      "windows": {
+        "type": "cppvsdbg",
+        "program": "${command:cmake.buildDirectory}/bin/asterix.exe",
+        "console": "integratedTerminal"
+      }
+    },
+    {
+      "name": "Astérix & Obélix, scripted into the first level (headless, virtual clock)",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "build game",
+      "program": "${command:cmake.buildDirectory}/bin/asterix",
+      "args": ["--game-dir", "${workspaceFolder}/orig/asterix/cd-multi", "--language", "en"],
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        { "name": "RUST_BACKTRACE", "value": "1" },
+        { "name": "RC_HEADLESS", "value": "1" },
+        { "name": "RC_CLOCK", "value": "virtual" },
+        { "name": "RC_FRAMES", "value": "2200" },
+        { "name": "RC_SCREENSHOT", "value": "${workspaceFolder}/target/level.ppm" },
+        { "name": "RC_SCREENSHOT_FRAME", "value": "2150" },
+        { "name": "RC_INPUT", "value": "1250:left 1300:enter 1450:enter 1550:enter 1650:enter 1750:enter 1850:enter 2000-2150:right" }
+      ],
+      "MIMode": "gdb",
+      "miDebuggerPath": "rust-gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "text": "set breakpoint pending on", "ignoreFailures": true },
+        { "text": "set debuginfod enabled off", "ignoreFailures": true }
+      ],
+      "windows": {
+        "type": "cppvsdbg",
+        "program": "${command:cmake.buildDirectory}/bin/asterix.exe",
+        "console": "integratedTerminal"
+      }
+    },
+    {
+      "name": "Astérix & Obélix, every import call traced",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "build game",
+      "program": "${command:cmake.buildDirectory}/bin/asterix",
+      "args": ["--game-dir", "${workspaceFolder}/orig/asterix/cd-multi"],
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        { "name": "RUST_BACKTRACE", "value": "1" },
+        { "name": "RC_TRACE", "value": "imports,mci" }
+      ],
+      "MIMode": "gdb",
+      "miDebuggerPath": "rust-gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "text": "set breakpoint pending on", "ignoreFailures": true },
+        { "text": "set debuginfod enabled off", "ignoreFailures": true }
+      ],
+      "windows": {
+        "type": "cppvsdbg",
+        "program": "${command:cmake.buildDirectory}/bin/asterix.exe",
+        "console": "integratedTerminal"
+      }
+    },
+    {
+      "name": "recomp lift",
+      "type": "cppdbg",
+      "request": "launch",
+      "preLaunchTask": "build recomp",
+      "program": "${command:cmake.buildDirectory}/bin/recomp",
+      "args": ["lift", "${workspaceFolder}/orig/asterix/cd-multi"],
+      "cwd": "${workspaceFolder}",
+      "environment": [
+        { "name": "RUST_BACKTRACE", "value": "1" }
+      ],
+      "MIMode": "gdb",
+      "miDebuggerPath": "rust-gdb",
+      "setupCommands": [
+        { "text": "-enable-pretty-printing", "ignoreFailures": true },
+        { "text": "set breakpoint pending on", "ignoreFailures": true },
+        { "text": "set debuginfod enabled off", "ignoreFailures": true }
+      ],
+      "windows": {
+        "type": "cppvsdbg",
+        "program": "${command:cmake.buildDirectory}/bin/recomp.exe",
+        "console": "integratedTerminal"
+      }
+    },
+    {
+      "name": "Attach to a running game",
+      "type": "cppdbg",
+      "request": "attach",
+      "program": "${command:cmake.buildDirectory}/bin/asterix",
+      "processId": "${command:pickProcess}",
+      "MIMode": "gdb",
+      "miDebuggerPath": "rust-gdb",
+      "setupCommands": [{ "text": "-enable-pretty-printing", "ignoreFailures": true }],
+      "windows": {
+        "type": "cppvsdbg",
+        "program": "${command:cmake.buildDirectory}/bin/asterix.exe"
+      }
+    }
+  ]
+}

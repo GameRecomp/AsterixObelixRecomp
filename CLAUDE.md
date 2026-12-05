@@ -25,6 +25,9 @@ target/release/asterix --game-dir orig/asterix/cd-multi       # --check lists mi
 tools/audit.sh                                                # what the pre-commit hook runs
 ```
 
+VS Code: `CMakeLists.txt` + `.vscode/` wrap the same cargo commands (lift, build, run, debug with gdb;
+docs/DEVELOPMENT.md "VS Code").
+
 ## Facts that matter
 
 - Input (git-ignored, in `orig/`): `Asterix.iso`, the multilingual European CD, 61 483 008 bytes, SHA-256

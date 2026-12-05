@@ -3,7 +3,8 @@
 ## Setup
 
 - Rust stable (`rust-toolchain.toml`), CMake and a C compiler for the SDL3 build from source (the `sdl3` crate
-  does it on the first build; nothing to install otherwise).
+  does it on the first build; nothing to install otherwise). Ninja for the optional CMake front end (VS Code,
+  below).
 - `git config core.hooksPath tools/hooks` once per clone.
 - Your copy of the CD as `orig/Asterix.iso` (or `cargo run -p rc-cli --release -- download asterix multi --dest orig`).
 
@@ -25,6 +26,34 @@ when `generated/` was lifted with other discovery hints than the manifest has no
 SDL3: the shell's default feature `sdl-static` builds SDL3 from source and links it statically. To link the
 system's SDL3 instead: `cargo build -p asterix --no-default-features --features window`. Headless (no SDL at
 all): `--no-default-features`, or `--headless` at run time.
+
+## VS Code (CMake)
+
+`CMakeLists.txt` is a front end over cargo for IDEs; it compiles nothing itself (`LANGUAGES NONE`) and the
+commands above stay the reference. With the CMake Tools, C/C++ and rust-analyzer extensions
+(`.vscode/extensions.json`), VS Code picks a preset from `CMakePresets.json` (`release`: optimised with line
+tables; `dev`: full debug information, the lifted code unoptimised; `template`: the converter's shell), and
+`.vscode/` has the tasks (Ctrl+Shift+B builds the game, lifting it again first when the executable,
+`game.toml` or the recompiler changed) and the debug configurations (F5):
+
+- *Astérix & Obélix*, *(German)*: the game in its window;
+- *scripted into the first level*: headless, virtual clock, the language screen and the intro passed by
+  `RC_INPUT`, a screenshot to `target/level.ppm`;
+- *every import call traced*: `RC_TRACE=imports,mci`;
+- *recomp lift*, and *Attach to a running game*.
+
+They use gdb through `rust-gdb` on Linux (rustup has it; VS Code must find it on the `PATH`) and the Visual
+Studio debugger on Windows. A lifted function is named after its address: a breakpoint on
+`obelixw_exe_cd_multi_0040119f` (the game's `WinMain`) stops when the game's code at `0x40119f` runs, in the
+generated Rust (`generated/asterix/…/shard_NN.rs`), with the guest's registers in the `Cpu` (`c.r`).
+
+```sh
+cmake --preset release
+cmake --build --preset release                 # lift if needed, build the game
+cmake --build --preset release --target lift   # lift again
+cmake --build --preset release --target run    # play (RC_LANGUAGE: -DRC_LANGUAGE=de at configure)
+ctest --preset release                         # audit, fmt, clippy, tests
+```
 
 ## The music's SoundFont
 
