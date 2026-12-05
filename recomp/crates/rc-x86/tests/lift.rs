@@ -127,8 +127,24 @@ fn segment_registers_follow_the_flat_model() {
         let i = rc_x86::lift_insn(&dec(code), Flow::Next, None);
         assert!(trap_text(&i.stmts).is_none(), "{code:02x?}");
     }
-    // mov ds, ax still traps: segments cannot be changed.
+    // mov ds, ax: the flat data selector is loaded without effect, any other value traps
+    // (a guarded trap, not an unconditional one).
     let i = rc_x86::lift_insn(&dec(&[0x8e, 0xd8]), Flow::Next, None);
+    assert!(trap_text(&i.stmts).is_none());
+    assert!(i
+        .stmts
+        .iter()
+        .any(|s| matches!(s, Stmt::If(_, body) if trap_text(body).is_some())));
+    // pop fs, pop gs: the selector restored, guarded.
+    for code in [&[0x0f, 0xa1][..], &[0x0f, 0xa9][..]] {
+        let i = rc_x86::lift_insn(&dec(code), Flow::Next, None);
+        assert!(trap_text(&i.stmts).is_none(), "{code:02x?}");
+    }
+    // les edx, [ecx-8]: the offset loaded, the selector guarded.
+    let i = rc_x86::lift_insn(&dec(&[0xc4, 0x51, 0xf8]), Flow::Next, None);
+    assert!(trap_text(&i.stmts).is_none());
+    // mov fs, ax still traps: the thread block's segment cannot be changed.
+    let i = rc_x86::lift_insn(&dec(&[0x8e, 0xe0]), Flow::Next, None);
     assert!(trap_text(&i.stmts).is_some());
 }
 

@@ -453,6 +453,41 @@ impl Cx {
                 }
                 self.cond = Some(c);
             }
+            M::Mov
+                if ins.op0_kind() == OpKind::Register
+                    && matches!(
+                        ins.op0_register(),
+                        Register::DS | Register::ES | Register::SS
+                    ) =>
+            {
+                // Loading a data segment (Watcom's heap reloads DS with the value it saved):
+                // under the flat model only the flat data selector can be loaded, which changes
+                // nothing; any other value cannot be honoured and traps.
+                let s = self.loc(ins, 1)?;
+                let v = self.get(&s).trunc(W::B16);
+                let flat = selector(Register::DS).unwrap_or(0x23);
+                self.trap_if(
+                    E::bin(rc_ir::BinOp::Ne, W::B16, v, E::c(W::B16, flat)),
+                    "a data segment other than the flat one",
+                );
+            }
+            M::Les | M::Lds | M::Lss => {
+                // A far pointer (offset, then selector): the offset into the register; the
+                // selector, under the flat model, must be the flat data one (Watcom's `printf`
+                // keeps its arguments as far pointers), any other traps.
+                let r = reg(ins.op0_register())
+                    .filter(|r| r.part == Part::D)
+                    .ok_or("far pointer into a 16-bit register")?;
+                let a = self.address(ins)?;
+                let off = self.let_(E::load(W::B32, a.clone()));
+                let sel = self.let_(E::load(W::B16, add(W::B32, a, E::c32(4))));
+                let flat = selector(Register::DS).unwrap_or(0x23);
+                self.trap_if(
+                    E::bin(rc_ir::BinOp::Ne, W::B16, sel, E::c(W::B16, flat)),
+                    "a far pointer to a segment other than the flat one",
+                );
+                self.set_reg(r, off);
+            }
             M::Mov => {
                 let d = self.loc(ins, 0)?;
                 let s = self.loc(ins, 1)?;
@@ -499,6 +534,17 @@ impl Cx {
                 match ins.op0_register() {
                     Register::DS | Register::ES => {
                         self.set_reg(Reg::d(rc_ir::ESP), add(W::B32, r32(rc_ir::ESP), E::c32(4)));
+                    }
+                    // FS, GS, SS: restoring the selector they hold (Watcom's runtime saves and
+                    // restores every segment register) changes nothing; another value cannot
+                    // be honoured and traps.
+                    r @ (Register::FS | Register::GS | Register::SS) => {
+                        let sel = selector(r).unwrap_or(0);
+                        let v = self.pop(W::B32).trunc(W::B16);
+                        self.trap_if(
+                            E::bin(rc_ir::BinOp::Ne, W::B16, v, E::c(W::B16, sel)),
+                            &format!("pop to {r:?} of another selector"),
+                        );
                     }
                     r => return Err(format!("pop to {r:?}")),
                 }
