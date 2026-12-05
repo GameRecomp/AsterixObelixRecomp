@@ -183,9 +183,7 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
     let mut tex_size = (0, 0);
     let mut shown = 0u64;
     let mut fullscreen = false;
-    if render::start_fullscreen() {
-        render::toggle_fullscreen();
-    }
+    let mut sharp = render::sharp();
     let mut alt = false;
     loop {
         // Events: a short wait so a frame is shown as soon as it comes.
@@ -281,9 +279,19 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
         }
         pads.report();
 
+        let mut want = render::take_fullscreen_request().unwrap_or(fullscreen);
         if render::take_fullscreen_toggle() {
-            fullscreen = !fullscreen;
+            want = !want;
+        }
+        if want != fullscreen {
+            fullscreen = want;
             let _ = canvas.window_mut().set_fullscreen(fullscreen);
+            shown = 0;
+        }
+        // The picture's scaling changed (the options page): the texture made again.
+        if render::sharp() != sharp {
+            sharp = render::sharp();
+            texture = None;
             shown = 0;
         }
 

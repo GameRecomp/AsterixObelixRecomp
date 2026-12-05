@@ -116,15 +116,21 @@ pub mod render {
     static SHOW_FPS: AtomicU8 = AtomicU8::new(0);
     static FRAME_LIMIT: AtomicU8 = AtomicU8::new(0);
     static SHARP: AtomicBool = AtomicBool::new(false);
-    static START_FULLSCREEN: AtomicBool = AtomicBool::new(false);
+    /// Full screen asked for (0: nothing asked, 1: a window, 2: full screen).
+    static FULLSCREEN_WANT: AtomicU8 = AtomicU8::new(0);
 
-    /// Whether the window opens in full screen.
-    pub fn set_start_fullscreen(on: bool) {
-        START_FULLSCREEN.store(on, Ordering::Relaxed);
+    /// Ask the window to be in full screen (`on`) or a window; before it opens, how it opens.
+    pub fn set_fullscreen(on: bool) {
+        FULLSCREEN_WANT.store(if on { 2 } else { 1 }, Ordering::Relaxed);
     }
 
-    pub fn start_fullscreen() -> bool {
-        START_FULLSCREEN.load(Ordering::Relaxed)
+    /// What was asked since the last call (the backend's).
+    pub fn take_fullscreen_request() -> Option<bool> {
+        match FULLSCREEN_WANT.swap(0, Ordering::Relaxed) {
+            1 => Some(false),
+            2 => Some(true),
+            _ => None,
+        }
     }
 
     /// Ask the window to switch between full screen and a window (F11, Alt+Enter, a script).

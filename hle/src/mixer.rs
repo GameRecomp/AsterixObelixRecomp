@@ -168,6 +168,13 @@ pub fn playing(id: u32) -> bool {
     v.playing
 }
 
+/// The sound effects' volume, 0 to 1 (a setting of the shell; the music has its own).
+static EFFECTS_VOLUME: Mutex<f32> = Mutex::new(1.0);
+
+pub fn set_effects_volume(v: f32) {
+    *EFFECTS_VOLUME.lock().expect("mixer") = v.clamp(0.0, 1.0);
+}
+
 /// Whether an audio device pulls the mixer (it did in the last half second).
 pub fn device_live() -> bool {
     mx().pulled.is_some_and(|t| t.elapsed_ms() < 500)
@@ -176,7 +183,6 @@ pub fn device_live() -> bool {
 /// The platform's audio callback: interleaved stereo at `rc_platform::audio::RATE`.
 pub fn mix(out: &mut [f32]) {
     out.fill(0.0);
-    crate::music::render_add(out);
     let mut m = mx();
     m.pulled = Some(Stamp::now());
     let out_rate = f64::from(rc_platform::audio::RATE);
@@ -246,6 +252,13 @@ pub fn mix(out: &mut [f32]) {
             v.pos += step;
         }
     }
+    drop(m);
+    // The effects at their volume, the music added at its own.
+    let effects = *EFFECTS_VOLUME.lock().expect("mixer");
+    if effects != 1.0 {
+        out.iter_mut().for_each(|s| *s *= effects);
+    }
+    crate::music::render_add(out);
     for s in out.iter_mut() {
         *s = s.clamp(-1.0, 1.0);
     }
