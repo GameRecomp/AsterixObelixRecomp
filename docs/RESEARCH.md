@@ -51,8 +51,35 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   `DirectSoundCreate`).
 - Strings: "Please insert CD in your CD Rom player" in five languages, `C:\asterix.CD\OBELIX.CFG`,
   `obelix.epf`, `Software\Infogrames\Asterix & Obelix`, "Fatal: Cannot initialse Direct Draw".
-- How the game picks its language (registry, `GetUserDefaultLCID`, the launcher?) **(open)**.
-- The display mode (probably 640×480 with an 8-bit palette) **(open)**.
+## How the game starts (seen in the recompiled game)
+
+- `WinMain` (`0x40119f`) is called by the runtime through a pointer. It asks `FindWindowA` for another
+  instance, reads the frame, caption and menu sizes (`GetSystemMetrics`) and the desktop's colours
+  (`GetDeviceCaps`: `1 << (PLANES * BITSPIXEL)`, which a 32-bit desktop wraps to 1), registers its class and
+  creates a 320×200 window with a menu (two pop-ups), a status bar with five 16×16 icons, and resizes it to the
+  picture (640×400) plus the frame, caption, menu and status bar.
+- **The CD check**: `GetLogicalDriveStringsA`, then for every drive of type `DRIVE_CDROM` it opens `obelix.bmp`
+  at the drive's root and compares the file's size with 65 080 (the CD's `Obelix.bmp`). Without one it shows
+  "Please insert CD" (in the language below) and ends.
+- **The language**: `GetProfileStringA("intl", "sLanguage")` (`win.ini`), the first two letters compared with
+  `en`, `fr`, `de`, `es`, `it`, `pt` …; English when it matches none. `GetUserDefaultLCID & 0x3ff` is read too.
+  The game then shows a language screen of six flags (French, English, German, Spanish, Brazilian Portuguese,
+  Italian) with Dogmatix as the pointer.
+- **The registry**: `HKEY_CURRENT_USER\Software\Infogrames\Asterix & Obelix`, values `plr1left`, `plr1right`,
+  `plr1up`, `plr1down`, `plr1run`, `plr1jump`, `plr1punch` (and `plr2…`), `Sound`, `Difficulty`, `WhosWho`,
+  `JB11`–`JB14`, `JB21`–`JB24` (the joystick buttons of the two players). Opened with `RegOpenKeyA` (not found
+  on a first start), created with `RegCreateKeyExA`.
+- **The settings** (`PropertySheetA`, from the window's menu): pages Display ("Select screen size"), Players,
+  Sound (sound effects, music), Configure Keys, Configure Buttons ("This game only supports joysticks with four
+  or more buttons"). A dialog resource (`DialogBoxParamA`, from the menu too) is probably the About box.
+- **DirectDraw**: `DirectDrawCreate`, `SetCooperativeLevel(DDSCL_NORMAL)`, a primary surface with a clipper on
+  the window, an offscreen surface in the primary's pixel format; each frame `Lock`, the picture written,
+  `Unlock`, `Blt` to the primary at the window's client rectangle. No display mode is set, no `Flip`.
+- **Timing**: the main loop takes `GetTickCount` twice per frame and runs its logic in steps of 14 ms (the
+  elapsed time divided by 14), about 71 steps a second; it draws as fast as it can.
+- **Sound**: `DirectSoundCreate` (ordinal 1), `SetCooperativeLevel(DSSCL_NORMAL)`, 15 secondary buffers.
+- **Music**: MCI strings `open sequencer!"<dir>\<piece>.mid" alias <n> wait`, `play <n> from 0 notify`,
+  `stop <n>`, `close <n>`; the first piece is `intro1.mid`, from the install's folder.
 
 ## Data
 

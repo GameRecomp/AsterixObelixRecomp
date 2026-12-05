@@ -46,8 +46,8 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | M1  | Read the input | ✅ | `recomp extract` turns `Asterix.iso` into `orig/asterix/cd-multi/` with our own readers, every binary verified, byte-identical to `unshield -O`. |
 | M2  | Find the code | 🔶 | Coverage report for `obelixw.exe`: 100 % classified, every leftover settled by analysis or a manifest hint. |
 | M3  | Lift and build | 🔶 | Every reachable function lifts without trap; the Rust compiles warning-free and links into `asterix`. |
-| M4  | Boots | ⬜ | Watcom's CRT start-up, registry, files and the CD check; the game opens its window and DirectDraw. |
-| M5  | Picture and input | ⬜ | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
+| M4  | Boots | ✅ | Watcom's CRT start-up, registry, files and the CD check; the game opens its window and DirectDraw. |
+| M5  | Picture and input | 🔶 | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
 | M6  | Sound and music | ⬜ | DirectSound effects; the MIDI music (MCI) played by a SoundFont synthesizer (`rustysynth`). |
 | M7  | In game | ⬜ | Every level can be played through; settings and progress kept. |
 | M8  | Converter and platforms | ⬜ | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS and browser builds. |
@@ -90,47 +90,56 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [x] Lifter: loading DS, ES or SS (`mov`), popping FS, GS or SS and far pointers (`les`, `lds`) under the flat
       model, guarded: the flat selector changes nothing, any other value traps
 - [x] Watcom's C runtime start-up runs as lifted code up to `WinMain`
-- [ ] Traps in reachable code: none (31 left, all in the DOS version's code: `int 10h/16h/21h/31h`, port I/O;
-      plus one `int3`, one far call and one write to an immediate to check)
+- [ ] Traps in reachable code: none (27 left, all in the DOS version's code as far as seen: `int 10h/16h/21h/31h`,
+      port I/O; plus one `int3`, one far call and one write to an immediate to check)
+- [x] `cli`/`sti` lifted as nothing (Windows 95 and 98 allowed them in a 32-bit program; there are no
+      interrupts here)
 
 ### M4 – Boots
 
-- [ ] kernel32: the 17 missing imports of the game and its runtime: TLS (`TlsAlloc`, `TlsGetValue`,
+- [x] kernel32: the 17 missing imports of the game and its runtime: TLS (`TlsAlloc`, `TlsGetValue`,
       `TlsSetValue`, `TlsFree`), events and mutexes (`CreateEventA`, `SetEvent`, `ReleaseMutex`),
       `SetConsoleCtrlHandler`, `GetFileSize`, `GetTickCount`, `GetUserDefaultLCID`, `GetProfileStringA`,
       `GetShortPathNameA`, `GetLogicalDriveStringsA`, `FormatMessageA`, `LocalFree`; both import descriptors
       (`KERNEL32.dll` and `KERNEL32.DLL`) bound
-- [ ] Watcom's C runtime start-up: its heap (`VirtualAlloc` blocks), its `__CHK` stack probes, its exception and
-      `SetConsoleCtrlHandler` set-up, threads (`CreateThread` for the music or input?) **(open)**
-- [ ] advapi32: the registry (`RegCreateKeyExA`, `RegOpenKeyA`, `RegQueryValueExA`, `RegSetValueExA`) backed by
-      a file in the user directory, pre-filled with what the installer writes (`Software\Infogrames\Asterix &
-      Obelix`: installation path, version, language)
-- [ ] user32: `FindWindowA` (another instance), `RegisterClassExA`, `ShowWindow`, `MoveWindow`,
+- [x] Watcom's C runtime start-up: its heap, its segment handling, `SetConsoleCtrlHandler`, the `cli`/`sti`
+      pair around a flag (lifted as nothing, as Windows 95 lets it be); threads: none started up to the title
+- [x] advapi32: the registry (`RegCreateKeyExA`, `RegOpenKeyA`, `RegQueryValueExA`, `RegSetValueExA`) in
+      memory and in `registry.txt` in the user directory; the game creates its key itself (nothing pre-filled)
+- [x] user32: `FindWindowA` (another instance), `RegisterClassExA`, `ShowWindow`, `MoveWindow`,
       `SetWindowLongA`, `CallWindowProcA`, `SystemParametersInfoA`, `WaitMessage`, `OffsetRect`, `LoadBitmapA`,
       `wsprintfA`; the menu (`CreateMenu`, `AppendMenuA`, `SetMenu`, `GetMenu`, `CheckMenuItem`, `DrawMenuBar`)
       kept as state and offered by the shell; dialogs (`DialogBoxParamA`, `GetDlgItem`, `SetDlgItemTextA`,
       `SendDlgItemMessageA`, `EndDialog`, `EnableWindow`) answered without a window of their own
-- [ ] comctl32 `PropertySheetA` (the settings dialog): which pages, what it sets **(open)**; its choices offered
-      by the shell's settings instead
-- [ ] gdi32 `GetDeviceCaps`, `GetStockObject`
-- [ ] winmm: the joystick (`joyGetDevCapsA`, `joyGetPos`, `joySetCapture`, `joyReleaseCapture`) from the
-      platform's gamepads; MCI (`mciSendStringA`, `mciGetErrorStringA`) as a command parser (M6 plays it)
-- [ ] DirectSound by ordinal 1 (`DirectSoundCreate`) bound to the HLE's `dsound`
-- [ ] The CD check passes: a virtual CD drive (`GetLogicalDriveStringsA`, `GetDriveTypeA`) with the disc's label
-      and the files it looks for (`recomp extract` copies them, manifest `cd_dirs` or files) **(open)**
-- [ ] The language: what decides it (registry, `GetUserDefaultLCID`, the launcher's choice) and how the shell
-      sets it **(open)**
-- [ ] The game creates its window and DirectDraw; `asterix --check` lists nothing
+- [x] comctl32 `PropertySheetA` (the settings dialog, from the window's menu): answered as cancelled; its pages
+      are Display (screen size), Players, Sound (effects, music), Configure Keys and Configure Buttons
+- [ ] The settings dialog's choices offered by the shell instead (M5)
+- [x] gdi32 `GetDeviceCaps` (a 16-bit desktop: the game counts colours as `1 << (planes * bits)`),
+      `GetStockObject`
+- [x] winmm: the joystick (`joyGetDevCapsA`, `joyGetPos`, `joySetCapture`, `joyReleaseCapture`) from the
+      platform's gamepads (joystick 1); MCI (`mciSendStringA`, `mciGetErrorStringA`) parsed and kept: the game
+      opens `intro1.mid` and plays it with notify (M6 makes it sound)
+- [x] DirectSound by ordinal 1 (`DirectSoundCreate`) bound to the HLE's `dsound`; the game creates 15 buffers
+- [x] The CD check passes: it looks on every CD drive for `obelix.bmp` with its size (65 080 bytes); the
+      manifest's `cd_dirs` now also takes a file at the disc's root, `recomp extract` copies it to `cd/`
+- [x] The language: `GetProfileStringA("intl", "sLanguage")` preselects it (`ENU`, `FRA`, `DEU`, …, English when
+      unknown), from the shell's `--language`/`RC_LANGUAGE` or the system locale; the game then asks with a
+      screen of flags (French, English, German, Spanish, Brazilian Portuguese, Italian)
+- [x] The game creates its window and DirectDraw; `asterix --check` lists nothing; the copyright screen, the
+      Infogrames logo and the language screen are drawn
 
 ### M5 – Picture and input
 
-- [ ] The display mode the game sets (expected 640×480 with an 8-bit palette) **(open)**
+- [x] The display mode: none is set, the game runs in a window (`DDSCL_NORMAL`, a clipper), draws into an
+      offscreen surface in the desktop's format and blits it into its window's client area (640×400, the
+      320×200 picture doubled); the frame shown is that client area (the status bar, not drawn, has no height)
+- [x] The game's pacing: its logic steps 14 ms by `GetTickCount`; it draws as fast as it can, held to 60
+      frames a second at its blit to the primary surface
 - [ ] DirectDraw: the version 1 interface and what `QueryInterface` reaches, palettes (`CreatePalette`,
       `SetPalette`, `SetEntries`, `GetEntries`), 8-bit surfaces converted through the palette at `Flip`, palette
       animation (fades) shown as the game changes the entries, `Blt`/`BltFast` with colour keys at 8 bits,
       `Lock` on the primary and the back buffer, `WaitForVerticalBlank`
 - [ ] The title screen, the menus and the first level in the SDL3 window
-- [ ] The game's pacing: its timer (`GetTickCount`, `timeGetTime`, the vertical blank) at the original speed
 - [ ] Keyboard through window messages (`WM_KEYDOWN`/`WM_KEYUP`, the scan codes the game reads); the controls as
       on the original, redefinable as the game allows
 - [ ] Joystick through winmm from SDL's gamepads: the directions and the buttons the game uses; the pad's
@@ -273,4 +282,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-05 | Segment loads (`mov ds`, `pop fs`, `les`) are lifted as a guard: the flat selector is a no-op, another value traps | Watcom's runtime saves, restores and reloads segment registers with the values they hold; a real segment change cannot be honoured |
 | 2026-12-05 | 4 shards instead of 16 | the game's code is about a ninth of TechnoMage's |
 | 2026-12-05 | `rc-unpack` kept although the executable is not packed | a shared crate; removing it would change four others |
+| 2026-12-05 | `cli`/`sti` lifted as nothing | the game guards a flag with them; Windows 95/98 allowed it, and guest threads switch only at calls |
+| 2026-12-05 | Windowed DirectDraw: the frame is the window's client area; the status bar has no height | the game sizes its window from the picture and the status bar; a status bar we do not draw must not take room |
+| 2026-12-05 | Frames held to 60 a second by default (at the blit to the primary surface too) | the game draws as fast as it can; its logic keeps its own time |
 | 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |

@@ -9,12 +9,13 @@ then read `docs/PLAN.md` (milestones, decision log), `docs/RESEARCH.md` and `doc
 
 ## State (2026-12-05)
 
-M0 and M1 done, M2 and M3 nearly (docs/PLAN.md). The workspace builds (SDL3 built from source by the `sdl3`
-crate). `recomp extract` reads the CD image in Rust (ISO 9660, the old InstallShield 5 cabinet in `disk1/`),
-byte-identical to `unshield -O`. Discovery classifies 99.5 % of the code (Watcom-specific hints in the
-manifest); `recomp lift` writes 1 557 functions (12 MB of Rust, 4 shards) that compile warning-free into
-`asterix`. Watcom's C runtime starts as lifted code and enters `WinMain`, which stops at the first missing
-import (`FindWindowA`). Next: M4, the 53 imports the HLE layer lacks (`asterix --check`).
+M0–M4 done, M5 in progress (docs/PLAN.md). The workspace builds (SDL3 built from source by the `sdl3`
+crate). `recomp extract` reads the CD image in Rust (ISO 9660, the old InstallShield 5 cabinet in `disk1/`, and
+`Obelix.bmp` for the CD check). Discovery classifies 99.5 % of the code (Watcom-specific hints in the
+manifest); `recomp lift` writes 1 557 functions that compile warning-free into `asterix`. Every import is
+implemented: the game passes its CD check and draws its copyright screen, the Infogrames logo and its language
+screen (640×400, windowed DirectDraw). Next: input through the language screen and the menus (M5), then the
+sound and the MIDI music (M6).
 
 ```sh
 cargo run -p rc-cli --release -- extract orig/Asterix.iso     # orig/asterix/cd-multi/
@@ -40,7 +41,9 @@ tools/audit.sh                                                # what the pre-com
   (`int 21h`, `int 31h`, BIOS) is in the binary but not run on Windows.
 - Imports: kernel32, user32, gdi32, advapi32 (registry), winmm (joystick, MCI for MIDI music), comctl32
   (`PropertySheetA`, a settings dialog), `DirectDrawCreate` (2D), DirectSound by ordinal. No Direct3D.
-- The game checks for its CD ("Please insert CD …") and reads `C:\asterix.CD\OBELIX.CFG`-like paths (open).
+- The CD check looks for `obelix.bmp` (65 080 bytes) at the root of a CD drive: the manifest's `cd_dirs` copies it
+  to `cd/`, the runtime's virtual drive `D:`. The language comes from `win.ini`'s `[intl] sLanguage`
+  (`--language`/`RC_LANGUAGE` or the system locale), then the game's own flag screen.
 
 ## Conventions (same as the sister projects)
 
