@@ -25,6 +25,17 @@ and its sister projects at [GameRecomp](https://github.com/GameRecomp).
 and recompiled to Rust, and the program builds; the next step is the replacement of the remaining Windows
 functions so the game starts. See [docs/PLAN.md](docs/PLAN.md).
 
+## Improvements over the original
+
+The game logic is the original's; around it the program adds options of its own:
+
+- **OPTIONS in the pause menu** (Esc in a level), in the game's font and language: the music's and the sound
+  effects' volume, full screen, a smooth or sharp picture, the frame rate's limit. They are kept in
+  `AsterixObelixRecomp.cfg` in the user directory.
+- **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
+- **Gamepads** as the game's joystick (South jumps, East punches, West runs).
+- **The music** played by a SoundFont's instruments (as Windows' General MIDI synthesizer played it).
+
 ## For developers
 
 How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How to build it: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

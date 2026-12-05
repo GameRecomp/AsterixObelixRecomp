@@ -164,9 +164,12 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       `AsterixObelixRecomp.cfg` in the user directory: language, full screen at the start, sharp or smooth
       scaling, the frame limit, the music's volume
 - [ ] Scripted runs: `RC_INPUT`, `RC_FRAMES`, `RC_SCREENSHOT`, `RC_CLOCK=virtual` reach the first level
-- [ ] Improvements decided one by one (decision log), each an option with the original as one choice: integer
-      scaling, a scanline or smoothing filter, a frame rate display, the settings menu (F1, as in
-      WarioLand3Recomp) for what the game's property sheet set
+- [x] OPTIONS in the pause menu (between CONTINUE and EXIT): a page in the game's font and language (French,
+      English, German, Spanish, Portuguese, Italian; the texts translated for the project) with the music's and
+      the sound effects' volume, full screen, smooth or sharp picture and the frame rate's limit, applied at
+      once and kept in `AsterixObelixRecomp.cfg`; natively and in the browser
+- [ ] The game's own settings (its property sheet: keys, joystick buttons, difficulty) offered too
+- [ ] Further improvements decided one by one (decision log), each an option with the original as one choice
 
 ### M6 – Sound and music
 
@@ -321,4 +324,6 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | The music by `rustysynth` with GeneralUser GS cut to what the pieces play, built into the program | as WarioLand3Recomp; the licence allows it; players need nothing beside the program |
 | 2026-12-06 | A DirectSound buffer played without `DSBPLAY_LOOPING` plays once | TechnoMage's HLE knew only Bink's streaming buffer; this game's effects are one-shots |
 | 2026-12-06 | A function called through a table makes its entries functions | Watcom's state handlers: called, and also reached by a jump through the same table |
+| 2026-12-06 | OPTIONS in the pause menu, drawn by the game's own routines in its font and language | the maintainer's request; it looks and works as the game's menus; the hook replaces the menu routine and calls the game's drawing, input and music routines |
+| 2026-12-06 | Portuguese "AJUSTES" for options | the font has no Õ for "OPÇÕES" |
 | 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |

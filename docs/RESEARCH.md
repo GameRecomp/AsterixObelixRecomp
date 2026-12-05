@@ -97,3 +97,22 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
 - `OBELIX.EPF` (3.2 MB): the game's data in one archive. Format **(open)**; not needed by the recompilation.
 - Music: 23 standard MIDI files, played through MCI (`mciSendStringA`). Plan: a SoundFont synthesizer as in
   WarioLand3Recomp (`rustysynth`).
+
+## The pause menu and the font
+
+- **The pause menu** (`0x40eafb`) runs when the Esc key's state (`0x42ab97`, the key-state byte of scan code 1
+  in the table at `0x42ab96`) is set during a level: it pauses the music (`0x408bfa`), then each frame reads
+  the controls (`0x40ee89` into the word at `0x431f28`), draws the level behind (`0x40d136`), its two entries
+  in the game's language and the frame (`0x40906a`). The entries are padded texts by language
+  (`0x431c98`: CONTINUE, `0x431cb0`: EXIT; French, English, German, Spanish, Portuguese, Italian, the order of
+  the language index at `0x4351a3`), drawn by `0x40ec3a` (`eax` x, `edx` y, `esi` the text; 320×200
+  coordinates) at (128, 100) and (144, 110); the chosen one wobbles by an offset from the table at
+  `0x431c58` by the frame counter (`0x42ab7e`). A button (0x70) ends it: CONTINUE resumes the music
+  (`0x408bdb`), EXIT sets the level's end (`0x4330ac`, `0x433160`, `0x443a10`, `0x443a14`).
+- **The controls' bits**: left 1, right 2, up 4, down 8, run 0x10, jump 0x20, punch 0x40 (Enter and Space set
+  0x40 too); player 1's keys are (scan code, bit) pairs at `0x43443e`, the joystick's bits are OR-ed in.
+- **The font**: proportional (each glyph sets the advance at `0x42be50`), capitals, digits and some
+  punctuation as in ASCII; the accented capitals on other codes: `"` À, `#` Ä, `$` Â, `%` Ö, `&` Ü, `(` ¡,
+  `)` Á, `*` Í, `/` Ñ, `;` É, `<` Ó, `=` Ç, `>` Ú, `@` ¿, `a` Ã, `b` Ç, `c` È, `d` Ù (from the glyphs drawn and
+  the game's own texts: "OB;LIX", "M>SICA", "NaO", "PId"); no Õ. Codes from `[` on hold pieces of the
+  interface (an arrow, PAUSE, the energy bar, the heads).
