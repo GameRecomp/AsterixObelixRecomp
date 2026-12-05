@@ -194,13 +194,15 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       ISO to a 44 MiB package in 2.5 s, which plays the first level as the compiled build does (the same frame)
 - [ ] CI: audit, fmt, clippy, tests on Linux, Windows and macOS, the wasm crates; the Pages workflow (the page and
       the templates) and the release workflow (the converters), SDL3 built from source on every runner
-- [ ] Converter page (`web/`, `rc-web`): adapted (one multilingual CD, the user's own ISO or archive.org's);
-      the wasm converter in a worker writing the same package as `recomp convert` to be checked
+- [x] Converter page (`web/`, `rc-web`): one multilingual CD, the user's own ISO or archive.org's, read in the
+      browser by the same `rc-media` (ISO 9660, the old cabinet)
+- [ ] The page's packages for the native systems checked against `recomp convert`'s
 - [x] Browser player: `games/asterix-web` (the Rust runtime for `wasm32-unknown-unknown`), guest code from
       `rc-emit-wasm` (2.3 MB, in 2 s), JSPI, frames on a canvas; runs through the logo and the language screen
       into the intro in headless Firefox 158 (`tools/web-test/run`, about 70 frames a second)
-- [ ] The player's input, gamepads and Web Audio checked in a real browser; the page's whole flow
-      (`tools/web-test/flow.html`: download or own ISO → worker → OPFS → `play.html`)
+- [x] The page's whole flow in headless Firefox (`tools/web-test/flow.html` on a site from `tools/build-web`):
+      the ISO read and converted by `rc-web` in a worker (5 s), stored in the browser, played by `play.html`
+- [ ] The player's input, gamepads and Web Audio checked in a real browser (by hand)
 - [ ] Windows x86-64 and ARM64: the shell with SDL3 linked statically, the program's icon and file information
 - [ ] Linux x86-64 and ARM64: an AppImage with the desktop entry and AppStream metadata, built on the oldest
       Ubuntu runner

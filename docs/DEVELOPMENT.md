@@ -76,4 +76,10 @@ PROFILE_PARENT=$PWD/target/ff tools/web-test/run GAME_DIR OUT_DIR "RC_FRAMES=150
 ```
 
 `tools/web-test/run` needs Firefox 139 or later (JSPI); a snap-packaged Firefox has a `/tmp` of its own, hence
-`PROFILE_PARENT`. `tools/build-web SITE [TEMPLATES]` assembles the page (needs `wasm-bindgen-cli`).
+`PROFILE_PARENT`. `tools/build-web SITE [TEMPLATES]` assembles the page (needs `wasm-bindgen-cli` 0.2.130); the
+page's own flow, the ISO from `orig/` converted in the page's worker and played:
+
+```sh
+tools/build-web target/site
+SITE=target/site PAGE=flow.html PROFILE_PARENT=$PWD/target/ff tools/web-test/run GAME_DIR OUT_DIR "RC_FRAMES=1500"
+```

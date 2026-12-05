@@ -21,12 +21,13 @@ rm -f "$out"/log
 # target/ in the checkout) holds the profile instead.
 profile=$(mktemp -d -p "${PROFILE_PARENT:-${TMPDIR:-/tmp}}")
 cp "$here/firefox-user.js" "$profile/user.js"
-python3 "$here/serve.py" web "$game" "$out" "$port" &
+# SITE: a built site (tools/build-web) instead of web/; PAGE: flow.html for the page's own flow.
+python3 "$here/serve.py" "${SITE:-web}" "$game" "$out" "$port" &
 server=$!
 trap 'kill $server 2>/dev/null; pkill -f "profile $profile" 2>/dev/null; rm -rf "$profile"' EXIT
 sleep 1
 timeout "${TIMEOUT:-1800}" firefox --headless --no-remote --profile "$profile" \
-    "http://127.0.0.1:$port/t/test.html?$query" >/dev/null 2>&1 &
+    "http://127.0.0.1:$port/t/${PAGE:-test.html}?$query" >/dev/null 2>&1 &
 until [ -f "$out/log" ] && grep -qE '^(exit|returned)|rejection' "$out/log"; do
     sleep 2
     pgrep -f "profile $profile" >/dev/null || break
