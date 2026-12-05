@@ -79,7 +79,7 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 | `RC_PROFILE` | the profile's CSV file (`RC_TRACE=profile`) |
 | `RC_CLOCK=virtual` | a virtual clock that moves one frame per flip (repeatable scripted runs); the frame limit is off, so such a run goes as fast as it can |
 | `RC_FRAMES=n` | end after `n` frames |
-| `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:click@320,240 600:pad-south` |
+| `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, arrows, `f1`…`f4`, `f11`, `f12`) |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture |
 | `RC_AUDIO_DUMP=file.wav` | headless: the mixer's output (effects and music) recorded as a WAV file |
 | `RC_LANGUAGE=de` | the language (as `--language`): `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, `sv`, … |

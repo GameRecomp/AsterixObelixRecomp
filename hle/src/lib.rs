@@ -357,27 +357,32 @@ fn scripted_input(frame: u64) {
 
 /// A scripted key's scan code (set 1) and virtual key.
 fn scripted_key(what: &str) -> Option<(u8, u32)> {
+    // A letter or a digit on its own: its scan code (set 1) and virtual key.
+    const LETTERS: &[u8; 26] = b"\x1e\x30\x2e\x20\x12\x21\x22\x23\x17\x24\x25\x26\x32\x31\x18\x19\x10\x13\x1f\x14\x16\x2f\x11\x2d\x15\x2c";
+    if let [c] = what.as_bytes() {
+        return match c {
+            b'a'..=b'z' => Some((
+                LETTERS[usize::from(c - b'a')],
+                u32::from(c.to_ascii_uppercase()),
+            )),
+            b'1'..=b'9' => Some((c - b'1' + 2, u32::from(*c))),
+            b'0' => Some((0x0b, 0x30)),
+            _ => None,
+        };
+    }
     Some(match what {
         "esc" => (0x01, 0x1b),
         "enter" => (0x1c, 0x0d),
         "space" => (0x39, 0x20),
         "ctrl" => (0x1d, 0x11),
-        "z" => (0x2c, 0x5a),
-        "x" => (0x2d, 0x58),
         "up" => (0x48, 0x26),
         "down" => (0x50, 0x28),
         "left" => (0x4b, 0x25),
         "right" => (0x4d, 0x27),
-        "m" => (0x32, 0x4d),
-        "i" => (0x17, 0x49),
         "tab" => (0x0f, 0x09),
         "f11" => (0x57, 0x7a),
         "f12" => (0x58, 0x7b),
         "alt" => (0x38, 0x12),
-        "s" => (0x1f, 0x53),
-        "q" => (0x10, 0x51),
-        "c" => (0x2e, 0x43),
-        "v" => (0x2f, 0x56),
         "f1" => (0x3b, 0x70),
         "f2" => (0x3c, 0x71),
         "f3" => (0x3d, 0x72),

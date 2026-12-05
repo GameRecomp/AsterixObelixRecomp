@@ -69,6 +69,9 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   `plr1up`, `plr1down`, `plr1run`, `plr1jump`, `plr1punch` (and `plr2…`), `Sound`, `Difficulty`, `WhosWho`,
   `JB11`–`JB14`, `JB21`–`JB24` (the joystick buttons of the two players). Opened with `RegOpenKeyA` (not found
   on a first start), created with `RegCreateKeyExA`.
+- **The controls**: player 1's keys are scan codes at `0x43443e` (each with a bit mask): the arrow keys, C to
+  run, V to jump, B to punch (checked in the game: V jumps, B punches). They are written to the registry only
+  from the settings.
 - **The settings** (`PropertySheetA`, from the window's menu): pages Display ("Select screen size"), Players,
   Sound (sound effects, music), Configure Keys, Configure Buttons ("This game only supports joysticks with four
   or more buttons"). A dialog resource (`DialogBoxParamA`, from the menu too) is probably the About box.
