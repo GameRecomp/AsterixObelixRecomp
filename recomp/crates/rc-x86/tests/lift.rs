@@ -175,3 +175,12 @@ fn compare_with_zero_has_a_constant_carry() {
     });
     assert_eq!(cf, Some(&Expr::Const(rc_ir::W::B8, 0)));
 }
+
+#[test]
+fn interrupt_flag_changes_do_nothing() {
+    // cli, sti: no statements, no trap.
+    for code in [&[0xfa][..], &[0xfb][..]] {
+        let i = rc_x86::lift_insn(&dec(code), Flow::Next, None);
+        assert!(i.stmts.is_empty(), "{code:02x?}");
+    }
+}

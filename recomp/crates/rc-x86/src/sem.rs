@@ -423,6 +423,10 @@ impl Cx {
         }
         match m {
             M::Nop | M::Wait | M::Jmp | M::Call | M::Ret | M::Int3 | M::Hlt | M::Ud2 => {}
+            // Interrupts off and on: Windows 95 and 98 let a 32-bit program do it (games written
+            // for DOS too guard a flag an interrupt handler sets). There are no interrupts here
+            // and guest threads take turns only at calls, so the pair has nothing to do.
+            M::Cli | M::Sti => {}
             M::Ja
             | M::Jae
             | M::Jb
