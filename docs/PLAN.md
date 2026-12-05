@@ -154,8 +154,10 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       (Enter), walking in the first level (arrows); Esc quits the game
 - [ ] Keyboard through window messages (`WM_KEYDOWN`/`WM_KEYUP`, the scan codes the game reads); the controls as
       on the original, redefinable as the game allows
-- [ ] Joystick through winmm from SDL's gamepads: the directions and the buttons the game uses; the pad's
-      layout chosen to match the console versions' (decision)
+- [x] Joystick through winmm from SDL's gamepads (joystick 1): the stick or the directional buttons move,
+      South jumps, East punches, West runs (the game's own default buttons; checked by scripted input with
+      `RC_PAD=1`)
+- [ ] A gamepad tried by hand in the window
 - [ ] Window: any size, the picture scaled with its proportions kept; F11 and Alt+Enter for full screen;
       sharp pixels (nearest) or smooth as a setting
 - [ ] Scripted runs: `RC_INPUT`, `RC_FRAMES`, `RC_SCREENSHOT`, `RC_CLOCK=virtual` reach the first level
@@ -184,7 +186,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 
 - [x] A new game starts and the first level plays with the keyboard (arrows, C run, V jump, B punch); a scripted
       run of running and jumping completes level 1 and plays level 2
-- [ ] The same with a gamepad
+- [x] The same with a gamepad (scripted: moving, jumping, punching)
 - [ ] Scripted soak: an hour of input in the first levels without a trap (so far: 60 000 frames, about a quarter
       of an hour, of random keys in the first level, and 31 000 frames of running, jumping and punching: level 1
       completed, level 2, game over and back to the title four times, without a trap; under the virtual

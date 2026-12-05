@@ -107,6 +107,10 @@ fn on_input(i: rc_platform::Input) {
 
 pub fn register_all() {
     rc_platform::set_input_sink(on_input);
+    // A gamepad for scripted runs (`RC_INPUT`'s `pad-…`): there is none without a window.
+    if rc_runtime::host::env("RC_PAD").is_some_and(|v| v == "1") {
+        rc_platform::pad::set_connected(true);
+    }
     rc_platform::audio::set_mixer(mixer::mix);
     kernel32::register();
     user32::register();
