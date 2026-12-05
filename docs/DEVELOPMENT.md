@@ -26,6 +26,19 @@ SDL3: the shell's default feature `sdl-static` builds SDL3 from source and links
 system's SDL3 instead: `cargo build -p asterix --no-default-features --features window`. Headless (no SDL at
 all): `--no-default-features`, or `--headless` at run time.
 
+## The music's SoundFont
+
+The game plays its music as MIDI files through MCI; `rc_hle::music` plays them with `rustysynth` and a
+SoundFont built into the program: `assets/music/GeneralUser-GS-subset.sf2`, the presets and keys the game's 23
+pieces use, cut out of GeneralUser GS v2.0.3 (S. Christian Collins; its licence, which allows changing and
+passing it on, in `LICENSES/GeneralUser-GS.txt`). To make it again (the audit pins its SHA-256):
+
+```sh
+cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/music/GeneralUser-GS-subset.sf2 orig/asterix/cd-multi/*.MID
+```
+
+`RC_SOUNDFONT=file.sf2` plays the music with another SoundFont.
+
 ## Run-time options
 
 | Variable | Effect |
@@ -33,12 +46,15 @@ all): `--no-default-features`, or `--headless` at run time.
 | `RC_GAME_DIR` | the install, as `--game-dir` |
 | `RC_USER_DIR` | where settings and saves go (default `$XDG_DATA_HOME/asterixobelixrecomp`, `%APPDATA%\asterixobelixrecomp`) |
 | `RC_HEADLESS` | no window, as `--headless` |
-| `RC_TRACE` | comma-separated: `imports` (every import call), `files`, `debug` (`OutputDebugString`), `fps`, `profile` |
+| `RC_TRACE` | comma-separated: `imports` (every import call), `files`, `debug` (`OutputDebugString`), `fps`, `profile`, `mci` (the music's commands), `windows` (window sizes) |
 | `RC_PROFILE` | the profile's CSV file (`RC_TRACE=profile`) |
 | `RC_CLOCK=virtual` | a virtual clock that moves one frame per flip (repeatable scripted runs) |
 | `RC_FRAMES=n` | end after `n` frames |
 | `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:click@320,240 600:pad-south` |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture |
+| `RC_AUDIO_DUMP=file.wav` | headless: the mixer's output (effects and music) recorded as a WAV file |
+| `RC_LANGUAGE=de` | the language (as `--language`): `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, `sv`, … |
+| `RC_SOUNDFONT=file.sf2` | another SoundFont for the music |
 
 ## Tests and checks
 

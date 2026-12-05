@@ -4,9 +4,8 @@
 //! MIDI music. `timeGetTime` is in `small`.
 //!
 //! The game sends four MCI commands (RESEARCH.md): `open sequencer!"<file>.mid" alias <n> wait`,
-//! `play <n> from 0 notify`, `stop <n>` and `close <n>`. They are parsed and kept here; the
-//! music itself (a MIDI player and a SoundFont synthesizer) follows with M6, and with it the
-//! `MM_MCINOTIFY` message when a piece ends.
+//! `play <n> from 0 notify`, `stop <n>` and `close <n>`. The pieces are kept here, by alias, each
+//! with an MCI device id; `music` plays them and notifies the game's window when one ends.
 
 #![allow(non_snake_case)]
 
@@ -124,9 +123,27 @@ pub struct Piece {
     pub playing: bool,
     /// The window to notify when it ends (`play … notify`).
     pub notify: u32,
+    /// The MCI device id (`MM_MCINOTIFY`'s `lParam`).
+    pub device: u32,
 }
 
 static PIECES: Mutex<BTreeMap<String, Piece>> = Mutex::new(BTreeMap::new());
+static NEXT_DEVICE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+/// The piece of MCI device `device` ended (`music`).
+pub fn piece_ended(device: u32) {
+    for p in PIECES.lock().expect("mci").values_mut() {
+        if p.device == device {
+            p.playing = false;
+        }
+    }
+}
+
+/// The file of a piece (a guest path), read through the VFS.
+fn read_piece(path: &str) -> Option<Vec<u8>> {
+    let host = rc_runtime::vfs::host_path(&rc_runtime::vfs::absolute(path))?;
+    rc_runtime::host::read(&host).ok()
+}
 
 /// The piece that plays, if any: (alias, piece).
 pub fn playing() -> Option<(String, Piece)> {
@@ -193,12 +210,14 @@ pub fn mci(cmd: &str, hwnd: u32) -> u32 {
             {
                 return MCIERR_FILE_NOT_FOUND;
             }
+            let device = NEXT_DEVICE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             pieces.insert(
                 alias.to_ascii_lowercase(),
                 Piece {
                     path: path.to_string(),
                     playing: false,
                     notify: 0,
+                    device,
                 },
             );
             0
@@ -210,12 +229,15 @@ pub fn mci(cmd: &str, hwnd: u32) -> u32 {
             if verb == "close" {
                 if alias == "all" {
                     pieces.clear();
+                    crate::music::stop(None);
                     return 0;
                 }
-                return if pieces.remove(&alias).is_some() {
-                    0
-                } else {
-                    MCIERR_INVALID_DEVICE_NAME
+                return match pieces.remove(&alias) {
+                    Some(p) => {
+                        crate::music::stop(Some(p.device));
+                        0
+                    }
+                    None => MCIERR_INVALID_DEVICE_NAME,
                 };
             }
             let Some(p) = pieces.get_mut(&alias) else {
@@ -223,14 +245,27 @@ pub fn mci(cmd: &str, hwnd: u32) -> u32 {
             };
             match verb.as_str() {
                 "play" | "resume" => {
-                    p.playing = true;
                     p.notify = if w.iter().any(|x| x.eq_ignore_ascii_case("notify")) {
                         hwnd
                     } else {
                         0
                     };
+                    let (path, device, notify) = (p.path.clone(), p.device, p.notify);
+                    drop(pieces);
+                    // One piece at a time, as one MIDI synthesizer plays.
+                    let started =
+                        read_piece(&path).is_some_and(|d| crate::music::play(&d, device, notify));
+                    let mut pieces = PIECES.lock().expect("mci");
+                    for q in pieces.values_mut() {
+                        q.playing = started && q.device == device;
+                    }
                 }
-                _ => p.playing = false,
+                _ => {
+                    p.playing = false;
+                    let device = p.device;
+                    drop(pieces);
+                    crate::music::stop(Some(device));
+                }
             }
             0
         }

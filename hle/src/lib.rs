@@ -21,7 +21,9 @@ pub mod ddraw;
 pub mod dsound;
 pub mod kernel32;
 pub mod mixer;
+pub mod music;
 pub mod profile;
+pub mod sf2;
 pub mod small;
 pub mod user32;
 pub mod winmm;
@@ -175,6 +177,8 @@ pub(crate) fn frame_done(c: &mut Cpu) {
     if rc_runtime::clock::is_virtual() {
         rc_runtime::clock::advance_ms(16);
     }
+    audio_dump();
+    music::poll_clock();
     let n = rc_platform::frame_number();
     measure_fps();
     fps_trace(n);
@@ -188,6 +192,65 @@ pub(crate) fn frame_done(c: &mut Cpu) {
     }
     profile::time(profile::Section::Yield, rc_runtime::host::frame_yield);
     yield_point(c);
+}
+
+/// `RC_AUDIO_DUMP=file.wav` (headless runs): the mixer pulled by the clock at each frame, its
+/// output written as a 16-bit stereo WAV file (the sizes in the header kept current), so the
+/// sound and the music can be checked without an audio device.
+fn audio_dump() {
+    use std::io::{Seek, SeekFrom, Write};
+    use std::sync::Mutex;
+    struct Dump {
+        file: std::fs::File,
+        since: rc_runtime::host::Stamp,
+        frames: u64,
+    }
+    static DUMP: Mutex<Option<Dump>> = Mutex::new(None);
+    let Some(path) = rc_runtime::host::env("RC_AUDIO_DUMP") else {
+        return;
+    };
+    let mut g = DUMP.lock().expect("dump");
+    if g.is_none() {
+        let Ok(mut file) = std::fs::File::create(&path) else {
+            return;
+        };
+        let rate = rc_platform::audio::RATE;
+        let mut h = Vec::new();
+        h.extend_from_slice(b"RIFF\0\0\0\0WAVEfmt ");
+        for v in [16u32, 0x0002_0001, rate, rate * 4, 0x0010_0004] {
+            h.extend_from_slice(&v.to_le_bytes());
+        }
+        h.extend_from_slice(b"data\0\0\0\0");
+        let _ = file.write_all(&h);
+        *g = Some(Dump {
+            file,
+            since: rc_runtime::host::Stamp::now(),
+            frames: 0,
+        });
+        return;
+    }
+    let d = g.as_mut().expect("dump");
+    let due = (d.since.elapsed_secs() * f64::from(rc_platform::audio::RATE)) as u64;
+    let n = due
+        .saturating_sub(d.frames)
+        .min(u64::from(rc_platform::audio::RATE)) as usize;
+    if n == 0 {
+        return;
+    }
+    let mut buf = vec![0.0f32; 2 * n];
+    mixer::mix(&mut buf);
+    let pcm: Vec<u8> = buf
+        .iter()
+        .flat_map(|v| ((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes())
+        .collect();
+    let _ = d.file.write_all(&pcm);
+    d.frames += n as u64;
+    let bytes = (d.frames * 4) as u32;
+    let _ = d.file.seek(SeekFrom::Start(4));
+    let _ = d.file.write_all(&(36 + bytes).to_le_bytes());
+    let _ = d.file.seek(SeekFrom::Start(40));
+    let _ = d.file.write_all(&bytes.to_le_bytes());
+    let _ = d.file.seek(SeekFrom::End(0));
 }
 
 /// `RC_INPUT="150:esc 400:enter 450-500:right 520:click@320,240 600:pad-south"`: at the given

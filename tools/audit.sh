@@ -21,10 +21,22 @@ fail=0
 err() { echo "audit: $*" >&2; fail=1; }
 
 # Game file types that must never be committed, whatever their path.
-forbidden_ext='exe|dll|iso|bin|cue|cab|hdr|inx|rar|epf|mid|bnk|hlp|386|wav|mp3|zip|pdf|upx'
+forbidden_ext='exe|dll|iso|bin|cue|cab|hdr|inx|rar|epf|mid|midi|bnk|hlp|386|wav|mp3|zip|pdf|upx|sf2|sf3'
 max_size=$((512 * 1024))
 
+# The one SoundFont committed: the music's instruments cut out of GeneralUser GS (its licence
+# allows changing and passing it on: LICENSES/GeneralUser-GS.txt; docs/DEVELOPMENT.md "The music's
+# SoundFont"), held to its checksum so that no other one takes its place.
+soundfont=assets/music/GeneralUser-GS-subset.sf2
+soundfont_sha=b7c4e2cc6324a1c0c5311b62440402a3907e29aba8dfb43824a16d9a88e73120
+
 for f in "${files[@]}"; do
+  if [[ "$f" == "$soundfont" ]]; then
+    [[ -f "$f" ]] || continue
+    sum=$(sha256sum "$f" | cut -d' ' -f1)
+    [[ "$sum" == "$soundfont_sha" ]] || err "$f: SHA-256 $sum, not the pinned $soundfont_sha (made again? update both)"
+    continue
+  fi
   [[ -f "$f" ]] || continue
   case "$f" in
     orig/*|generated/*|build/*|*/target/*) err "$f: inside a git-ignored area (game files / build output)"; continue ;;
