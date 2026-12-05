@@ -56,6 +56,19 @@ pub mod pad {
     pub const RIGHT_SHOULDER: u16 = 1 << 7;
     pub const LEFT_TRIGGER: u16 = 1 << 8;
     pub const RIGHT_TRIGGER: u16 = 1 << 9;
+
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static CONNECTED: AtomicBool = AtomicBool::new(false);
+
+    /// Whether a gamepad is connected (the backend sets it; the joystick's presence).
+    pub fn set_connected(on: bool) {
+        CONNECTED.store(on, Ordering::Relaxed);
+    }
+
+    pub fn connected() -> bool {
+        CONNECTED.load(Ordering::Relaxed)
+    }
 }
 
 static INPUT_SINK: OnceLock<fn(Input)> = OnceLock::new();

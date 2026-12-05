@@ -5,13 +5,16 @@
 //! |-------------|-----------------------------------|-------------|
 //! | `kernel32`  | runtime (files, heap, threads)    | game |
 //! | `user32`    | platform window and input         | game |
-//! | `gdi32`, `advapi32`, `comctl32`, `winmm` (`small`) | runtime, platform | game |
+//! | `advapi32`  | the registry in a file of the user directory | game |
+//! | `winmm`     | platform gamepads (joystick), MCI (music, M6) | game |
+//! | `small`: gdi32, ole32, comctl32, `timeGetTime` | runtime, platform | game |
 //! | `ddraw`     | guest memory, frames to the platform (SDL3) | game |
 //! | `dsound`    | platform audio                    | game |
 //!
 //! Every HLE function has the signature of lifted code, `fn(&mut Cpu)`, reads its arguments
 //! from the guest stack and pops them (`stdcall`). See docs/ARCHITECTURE.md.
 
+pub mod advapi32;
 pub mod codepage;
 pub mod com;
 pub mod ddraw;
@@ -21,6 +24,7 @@ pub mod mixer;
 pub mod profile;
 pub mod small;
 pub mod user32;
+pub mod winmm;
 
 pub use rc_platform as platform;
 pub use rc_runtime as runtime;
@@ -105,6 +109,8 @@ pub fn register_all() {
     kernel32::register();
     user32::register();
     small::register();
+    advapi32::register();
+    winmm::register();
     ddraw::register();
     dsound::register();
     rc_runtime::dispatch::set_import_resolver(rc_runtime::imports::resolve);

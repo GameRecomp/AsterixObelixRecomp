@@ -260,9 +260,11 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
                     if let Ok(g) = gamepad_sub.open(which) {
                         pads.open.insert(which, g);
                     }
+                    pad::set_connected(!pads.open.is_empty());
                 }
                 Event::GamepadRemoved { which, .. } => {
                     pads.open.remove(&which);
+                    pad::set_connected(!pads.open.is_empty());
                 }
                 Event::GamepadButtonDown { button, .. } => pads.button(button, true),
                 Event::GamepadButtonUp { button, .. } => pads.button(button, false),
