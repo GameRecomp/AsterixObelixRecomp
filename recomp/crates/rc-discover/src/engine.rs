@@ -927,7 +927,16 @@ impl<'a> Engine<'a> {
                         || (msc && name.eq_ignore_ascii_case("kernel32.dll!RaiseException"));
                     Flow::CallImp { slot, noret }
                 }
-                None => Flow::CallInd,
+                None => {
+                    // A call through a register loaded from a table (Watcom's state handlers):
+                    // each entry is called, so each is a function.
+                    if i.op0_kind() == OpKind::Register {
+                        if let Some((from, idx, disp, bytes)) = self.register_table(i, va) {
+                            self.call_table(from, idx, disp, bytes);
+                        }
+                    }
+                    Flow::CallInd
+                }
             },
             FlowControl::IndirectBranch => {
                 if let Some(slot) = self.import_at(i) {
@@ -1187,6 +1196,29 @@ impl<'a> Engine<'a> {
             (Register::None, idx, 4) if idx != Register::None => Some((p, idx, disp, false)),
             (base, Register::None, _) if base != Register::None => Some((p, base, disp, true)),
             _ => None,
+        }
+    }
+
+    /// The entries of a table that a `call reg` reaches (`register_table`), bounded as a jump
+    /// table is: each one becomes a function. Without a bound nothing is added (the relocations
+    /// still offer the entries as candidates).
+    fn call_table(&mut self, from: u32, idx: Register, disp: u32, bytes: bool) {
+        let (bound, _) = self.table_bound(from, idx);
+        let Some((n, _)) = bound else {
+            return;
+        };
+        let n = if bytes { (n - 1) / 4 + 1 } else { n };
+        if n == 0 || n > 4096 {
+            return;
+        }
+        for k in 0..n {
+            let Some(t) = self.img.dword(disp.wrapping_add(4 * k)) else {
+                break;
+            };
+            if !self.is_exec(t) {
+                break;
+            }
+            self.add_func(t, Source::Call);
         }
     }
 
