@@ -68,6 +68,13 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 
 `RC_SOUNDFONT=file.sf2` plays the music with another SoundFont.
 
+## Settings
+
+`AsterixObelixRecomp.cfg` in the user directory (written with its defaults and explanations at the first
+start): `language` (`system` or `en`, `fr`, `de`, …), `fullscreen` (`yes`/`no`), `scale` (`smooth`/`sharp`),
+`fps` (30, 60, 90, 120, 0 for no limit), `music_volume` (0–100). `--language` and `RC_LANGUAGE` take precedence.
+The game's own settings (controls, sound, difficulty) stay in its registry, `registry.txt` beside it.
+
 ## Run-time options
 
 | Variable | Effect |

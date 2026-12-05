@@ -5,6 +5,8 @@
 //!
 //! `--check` lists the imports the HLE layer does not implement yet, without running the game.
 
+mod settings;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -136,13 +138,19 @@ fn run(a: &Args) -> Result<ExitCode, String> {
 
     rc_runtime::vfs::set_game(GAME_ROOT, EXE);
     rc_runtime::clock::init_from_env();
+    let cfg = settings::load(user_dir().as_deref());
     // The game draws as fast as it can (its logic keeps its own time, in steps of 14 ms): held
-    // to 60 frames a second, as a display of the time showed it. Not under the virtual clock: a
-    // scripted run then goes as fast as it can.
+    // to 60 frames a second by default, as a display of the time showed it. Not under the
+    // virtual clock: a scripted run then goes as fast as it can.
     if !rc_runtime::clock::is_virtual() {
-        rc_platform::render::set_frame_limit(2);
+        rc_platform::render::set_frame_limit(cfg.frame_limit);
     }
-    let language = a.language.clone().unwrap_or_else(system_language);
+    rc_hle::music::set_volume(cfg.music_volume);
+    let language = a
+        .language
+        .clone()
+        .or(cfg.language.clone())
+        .unwrap_or_else(system_language);
     if !rc_hle::kernel32::set_language(&language) {
         eprintln!("asterix: language {language:?} unknown, English instead");
     }
@@ -251,6 +259,10 @@ fn crash_log() {
 pub fn main() -> ExitCode {
     crash_log();
     let a = args();
+    // What the window needs before it opens.
+    let cfg = settings::load(user_dir().as_deref());
+    rc_platform::render::set_start_fullscreen(cfg.fullscreen);
+    rc_platform::render::set_sharp(cfg.sharp);
     #[cfg(feature = "window")]
     if !a.headless && !a.check {
         rc_platform::sdl_app::run("Astérix & Obélix", move || {

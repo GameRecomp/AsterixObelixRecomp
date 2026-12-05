@@ -116,6 +116,16 @@ pub mod render {
     static SHOW_FPS: AtomicU8 = AtomicU8::new(0);
     static FRAME_LIMIT: AtomicU8 = AtomicU8::new(0);
     static SHARP: AtomicBool = AtomicBool::new(false);
+    static START_FULLSCREEN: AtomicBool = AtomicBool::new(false);
+
+    /// Whether the window opens in full screen.
+    pub fn set_start_fullscreen(on: bool) {
+        START_FULLSCREEN.store(on, Ordering::Relaxed);
+    }
+
+    pub fn start_fullscreen() -> bool {
+        START_FULLSCREEN.load(Ordering::Relaxed)
+    }
 
     /// Ask the window to switch between full screen and a window (F11, Alt+Enter, a script).
     pub fn toggle_fullscreen() {

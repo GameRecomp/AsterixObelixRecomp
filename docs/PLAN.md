@@ -160,8 +160,9 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       South jumps, East punches, West runs (the game's own default buttons; checked by scripted input with
       `RC_PAD=1`)
 - [ ] A gamepad tried by hand in the window
-- [ ] Window: any size, the picture scaled with its proportions kept; F11 and Alt+Enter for full screen;
-      sharp pixels (nearest) or smooth as a setting
+- [x] Window: any size, the picture scaled with its proportions kept; F11 and Alt+Enter for full screen;
+      `AsterixObelixRecomp.cfg` in the user directory: language, full screen at the start, sharp or smooth
+      scaling, the frame limit, the music's volume
 - [ ] Scripted runs: `RC_INPUT`, `RC_FRAMES`, `RC_SCREENSHOT`, `RC_CLOCK=virtual` reach the first level
 - [ ] Improvements decided one by one (decision log), each an option with the original as one choice: integer
       scaling, a scanline or smoothing filter, a frame rate display, the settings menu (F1, as in
@@ -181,7 +182,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       audit); `RC_SOUNDFONT` for another; headless, a piece ends by the clock
 - [x] `RC_AUDIO_DUMP`: the mixer's output recorded in headless runs (the intro's music, the title's, effects
       in the first level checked as levels per second)
-- [ ] The music's volume as a setting
+- [x] The music's volume as a setting (`music_volume`)
 - [ ] The music heard as on Windows' General MIDI synthesizer (the maintainer, by hand)
 
 ### M7 – In game

@@ -183,6 +183,9 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
     let mut tex_size = (0, 0);
     let mut shown = 0u64;
     let mut fullscreen = false;
+    if render::start_fullscreen() {
+        render::toggle_fullscreen();
+    }
     let mut alt = false;
     loop {
         // Events: a short wait so a frame is shown as soon as it comes.
