@@ -1,0 +1,379 @@
+// SPDX-License-Identifier: MIT
+//! The host below the HLE layer:
+//!
+//! - `sdl` ([`sdl_app`]): the game's backend. Window, picture, keyboard, mouse, gamepads and the
+//!   sound through SDL3 (the `sdl3` crate). The guest runs on a thread of its own and hands over
+//!   finished frames; the main thread runs SDL's event loop and shows them.
+//! - null: no window, no sound, for tests, CI and scripted runs (`--headless`): frames are kept
+//!   for screenshots (`RC_SCREENSHOT`).
+//!
+//! Nothing above this crate names SDL types: the HLE layer submits frames ([`submit_frame`]),
+//! takes input through its sink ([`set_input_sink`]) and fills the sound ([`audio`]).
+
+#[cfg(not(target_family = "wasm"))]
+use std::sync::Condvar;
+use std::sync::{Mutex, OnceLock};
+
+pub mod overlay;
+#[cfg(all(feature = "sdl", not(target_family = "wasm")))]
+pub mod sdl_app;
+#[cfg(windows)]
+pub mod windows;
+
+/// Input from the host, in the terms the HLE layer needs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Input {
+    /// A key: scan code (set 1, as in a `WM_KEYDOWN`'s `lParam`) and Windows virtual key.
+    /// `repeat`: the key held, repeated by the system.
+    Key {
+        scan: u8,
+        vk: u32,
+        down: bool,
+        repeat: bool,
+    },
+    /// Relative mouse motion.
+    MouseMotion { dx: i32, dy: i32 },
+    /// Mouse wheel (120 per notch).
+    Wheel { dz: i32 },
+    /// A mouse button: 0 left, 1 right, 2 middle.
+    MouseButton { button: u8, down: bool },
+    /// The pointer's position in the game's frame.
+    Cursor { x: i32, y: i32 },
+    /// The gamepads, as one joystick: the buttons held ([`pad`]'s bits) and the direction (the
+    /// left stick or the directional buttons, each -32768 to 32767, y down).
+    Pad { buttons: u16, x: i16, y: i16 },
+}
+
+/// The gamepad's buttons as [`Input::Pad`] reports them (an Xbox-style layout, SDL's names).
+pub mod pad {
+    pub const SOUTH: u16 = 1 << 0;
+    pub const EAST: u16 = 1 << 1;
+    pub const WEST: u16 = 1 << 2;
+    pub const NORTH: u16 = 1 << 3;
+    pub const BACK: u16 = 1 << 4;
+    pub const START: u16 = 1 << 5;
+    pub const LEFT_SHOULDER: u16 = 1 << 6;
+    pub const RIGHT_SHOULDER: u16 = 1 << 7;
+    pub const LEFT_TRIGGER: u16 = 1 << 8;
+    pub const RIGHT_TRIGGER: u16 = 1 << 9;
+}
+
+static INPUT_SINK: OnceLock<fn(Input)> = OnceLock::new();
+
+/// Where input goes (the HLE layer registers it).
+pub fn set_input_sink(f: fn(Input)) {
+    let _ = INPUT_SINK.set(f);
+}
+
+/// Hand input to the HLE layer.
+pub fn input(i: Input) {
+    if let Some(f) = INPUT_SINK.get() {
+        f(i);
+    }
+}
+
+/// The audio mixer's connection: the HLE layer registers a function that fills interleaved
+/// stereo samples at [`audio::RATE`]; the backend calls it from its audio thread.
+pub mod audio {
+    use std::sync::OnceLock;
+
+    pub const RATE: u32 = 44_100;
+
+    static MIXER: OnceLock<fn(&mut [f32])> = OnceLock::new();
+
+    pub fn set_mixer(f: fn(&mut [f32])) {
+        let _ = MIXER.set(f);
+    }
+
+    /// Fill `out` (interleaved stereo); silence without a mixer.
+    pub fn mix(out: &mut [f32]) {
+        match MIXER.get() {
+            Some(f) => f(out),
+            None => out.fill(0.0),
+        }
+    }
+}
+
+/// How the picture is shown: options the shell and the HLE layer set, the backend follows.
+pub mod render {
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+
+    static FULLSCREEN_TOGGLE: AtomicBool = AtomicBool::new(false);
+    static WIDESCREEN: AtomicBool = AtomicBool::new(false);
+    static SHOW_FPS: AtomicU8 = AtomicU8::new(0);
+    static FRAME_LIMIT: AtomicU8 = AtomicU8::new(0);
+    static SHARP: AtomicBool = AtomicBool::new(false);
+
+    /// Ask the window to switch between full screen and a window (F11, Alt+Enter, a script).
+    pub fn toggle_fullscreen() {
+        FULLSCREEN_TOGGLE.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether a switch was asked for since the last call (the backend's).
+    pub fn take_fullscreen_toggle() -> bool {
+        FULLSCREEN_TOGGLE.swap(false, Ordering::Relaxed)
+    }
+
+    /// Widescreen: the screen's surfaces wider than the game's display mode (off: the game is
+    /// shown at its own proportions).
+    pub fn set_widescreen(on: bool) {
+        WIDESCREEN.store(on, Ordering::Relaxed);
+    }
+
+    pub fn widescreen() -> bool {
+        WIDESCREEN.load(Ordering::Relaxed)
+    }
+
+    /// The margin in pixels on each side of a `width` × `height` screen with widescreen on
+    /// (none so far: the game draws its own width only).
+    pub fn margin_for(_width: u32, _height: u32) -> u32 {
+        0
+    }
+
+    /// The frame rate in the corner: 0 off, 1 on, 2 with details.
+    pub fn set_show_fps(mode: u8) {
+        SHOW_FPS.store(mode, Ordering::Relaxed);
+    }
+
+    pub fn show_fps() -> u8 {
+        SHOW_FPS.load(Ordering::Relaxed)
+    }
+
+    /// The frame rate limit: 0 none (the game's own pacing), else an index into
+    /// [`FRAME_LIMITS`].
+    pub fn set_frame_limit(v: u8) {
+        FRAME_LIMIT.store(v, Ordering::Relaxed);
+    }
+
+    pub fn frame_limit() -> u8 {
+        FRAME_LIMIT.load(Ordering::Relaxed)
+    }
+
+    pub const FRAME_LIMITS: [u32; 5] = [0, 30, 60, 90, 120];
+
+    /// The frames per second the game is held to at its flip, if any.
+    pub fn frame_rate_cap() -> Option<u32> {
+        FRAME_LIMITS
+            .get(usize::from(frame_limit()))
+            .copied()
+            .filter(|&f| f > 0)
+    }
+
+    /// Sharp pixels (nearest neighbour) instead of a smooth scale.
+    pub fn set_sharp(on: bool) {
+        SHARP.store(on, Ordering::Relaxed);
+    }
+
+    pub fn sharp() -> bool {
+        SHARP.load(Ordering::Relaxed)
+    }
+}
+
+/// The frame rate as the HLE layer measures it, for the corner display.
+pub mod fps {
+    use std::sync::Mutex;
+
+    static FPS: Mutex<(f32, Vec<String>)> = Mutex::new((0.0, Vec::new()));
+
+    pub fn set(fps: f32) {
+        FPS.lock().expect("fps").0 = fps;
+    }
+
+    pub fn get() -> f32 {
+        FPS.lock().expect("fps").0
+    }
+
+    /// Lines of detail under the frame rate (`render::show_fps() == 2`).
+    pub fn set_details(lines: Vec<String>) {
+        FPS.lock().expect("fps").1 = lines;
+    }
+
+    pub fn details() -> Vec<String> {
+        FPS.lock().expect("fps").1.clone()
+    }
+}
+
+/// A finished frame: RGBA8, `width * height * 4` bytes.
+#[derive(Debug, Clone, Default)]
+pub struct Frame {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Vec<u8>,
+    /// Frames submitted so far, this one included.
+    pub number: u64,
+}
+
+static FRAME: Mutex<Frame> = Mutex::new(Frame {
+    width: 0,
+    height: 0,
+    rgba: Vec::new(),
+    number: 0,
+});
+#[cfg(not(target_family = "wasm"))]
+static NEW_FRAME: Condvar = Condvar::new();
+
+static PRESENT: OnceLock<fn(&Frame)> = OnceLock::new();
+
+/// Hold the game to `render::frame_rate_cap` (at its flip): wait until a frame's time has
+/// passed since the last one's turn (late frames do not make the next ones come sooner).
+#[cfg(not(target_family = "wasm"))]
+pub fn pace() {
+    use std::time::{Duration, Instant};
+    static DUE: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut due = DUE.lock().expect("pace");
+    let Some(fps) = render::frame_rate_cap() else {
+        *due = None;
+        return;
+    };
+    let interval = Duration::from_secs_f64(1.0 / f64::from(fps));
+    let now = Instant::now();
+    let at = match *due {
+        Some(t) => (t + interval).max(now.checked_sub(interval).unwrap_or(now)),
+        None => now,
+    };
+    loop {
+        let now = Instant::now();
+        if now >= at {
+            break;
+        }
+        let left = at - now;
+        if left > Duration::from_millis(2) {
+            std::thread::sleep(left - Duration::from_millis(1));
+        } else {
+            std::thread::yield_now();
+        }
+    }
+    *due = Some(at);
+}
+
+/// The browser paces its frames itself.
+#[cfg(target_family = "wasm")]
+pub fn pace() {}
+
+/// Told of each frame handed over (the window, to draw it).
+static WAKE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
+
+/// Have `f` called for each frame handed over.
+pub fn set_wake(f: Box<dyn Fn() + Send + Sync>) {
+    let _ = WAKE.set(f);
+}
+
+/// A backend that shows frames as they come (the browser player) instead of reading the latest.
+pub fn set_present_hook(f: fn(&Frame)) {
+    let _ = PRESENT.set(f);
+}
+
+/// Hand over a finished frame (the game's `Flip`, or a write to the primary surface).
+pub fn submit_frame(width: u32, height: u32, rgba: Vec<u8>) {
+    debug_assert_eq!(rgba.len(), (width * height * 4) as usize);
+    let n = {
+        let mut f = FRAME.lock().expect("frame");
+        f.width = width;
+        f.height = height;
+        f.rgba = rgba;
+        f.number += 1;
+        if let Some(p) = PRESENT.get() {
+            p(&f);
+        }
+        f.number
+    };
+    #[cfg(not(target_family = "wasm"))]
+    NEW_FRAME.notify_all();
+    if let Some(w) = WAKE.get() {
+        w();
+    }
+    screenshot_if_asked(n);
+}
+
+/// Wait up to `ms` milliseconds for a frame newer than `after`; its number (or `after`).
+#[cfg(not(target_family = "wasm"))]
+pub fn wait_frame(after: u64, ms: u64) -> u64 {
+    let f = FRAME.lock().expect("frame");
+    let (f, _) = NEW_FRAME
+        .wait_timeout_while(f, std::time::Duration::from_millis(ms), |f| {
+            f.number <= after
+        })
+        .expect("frame");
+    f.number
+}
+
+/// How many frames were submitted.
+pub fn frame_number() -> u64 {
+    FRAME.lock().expect("frame").number
+}
+
+/// The latest frame.
+pub fn latest_frame() -> Frame {
+    FRAME.lock().expect("frame").clone()
+}
+
+/// Run `f` on the latest frame without copying it.
+pub fn with_latest_frame<R>(f: impl FnOnce(&Frame) -> R) -> R {
+    f(&FRAME.lock().expect("frame"))
+}
+
+/// `RC_SCREENSHOT=path` with `RC_SCREENSHOT_FRAME=n` (default 1): frame `n` as a PPM file.
+fn screenshot_if_asked(n: u64) {
+    let Ok(path) = std::env::var("RC_SCREENSHOT") else {
+        return;
+    };
+    let want: u64 = std::env::var("RC_SCREENSHOT_FRAME")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1);
+    if n != want {
+        return;
+    }
+    let f = latest_frame();
+    let mut out = format!("P6\n{} {}\n255\n", f.width, f.height).into_bytes();
+    for px in f.rgba.as_chunks::<4>().0 {
+        out.extend_from_slice(&px[..3]);
+    }
+    if let Err(e) = std::fs::write(&path, out) {
+        eprintln!("screenshot {path}: {e}");
+    } else {
+        eprintln!("screenshot of frame {n} in {path}");
+    }
+}
+
+/// Where a `fw` × `fh` frame sits in a `ww` × `wh` output, scaled with its proportions kept
+/// (pixels of 1:1, black bars where the output is wider or taller): x, y, width, height.
+pub fn letterbox(fw: u32, fh: u32, ww: u32, wh: u32) -> (f32, f32, f32, f32) {
+    if fw == 0 || fh == 0 || ww == 0 || wh == 0 {
+        return (0.0, 0.0, ww as f32, wh as f32);
+    }
+    let s = (ww as f32 / fw as f32).min(wh as f32 / fh as f32);
+    let (w, h) = (fw as f32 * s, fh as f32 * s);
+    (((ww as f32 - w) / 2.0), ((wh as f32 - h) / 2.0), w, h)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn letterbox_keeps_the_proportions() {
+        assert_eq!(letterbox(640, 480, 1280, 960), (0.0, 0.0, 1280.0, 960.0));
+        assert_eq!(
+            letterbox(640, 480, 1920, 1080),
+            (240.0, 0.0, 1440.0, 1080.0)
+        );
+        assert_eq!(letterbox(640, 480, 640, 960), (0.0, 240.0, 640.0, 480.0));
+    }
+
+    #[test]
+    fn frames_are_numbered() {
+        let before = frame_number();
+        submit_frame(1, 1, vec![1, 2, 3, 4]);
+        assert_eq!(frame_number(), before + 1);
+        assert_eq!(latest_frame().rgba, vec![1, 2, 3, 4]);
+    }
+
+    #[test]
+    fn frame_limit_maps_to_a_rate() {
+        render::set_frame_limit(2);
+        assert_eq!(render::frame_rate_cap(), Some(60));
+        render::set_frame_limit(0);
+        assert_eq!(render::frame_rate_cap(), None);
+    }
+}

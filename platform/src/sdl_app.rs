@@ -1,0 +1,440 @@
+// SPDX-License-Identifier: MIT
+//! The SDL3 window (through the `sdl3` crate): the game's frames as a streaming texture scaled by
+//! SDL's renderer (whichever GPU API it picks: Vulkan, Direct3D, Metal, OpenGL) with their
+//! proportions kept, the keyboard, the mouse and gamepads, and the sound as an audio stream.
+//!
+//! The guest runs on a thread of its own ([`run`]'s `guest`); this thread (the program's main
+//! thread, as SDL wants it) runs the event loop and shows each frame the guest hands over
+//! (`crate::submit_frame`).
+
+use crate::{audio, input, letterbox, pad, render, Input};
+use sdl3::audio::{AudioCallback, AudioFormat, AudioSpec, AudioStream};
+use sdl3::event::{Event, WindowEvent};
+use sdl3::gamepad::{Axis, Button, Gamepad};
+use sdl3::joystick::JoystickId;
+use sdl3::keyboard::Scancode;
+use sdl3::mouse::MouseButton;
+use sdl3::pixels::PixelFormat;
+use sdl3::render::FRect;
+use sdl3::render::ScaleMode;
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+/// The sound: the HLE layer's mixer pulled by SDL's audio thread.
+struct Mixer {
+    buf: Vec<f32>,
+}
+
+impl AudioCallback<f32> for Mixer {
+    fn callback(&mut self, stream: &mut AudioStream, requested: i32) {
+        // `requested` counts samples (both channels), rounded to whole frames.
+        let n = (requested.max(0) as usize + 1) & !1;
+        self.buf.resize(n, 0.0);
+        audio::mix(&mut self.buf);
+        let _ = stream.put_data_f32(&self.buf);
+    }
+}
+
+/// The gamepads as one: buttons held and the left stick.
+#[derive(Default)]
+struct Pads {
+    open: BTreeMap<JoystickId, Gamepad>,
+    buttons: u16,
+    stick: (i16, i16),
+    dpad: (i16, i16),
+    last: Option<(u16, i16, i16)>,
+}
+
+impl Pads {
+    fn button(&mut self, b: Button, down: bool) {
+        let bit = match b {
+            Button::South => pad::SOUTH,
+            Button::East => pad::EAST,
+            Button::West => pad::WEST,
+            Button::North => pad::NORTH,
+            Button::Back => pad::BACK,
+            Button::Start => pad::START,
+            Button::LeftShoulder => pad::LEFT_SHOULDER,
+            Button::RightShoulder => pad::RIGHT_SHOULDER,
+            Button::DPadLeft => return self.dpad_dir(0, -1, down),
+            Button::DPadRight => return self.dpad_dir(0, 1, down),
+            Button::DPadUp => return self.dpad_dir(1, -1, down),
+            Button::DPadDown => return self.dpad_dir(1, 1, down),
+            _ => return,
+        };
+        if down {
+            self.buttons |= bit;
+        } else {
+            self.buttons &= !bit;
+        }
+    }
+
+    fn dpad_dir(&mut self, axis: usize, dir: i16, down: bool) {
+        let v = if axis == 0 {
+            &mut self.dpad.0
+        } else {
+            &mut self.dpad.1
+        };
+        if down {
+            *v = dir;
+        } else if *v == dir {
+            *v = 0;
+        }
+    }
+
+    fn axis(&mut self, a: Axis, value: i16) {
+        let trigger = |bits: &mut u16, bit: u16| {
+            if value > 16_000 {
+                *bits |= bit;
+            } else {
+                *bits &= !bit;
+            }
+        };
+        match a {
+            Axis::LeftX => self.stick.0 = value,
+            Axis::LeftY => self.stick.1 = value,
+            Axis::TriggerLeft => trigger(&mut self.buttons, pad::LEFT_TRIGGER),
+            Axis::TriggerRight => trigger(&mut self.buttons, pad::RIGHT_TRIGGER),
+            _ => {}
+        }
+    }
+
+    /// The joystick's state to the HLE layer when it changed.
+    fn report(&mut self) {
+        let dir = |stick: i16, d: i16| match d {
+            -1 => -32768,
+            1 => 32767,
+            _ if stick.unsigned_abs() < 8000 => 0,
+            _ => stick,
+        };
+        let now = (
+            self.buttons,
+            dir(self.stick.0, self.dpad.0),
+            dir(self.stick.1, self.dpad.1),
+        );
+        if self.last != Some(now) {
+            self.last = Some(now);
+            input(Input::Pad {
+                buttons: now.0,
+                x: now.1,
+                y: now.2,
+            });
+        }
+    }
+}
+
+/// Open the window and run the game: `guest` on a thread of its own, the event loop here.
+/// Returns when the window is closed or the guest ends (the process exits then).
+pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
+    match window_loop(title, guest) {
+        Ok(()) => std::process::exit(0),
+        Err(e) => {
+            eprintln!("SDL: {e}");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(), String> {
+    let e = |x: &dyn std::fmt::Display| x.to_string();
+    sdl3::hint::set("SDL_RENDER_VSYNC", "1");
+    let sdl = sdl3::init().map_err(|x| e(&x))?;
+    let video = sdl.video().map_err(|x| e(&x))?;
+    let window = video
+        .window(title, 1280, 960)
+        .position_centered()
+        .resizable()
+        .high_pixel_density()
+        .build()
+        .map_err(|x| e(&x))?;
+    let mut canvas = window.into_canvas();
+    let creator = canvas.texture_creator();
+
+    // The sound: silent when there is no device.
+    let audio_sub = sdl.audio().map_err(|x| e(&x))?;
+    let spec = AudioSpec {
+        freq: Some(audio::RATE as i32),
+        channels: Some(2),
+        format: Some(AudioFormat::f32_sys()),
+    };
+    let stream = audio_sub
+        .open_playback_stream(&spec, Mixer { buf: Vec::new() })
+        .map_err(|x| eprintln!("SDL: no sound ({x})"))
+        .ok();
+    if let Some(s) = &stream {
+        let _ = s.resume();
+    }
+
+    let gamepad_sub = sdl.gamepad().map_err(|x| e(&x))?;
+    let mut pads = Pads::default();
+    let mut events = sdl.event_pump().map_err(|x| e(&x))?;
+
+    // The guest: its end ends the program.
+    std::thread::Builder::new()
+        .name("guest".into())
+        .stack_size(64 << 20)
+        .spawn(move || {
+            guest();
+            std::process::exit(0);
+        })
+        .map_err(|x| e(&x))?;
+
+    let mut texture: Option<sdl3::render::Texture> = None;
+    let mut tex_size = (0, 0);
+    let mut shown = 0u64;
+    let mut fullscreen = false;
+    let mut alt = false;
+    loop {
+        // Events: a short wait so a frame is shown as soon as it comes.
+        let first = events.wait_event_timeout(Duration::from_millis(2));
+        for ev in first
+            .into_iter()
+            .chain(events.poll_iter().collect::<Vec<_>>())
+        {
+            match ev {
+                Event::Quit { .. } => return Ok(()),
+                Event::KeyDown {
+                    scancode: Some(sc),
+                    repeat,
+                    ..
+                } => {
+                    if matches!(sc, Scancode::LAlt | Scancode::RAlt) {
+                        alt = true;
+                    }
+                    if sc == Scancode::F11 || (alt && sc == Scancode::Return) {
+                        if !repeat {
+                            render::toggle_fullscreen();
+                        }
+                        continue;
+                    }
+                    if let Some((scan, vk)) = key(sc) {
+                        input(Input::Key {
+                            scan,
+                            vk,
+                            down: true,
+                            repeat,
+                        });
+                    }
+                }
+                Event::KeyUp {
+                    scancode: Some(sc), ..
+                } => {
+                    if matches!(sc, Scancode::LAlt | Scancode::RAlt) {
+                        alt = false;
+                    }
+                    if let Some((scan, vk)) = key(sc) {
+                        input(Input::Key {
+                            scan,
+                            vk,
+                            down: false,
+                            repeat: false,
+                        });
+                    }
+                }
+                Event::MouseMotion {
+                    x, y, xrel, yrel, ..
+                } => {
+                    input(Input::MouseMotion {
+                        dx: xrel as i32,
+                        dy: yrel as i32,
+                    });
+                    if let Some(p) = to_frame(&canvas, tex_size, x, y) {
+                        input(Input::Cursor { x: p.0, y: p.1 });
+                    }
+                }
+                Event::MouseButtonDown { mouse_btn, .. }
+                | Event::MouseButtonUp { mouse_btn, .. } => {
+                    let down = matches!(ev, Event::MouseButtonDown { .. });
+                    let button = match mouse_btn {
+                        MouseButton::Left => 0,
+                        MouseButton::Right => 1,
+                        MouseButton::Middle => 2,
+                        _ => continue,
+                    };
+                    input(Input::MouseButton { button, down });
+                }
+                Event::MouseWheel { integer_y, .. } => input(Input::Wheel {
+                    dz: integer_y * 120,
+                }),
+                Event::GamepadAdded { which, .. } => {
+                    if let Ok(g) = gamepad_sub.open(which) {
+                        pads.open.insert(which, g);
+                    }
+                }
+                Event::GamepadRemoved { which, .. } => {
+                    pads.open.remove(&which);
+                }
+                Event::GamepadButtonDown { button, .. } => pads.button(button, true),
+                Event::GamepadButtonUp { button, .. } => pads.button(button, false),
+                Event::GamepadAxisMotion { axis, value, .. } => pads.axis(axis, value),
+                Event::Window {
+                    win_event: WindowEvent::PixelSizeChanged(..),
+                    ..
+                } => shown = 0, // drawn again at the new size
+                _ => {}
+            }
+        }
+        pads.report();
+
+        if render::take_fullscreen_toggle() {
+            fullscreen = !fullscreen;
+            let _ = canvas.window_mut().set_fullscreen(fullscreen);
+            shown = 0;
+        }
+
+        // The latest frame, when there is a new one.
+        let n = crate::frame_number();
+        if n == shown {
+            continue;
+        }
+        shown = n;
+        crate::with_latest_frame(|f| -> Result<(), String> {
+            if f.width == 0 || f.height == 0 {
+                return Ok(());
+            }
+            if tex_size != (f.width, f.height) || texture.is_none() {
+                let mut t = creator
+                    .create_texture_streaming(PixelFormat::RGBA32, f.width, f.height)
+                    .map_err(|x| e(&x))?;
+                t.set_scale_mode(if render::sharp() {
+                    ScaleMode::Nearest
+                } else {
+                    ScaleMode::Linear
+                });
+                texture = Some(t);
+                tex_size = (f.width, f.height);
+            }
+            let t = texture.as_mut().expect("texture");
+            t.update(None, &f.rgba, f.width as usize * 4)
+                .map_err(|x| e(&x))?;
+            Ok(())
+        })?;
+        let Some(t) = &texture else { continue };
+        let (ow, oh) = canvas.output_size().map_err(|x| e(&x))?;
+        let (x, y, w, h) = letterbox(tex_size.0, tex_size.1, ow, oh);
+        canvas.set_draw_color((0, 0, 0));
+        canvas.clear();
+        canvas
+            .copy(t, None, FRect::new(x, y, w, h))
+            .map_err(|x| e(&x))?;
+        canvas.present();
+    }
+}
+
+/// A point of the window (in window coordinates) in the frame's pixels, if inside it.
+fn to_frame(
+    canvas: &sdl3::render::WindowCanvas,
+    frame: (u32, u32),
+    x: f32,
+    y: f32,
+) -> Option<(i32, i32)> {
+    let (ww, wh) = canvas.window().size();
+    let (pw, ph) = canvas.output_size().ok()?;
+    // Window coordinates to output pixels (high pixel density displays).
+    let (x, y) = (
+        x * pw as f32 / ww.max(1) as f32,
+        y * ph as f32 / wh.max(1) as f32,
+    );
+    let (lx, ly, lw, lh) = letterbox(frame.0, frame.1, pw, ph);
+    if lw <= 0.0 || lh <= 0.0 {
+        return None;
+    }
+    let fx = ((x - lx) * frame.0 as f32 / lw).floor() as i32;
+    let fy = ((y - ly) * frame.1 as f32 / lh).floor() as i32;
+    Some((
+        fx.clamp(0, frame.0 as i32 - 1),
+        fy.clamp(0, frame.1 as i32 - 1),
+    ))
+}
+
+/// A key's scan code (set 1, without the `E0` prefix) and Windows virtual key.
+fn key(sc: Scancode) -> Option<(u8, u32)> {
+    key_of_usage(sc.to_i32())
+}
+
+/// The same by SDL's scancode, which is the key's USB HID usage.
+fn key_of_usage(u: i32) -> Option<(u8, u32)> {
+    // Letters A–Z (usages 4–29) as their set 1 scan codes.
+    const LETTERS: [u8; 26] = [
+        0x1e, 0x30, 0x2e, 0x20, 0x12, 0x21, 0x22, 0x23, 0x17, 0x24, 0x25, 0x26, 0x32, 0x31, 0x18,
+        0x19, 0x10, 0x13, 0x1f, 0x14, 0x16, 0x2f, 0x11, 0x2d, 0x15, 0x2c,
+    ];
+    Some(match u {
+        4..=29 => (LETTERS[(u - 4) as usize], 0x41 + (u - 4) as u32),
+        30..=38 => ((u - 30 + 2) as u8, 0x31 + (u - 30) as u32), // 1–9
+        39 => (0x0b, 0x30),                                      // 0
+        40 => (0x1c, 0x0d),                                      // Return
+        41 => (0x01, 0x1b),                                      // Escape
+        42 => (0x0e, 0x08),                                      // Backspace
+        43 => (0x0f, 0x09),                                      // Tab
+        44 => (0x39, 0x20),                                      // Space
+        45 => (0x0c, 0xbd),                                      // -
+        46 => (0x0d, 0xbb),                                      // =
+        47 => (0x1a, 0xdb),                                      // [
+        48 => (0x1b, 0xdd),                                      // ]
+        49 => (0x2b, 0xdc),                                      // backslash
+        51 => (0x27, 0xba),                                      // ;
+        52 => (0x28, 0xde),                                      // '
+        53 => (0x29, 0xc0),                                      // `
+        54 => (0x33, 0xbc),                                      // ,
+        55 => (0x34, 0xbe),                                      // .
+        56 => (0x35, 0xbf),                                      // /
+        57 => (0x3a, 0x14),                                      // Caps Lock
+        58..=67 => ((u - 58 + 0x3b) as u8, 0x70 + (u - 58) as u32), // F1–F10
+        68 => (0x57, 0x7a),                                      // F11
+        69 => (0x58, 0x7b),                                      // F12
+        71 => (0x46, 0x91),                                      // Scroll Lock
+        72 => (0x45, 0x13),                                      // Pause
+        73 => (0x52, 0x2d),                                      // Insert
+        74 => (0x47, 0x24),                                      // Home
+        75 => (0x49, 0x21),                                      // Page Up
+        76 => (0x53, 0x2e),                                      // Delete
+        77 => (0x4f, 0x23),                                      // End
+        78 => (0x51, 0x22),                                      // Page Down
+        79 => (0x4d, 0x27),                                      // Right
+        80 => (0x4b, 0x25),                                      // Left
+        81 => (0x50, 0x28),                                      // Down
+        82 => (0x48, 0x26),                                      // Up
+        83 => (0x45, 0x90),                                      // Num Lock
+        84 => (0x35, 0x6f),                                      // keypad /
+        85 => (0x37, 0x6a),                                      // keypad *
+        86 => (0x4a, 0x6d),                                      // keypad -
+        87 => (0x4e, 0x6b),                                      // keypad +
+        88 => (0x1c, 0x0d),                                      // keypad Enter
+        89 => (0x4f, 0x61),                                      // keypad 1
+        90 => (0x50, 0x62),
+        91 => (0x51, 0x63),
+        92 => (0x4b, 0x64),
+        93 => (0x4c, 0x65),
+        94 => (0x4d, 0x66),
+        95 => (0x47, 0x67),
+        96 => (0x48, 0x68),
+        97 => (0x49, 0x69),  // keypad 9
+        98 => (0x52, 0x60),  // keypad 0
+        99 => (0x53, 0x6e),  // keypad .
+        224 => (0x1d, 0x11), // left Ctrl
+        225 => (0x2a, 0x10), // left Shift
+        226 => (0x38, 0x12), // left Alt
+        228 => (0x1d, 0x11), // right Ctrl
+        229 => (0x36, 0x10), // right Shift
+        230 => (0x38, 0x12), // right Alt
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::key_of_usage;
+
+    #[test]
+    fn keys_map_to_windows_codes() {
+        assert_eq!(key_of_usage(4), Some((0x1e, 0x41))); // A
+        assert_eq!(key_of_usage(29), Some((0x2c, 0x5a))); // Z
+        assert_eq!(key_of_usage(30), Some((0x02, 0x31))); // 1
+        assert_eq!(key_of_usage(39), Some((0x0b, 0x30))); // 0
+        assert_eq!(key_of_usage(44), Some((0x39, 0x20))); // Space
+        assert_eq!(key_of_usage(82), Some((0x48, 0x26))); // Up
+        assert_eq!(key_of_usage(69), Some((0x58, 0x7b))); // F12
+        assert_eq!(key_of_usage(1000), None);
+    }
+}
