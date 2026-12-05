@@ -5,6 +5,7 @@
 //!
 //! `--check` lists the imports the HLE layer does not implement yet, without running the game.
 
+mod patches;
 mod settings;
 
 use std::path::{Path, PathBuf};
@@ -138,14 +139,11 @@ fn run(a: &Args) -> Result<ExitCode, String> {
 
     rc_runtime::vfs::set_game(GAME_ROOT, EXE);
     rc_runtime::clock::init_from_env();
-    let cfg = settings::load(user_dir().as_deref());
-    // The game draws as fast as it can (its logic keeps its own time, in steps of 14 ms): held
-    // to 60 frames a second by default, as a display of the time showed it. Not under the
-    // virtual clock: a scripted run then goes as fast as it can.
-    if !rc_runtime::clock::is_virtual() {
-        rc_platform::render::set_frame_limit(cfg.frame_limit);
-    }
-    rc_hle::music::set_volume(cfg.music_volume);
+    // The program's settings (the file read in `main`): the volumes, the frame limit (60 a
+    // second by default: the game draws as fast as it can, its logic keeps its own time), the
+    // picture's scaling and full screen.
+    let cfg = settings::current();
+    settings::apply(&cfg);
     let language = a
         .language
         .clone()
@@ -156,6 +154,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     }
     rc_runtime::vfs::init(dir, user_dir());
     rc_hle::register_all();
+    patches::register();
     if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
         rc_runtime::imports::set_trace(true);
     }
@@ -261,7 +260,7 @@ pub fn main() -> ExitCode {
     let a = args();
     // What the window needs before it opens.
     let cfg = settings::load(user_dir().as_deref());
-    rc_platform::render::set_start_fullscreen(cfg.fullscreen);
+    rc_platform::render::set_fullscreen(cfg.fullscreen);
     rc_platform::render::set_sharp(cfg.sharp);
     #[cfg(feature = "window")]
     if !a.headless && !a.check {

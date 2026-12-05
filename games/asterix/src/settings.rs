@@ -1,34 +1,18 @@
 // SPDX-License-Identifier: MIT
 //! The program's own settings, `AsterixObelixRecomp.cfg` in the user directory: a line per
 //! setting, `key = value`, `#` for comments. Written with its defaults and explanations at the first
-//! start; command-line options and `RC_*` variables take precedence. The game's own settings
-//! (controls, sound, difficulty) are the game's, kept in its registry (`registry.txt`).
+//! start, and again when the pause menu's OPTIONS page changes them (`patches`); command-line
+//! options and `RC_*` variables take precedence. The game's own settings (controls, sound,
+//! difficulty) are the game's, kept in its registry (`registry.txt`).
+//!
+//! Files go through `rc_runtime::host`, so the browser player keeps the settings too.
 
-use std::path::Path;
+use rc_runtime::host;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 /// The file's name in the user directory.
 pub const FILE: &str = "AsterixObelixRecomp.cfg";
-
-const DEFAULT: &str = "\
-# AsterixObelixRecomp's settings (the game's own are in registry.txt beside this file).
-# A line per setting: key = value. Delete the file to get these defaults back.
-
-# The language the game starts in (it asks with its flags too): en, fr, de, es, it, pt,
-# or system for the system's.
-language = system
-
-# Start in full screen (F11 or Alt+Enter switch at any time): yes or no.
-fullscreen = no
-
-# How the picture is enlarged: smooth, or sharp (every pixel a square).
-scale = smooth
-
-# Frames a second at most: 30, 60, 90, 120, or 0 for as many as the game draws.
-fps = 60
-
-# The music's volume, 0 to 100 (the sound effects keep the game's).
-music_volume = 100
-";
 
 /// The settings as read.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,22 +24,64 @@ pub struct Settings {
     /// Index into `rc_platform::render::FRAME_LIMITS` (0: no limit).
     pub frame_limit: u8,
     pub music_volume: f32,
+    pub effects_volume: f32,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        parse(DEFAULT)
+        Settings {
+            language: None,
+            fullscreen: false,
+            sharp: false,
+            frame_limit: 2,
+            music_volume: 1.0,
+            effects_volume: 1.0,
+        }
     }
+}
+
+/// The file's text for `s`, with its explanations.
+pub fn render(s: &Settings) -> String {
+    let yes = |b: bool| if b { "yes" } else { "no" };
+    let percent = |v: f32| (v * 100.0).round() as u32;
+    format!(
+        "\
+# AsterixObelixRecomp's settings (the game's own are in registry.txt beside this file).
+# A line per setting: key = value. The pause menu's OPTIONS page (Esc in a level) changes them
+# too. Delete the file to get the defaults back.
+
+# The language the game starts in (it asks with its flags too): en, fr, de, es, it, pt,
+# or system for the system's.
+language = {}
+
+# Start in full screen (F11 or Alt+Enter switch at any time): yes or no.
+fullscreen = {}
+
+# How the picture is enlarged: smooth, or sharp (every pixel a square).
+scale = {}
+
+# Frames a second at most: 30, 60, 90, 120, or 0 for as many as the game draws.
+fps = {}
+
+# The volumes, 0 to 100: the music, and the sound effects.
+music_volume = {}
+effects_volume = {}
+",
+        s.language.as_deref().unwrap_or("system"),
+        yes(s.fullscreen),
+        if s.sharp { "sharp" } else { "smooth" },
+        rc_platform::render::FRAME_LIMITS[usize::from(s.frame_limit)],
+        percent(s.music_volume),
+        percent(s.effects_volume),
+    )
 }
 
 /// The settings in `text`; a line it does not understand is reported and left out.
 pub fn parse(text: &str) -> Settings {
-    let mut s = Settings {
-        language: None,
-        fullscreen: false,
-        sharp: false,
-        frame_limit: 2,
-        music_volume: 1.0,
+    let mut s = Settings::default();
+    let volume = |v: &str| {
+        v.parse::<f32>()
+            .map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0))
     };
     for line in text.lines() {
         let line = line.split('#').next().unwrap_or("").trim();
@@ -63,7 +89,7 @@ pub fn parse(text: &str) -> Settings {
             continue;
         }
         let Some((k, v)) = line.split_once('=') else {
-            eprintln!("asterix: {FILE}: not a setting: {line}");
+            rc_runtime::log!("asterix: {FILE}: not a setting: {line}");
             continue;
         };
         let (k, v) = (k.trim(), v.trim().to_ascii_lowercase());
@@ -78,30 +104,82 @@ pub fn parse(text: &str) -> Settings {
                     .position(|f| f.to_string() == v)
                     .map_or(2, |i| i as u8)
             }
-            "music_volume" => {
-                s.music_volume = v
-                    .parse::<f32>()
-                    .map_or(1.0, |p| (p / 100.0).clamp(0.0, 1.0))
-            }
-            _ => eprintln!("asterix: {FILE}: unknown setting {k}"),
+            "music_volume" => s.music_volume = volume(&v),
+            "effects_volume" => s.effects_volume = volume(&v),
+            _ => rc_runtime::log!("asterix: {FILE}: unknown setting {k}"),
         }
     }
     s
 }
 
-/// The settings of the user directory `dir`, the file written with the defaults when it is not
-/// there.
+/// The settings in use and the file they are kept in.
+static CURRENT: Mutex<Option<(Option<PathBuf>, Settings)>> = Mutex::new(None);
+
+/// Read the settings of the user directory `dir`, the file written with the defaults when it is
+/// not there, and keep them as the current ones.
 pub fn load(dir: Option<&Path>) -> Settings {
-    let Some(dir) = dir else {
-        return Settings::default();
-    };
-    let path = dir.join(FILE);
-    match std::fs::read_to_string(&path) {
-        Ok(text) => parse(&text),
-        Err(_) => {
-            let _ = std::fs::write(&path, DEFAULT);
-            Settings::default()
+    let path = dir.map(|d| d.join(FILE));
+    let s = match path.as_deref().and_then(host::read_to_string) {
+        Some(text) => parse(&text),
+        None => {
+            let s = Settings::default();
+            if let Some(p) = &path {
+                write(p, &render(&s));
+            }
+            s
         }
+    };
+    *CURRENT.lock().expect("settings") = Some((path, s.clone()));
+    s
+}
+
+/// The current settings.
+pub fn current() -> Settings {
+    CURRENT
+        .lock()
+        .expect("settings")
+        .as_ref()
+        .map(|c| c.1.clone())
+        .unwrap_or_default()
+}
+
+/// Put `s` into effect: the volumes, the frame limit (not under the virtual clock: a scripted
+/// run goes as fast as it can), the picture's scaling and full screen.
+pub fn apply(s: &Settings) {
+    rc_hle::music::set_volume(s.music_volume);
+    rc_hle::mixer::set_effects_volume(s.effects_volume);
+    if !rc_runtime::clock::is_virtual() {
+        rc_platform::render::set_frame_limit(s.frame_limit);
+    }
+    rc_platform::render::set_sharp(s.sharp);
+    rc_platform::render::set_fullscreen(s.fullscreen);
+    if let Some(c) = CURRENT.lock().expect("settings").as_mut() {
+        c.1 = s.clone();
+    }
+}
+
+/// Keep `s` in the file (and as the current settings).
+pub fn save(s: &Settings) {
+    let path = {
+        let mut g = CURRENT.lock().expect("settings");
+        let c = g.get_or_insert((None, s.clone()));
+        c.1 = s.clone();
+        c.0.clone()
+    };
+    if let Some(p) = path {
+        write(&p, &render(s));
+    }
+}
+
+fn write(path: &Path, text: &str) {
+    let how = host::Open {
+        write: true,
+        create: true,
+        truncate: true,
+        ..host::Open::default()
+    };
+    if let Err(e) = host::File::open(path, how).and_then(|mut f| f.write_all(text.as_bytes())) {
+        rc_runtime::log!("asterix: {}: {e}", path.display());
     }
 }
 
@@ -110,12 +188,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_defaults() {
+    fn the_defaults_round_trip() {
         let s = Settings::default();
-        assert_eq!(s.language, None);
-        assert!(!s.fullscreen && !s.sharp);
-        assert_eq!(s.frame_limit, 2);
-        assert_eq!(s.music_volume, 1.0);
+        assert_eq!(parse(&render(&s)), s);
+        let t = Settings {
+            language: Some("de".into()),
+            fullscreen: true,
+            sharp: true,
+            frame_limit: 0,
+            music_volume: 0.3,
+            effects_volume: 0.7,
+        };
+        assert_eq!(parse(&render(&t)), t);
     }
 
     #[test]
@@ -125,6 +209,7 @@ mod tests {
         assert!(s.fullscreen && s.sharp);
         assert_eq!(s.frame_limit, 0);
         assert_eq!(s.music_volume, 0.5);
+        assert_eq!(s.effects_volume, 1.0);
         assert_eq!(parse("fps = 120").frame_limit, 4);
     }
 }

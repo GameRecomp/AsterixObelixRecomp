@@ -23,6 +23,15 @@
 //! The player's other exports (`rc_output`, `rc_finger`, `rc_touch_used`, `rc_pad_style`,
 //! `rc_rumble`, `rc_hardware_cursor`) belong to TechnoMage's options and do nothing here.
 
+/// The game project's changes and the program's settings, as in the native shell.
+#[cfg(target_family = "wasm")]
+#[path = "../../asterix/src/patches.rs"]
+mod patches;
+
+#[cfg(target_family = "wasm")]
+#[path = "../../asterix/src/settings.rs"]
+mod settings;
+
 #[cfg(target_family = "wasm")]
 mod web {
     use rc_platform::Input;
@@ -86,8 +95,12 @@ mod web {
         let exe = host::read(&exe_path).map_err(|e| format!("{EXE}: {e}"))?;
         rc_runtime::vfs::set_game(GAME_ROOT, EXE);
         rc_runtime::clock::init_from_env();
+        // The program's settings, kept in the browser's storage (the pause menu's OPTIONS).
+        let cfg = crate::settings::load(Some(Path::new("/user")));
         // The browser's language (the page passes `navigator.language`), else English.
-        let language = host::env("RC_LANGUAGE").unwrap_or_default();
+        let language = host::env("RC_LANGUAGE")
+            .or_else(|| crate::settings::current().language)
+            .unwrap_or_default();
         let language: String = language
             .chars()
             .take_while(char::is_ascii_alphabetic)
@@ -96,7 +109,9 @@ mod web {
             rc_hle::kernel32::set_language("en");
         }
         rc_runtime::vfs::init(dir, Some("/user".into()));
+        crate::settings::apply(&cfg);
         rc_hle::register_all();
+        crate::patches::register();
         rc_platform::set_present_hook(present);
         if host::env("RC_TRACE").is_some_and(|v| v.contains("imports")) {
             rc_runtime::imports::set_trace(true);

@@ -1,0 +1,492 @@
+// SPDX-License-Identifier: MIT
+//! The game project's changes to Astérix & Obélix (the `[binary.patch]` hooks in `game.toml`).
+//!
+//! The pause menu (Esc in a level) gets an entry in the middle, OPTIONS, which opens a page of
+//! the program's settings: the music's and the sound effects' volume, full screen, the picture
+//! sharp or smooth, the frame rate's limit. The page is drawn by the game's own routines in its
+//! font and works as its menus do (up and down choose, left and right or a button change); the
+//! choices apply at once and are kept in `AsterixObelixRecomp.cfg` (`settings`). Its texts are in
+//! the game's six languages, written in the font's own letters ([`font`]).
+//!
+//! Addresses are of the one supported executable; docs/RESEARCH.md ("The pause menu") describes
+//! the routines and data.
+//!
+//! Used by the native shell and the browser player (`asterix-web` includes this file).
+
+use crate::settings::{self, Settings};
+use rc_runtime::cpu::{EAX, EDX, ESI};
+use rc_runtime::dispatch::{call_guest, hook};
+use rc_runtime::imports::ret_stdcall;
+use rc_runtime::Cpu;
+use std::sync::Mutex;
+
+// --- The game's routines and data -------------------------------------------------------------
+
+/// The pause menu: run when the Esc key's state is set, until an entry is chosen.
+const PAUSE_MENU: u32 = 0x0040_eafb;
+/// The key states, a byte per scan code (`ESC_KEY` is scan code 1's).
+const ESC_KEY: u32 = 0x0042_ab97;
+/// Reads the controls into `INPUT`.
+const READ_INPUT: u32 = 0x0040_ee89;
+/// The controls of this frame: left 1, right 2, up 4, down 8, the three buttons 0x70.
+const INPUT: u32 = 0x0043_1f28;
+const LEFT: u16 = 1;
+const RIGHT: u16 = 2;
+const UP: u16 = 4;
+const DOWN: u16 = 8;
+const BUTTONS: u16 = 0x70;
+/// Draws the level's picture behind the menu.
+const DRAW_SCENE: u32 = 0x0040_d136;
+/// Draws the string at `esi` with its left end at `eax`, its top at `edx` (the 320×200 screen).
+const DRAW_STRING: u32 = 0x0040_ec3a;
+/// Shows the frame (and keeps the frame counter).
+const PRESENT: u32 = 0x0040_906a;
+/// The frame counter, and the offsets that make the chosen entry wobble (16 dwords).
+const FRAMES: u32 = 0x0042_ab7e;
+const WOBBLE: u32 = 0x0043_1c58;
+/// The music paused (`eax` 0) when the menu opens and resumed after.
+const MUSIC_PAUSE: u32 = 0x0040_8bfa;
+const MUSIC_RESUME: u32 = 0x0040_8bdb;
+/// The language: 0 French, 1 English, 2 German, 3 Spanish, 4 Portuguese, 5 Italian.
+const LANGUAGE: u32 = 0x0043_51a3;
+/// The pause menu's own texts by language: CONTINUE, and EXIT.
+const CONTINUE_TEXTS: u32 = 0x0043_1c98;
+const EXIT_TEXTS: u32 = 0x0043_1cb0;
+/// What the original sets when the menu closes: the frame counter and a pause flag; on EXIT
+/// also the level's end (the same stores as the original's).
+const PAUSED: u32 = 0x0042_c221;
+const EXIT_STORES: [(u32, u32); 4] = [
+    (0x0043_30ac, 0xffff_ffff),
+    (0x0043_3160, 0xffff_ffff),
+    (0x0044_3a10, 9),
+    (0x0044_3a14, 0),
+];
+
+// --- The texts -------------------------------------------------------------------------------
+
+/// The font's letters: capitals, digits and punctuation as in ASCII; the accented capitals sit
+/// on other codes (read from the font and from the game's own texts, docs/RESEARCH.md).
+mod font {
+    /// A text in the font's codes: `É` becomes `;`, `Ü` `&` and so on.
+    pub fn encode(s: &str) -> Vec<u8> {
+        s.chars()
+            .map(|c| match c {
+                'À' => b'"',
+                'Ä' => b'#',
+                'Â' => b'$',
+                'Ö' => b'%',
+                'Ü' => b'&',
+                '¡' => b'(',
+                'Á' => b')',
+                'Í' => b'*',
+                'È' => b'c',
+                'Ñ' => b'/',
+                'É' => b';',
+                'Ó' => b'<',
+                'Ç' => b'=',
+                'Ú' => b'>',
+                '¿' => b'@',
+                'Ã' => b'a',
+                'Ù' => b'd',
+                c if c.is_ascii_uppercase()
+                    || c.is_ascii_digit()
+                    || matches!(c, ' ' | '-' | '.' | ':' | '?' | '!' | ',') =>
+                {
+                    c as u8
+                }
+                _ => b' ',
+            })
+            .collect()
+    }
+}
+
+/// The page's texts, one per language in the game's order: French, English, German, Spanish,
+/// Portuguese, Italian.
+type Texts = [&'static str; 6];
+
+const OPTIONS: Texts = [
+    "OPTIONS", "OPTIONS", "OPTIONEN", "OPCIONES", "AJUSTES", "OPZIONI",
+];
+const MUSIC: Texts = ["MUSIQUE", "MUSIC", "MUSIK", "MÚSICA", "MÚSICA", "MUSICA"];
+const EFFECTS: Texts = [
+    "BRUITAGES",
+    "SOUND EFFECTS",
+    "GERÄUSCHE",
+    "EFECTOS",
+    "EFEITOS",
+    "EFFETTI",
+];
+const FULL_SCREEN: Texts = [
+    "PLEIN ÉCRAN",
+    "FULL SCREEN",
+    "VOLLBILD",
+    "PANTALLA COMPLETA",
+    "TELA CHEIA",
+    "SCHERMO INTERO",
+];
+const PICTURE: Texts = ["IMAGE", "PICTURE", "BILD", "IMAGEN", "IMAGEM", "IMMAGINE"];
+const SMOOTH: Texts = ["LISSE", "SMOOTH", "WEICH", "SUAVE", "SUAVE", "MORBIDA"];
+const SHARP: Texts = ["NETTE", "SHARP", "SCHARF", "NÍTIDA", "NÍTIDA", "NITIDA"];
+const FPS: Texts = [
+    "IMAGES PAR SECONDE",
+    "FRAMES A SECOND",
+    "BILDER PRO SEKUNDE",
+    "IMÁGENES POR SEGUNDO",
+    "QUADROS POR SEGUNDO",
+    "FOTOGRAMMI AL SECONDO",
+];
+const NO_LIMIT: Texts = [
+    "ILLIMITÉ",
+    "NO LIMIT",
+    "UNBEGRENZT",
+    "SIN LÍMITE",
+    "SEM LIMITE",
+    "ILLIMITATI",
+];
+const ON: Texts = ["OUI", "ON", "AN", "SÍ", "SIM", "ATTIVO"];
+const OFF: Texts = ["NON", "OFF", "AUS", "NO", "NÃO", "SPENTO"];
+const BACK: Texts = ["RETOUR", "BACK", "ZURÜCK", "VOLVER", "VOLTAR", "INDIETRO"];
+
+// --- Drawing ---------------------------------------------------------------------------------
+
+/// Guest memory for the strings drawn (the drawer reads them there): one buffer per line.
+struct Strings {
+    base: u32,
+}
+
+const LINE_BYTES: u32 = 64;
+const LINES: u32 = 16;
+
+fn strings(c: &mut Cpu) -> u32 {
+    static S: Mutex<Option<Strings>> = Mutex::new(None);
+    let mut g = S.lock().expect("strings");
+    g.get_or_insert_with(|| Strings {
+        base: rc_runtime::vm::heap_alloc(c.mem(), LINE_BYTES * LINES, true),
+    })
+    .base
+}
+
+/// Draw `text` (font codes) with its left end at `x`, its top at `y`, in line buffer `line`.
+fn draw(c: &mut Cpu, line: u32, x: u32, y: u32, text: &[u8]) {
+    let p = strings(c) + LINE_BYTES * (line % LINES);
+    let n = text.len().min(LINE_BYTES as usize - 1);
+    let m = c.mem();
+    m.write(p, &text[..n]);
+    m.st8(p + n as u32, 0);
+    draw_at(c, x, y, p);
+}
+
+/// Draw the string at guest address `p`.
+fn draw_at(c: &mut Cpu, x: u32, y: u32, p: u32) {
+    if c.mem().ld8(p) == 0 {
+        return;
+    }
+    c.r[EAX] = x;
+    c.r[EDX] = y;
+    c.r[ESI] = p;
+    call_guest(c, DRAW_STRING, &[]);
+}
+
+/// The chosen entry's wobble this frame, as the game's menus have it.
+fn wobble(c: &Cpu) -> u32 {
+    let m = c.mem();
+    let k = (m.ld32(FRAMES).wrapping_mul(2)) & 0x3c;
+    m.ld32(WOBBLE + k)
+}
+
+/// About the width of a text in the font (its glyphs are 6 to 9 pixels wide), to centre it.
+fn centred(text: &[u8]) -> u32 {
+    160u32.saturating_sub(text.len() as u32 * 7 / 2)
+}
+
+fn language(c: &Cpu) -> usize {
+    (c.mem().ld32(LANGUAGE) as usize).min(5)
+}
+
+/// The controls pressed this frame that were not held the frame before, and whether Esc was
+/// pressed (its key state, cleared as the original menu does).
+struct Controls {
+    held: u16,
+}
+
+impl Controls {
+    fn read(&mut self, c: &mut Cpu) -> (u16, bool) {
+        call_guest(c, READ_INPUT, &[]);
+        let m = c.mem();
+        let now = m.ld16(INPUT);
+        let pressed = now & !self.held;
+        self.held = now;
+        let esc = m.ld8(ESC_KEY) != 0;
+        if esc {
+            m.st8(ESC_KEY, 0);
+        }
+        (pressed, esc)
+    }
+}
+
+// --- The pause menu --------------------------------------------------------------------------
+
+/// The pause menu, as the original with OPTIONS between CONTINUE and EXIT; Esc continues too.
+fn pause_menu(c: &mut Cpu) {
+    let m = c.mem();
+    if m.ld8(ESC_KEY) == 0 {
+        return ret_stdcall(c, 0, 0);
+    }
+    m.st8(ESC_KEY, 0);
+    c.r[EAX] = 0;
+    call_guest(c, MUSIC_PAUSE, &[]);
+    // The buttons held when the menu opens (Enter, a jump) do not choose anything.
+    let mut controls = Controls { held: 0xffff };
+    let mut chosen = 0u32;
+    let exit = loop {
+        let (pressed, esc) = controls.read(c);
+        if esc {
+            break false;
+        }
+        if pressed & UP != 0 {
+            chosen = chosen.saturating_sub(1);
+        }
+        if pressed & DOWN != 0 {
+            chosen = (chosen + 1).min(2);
+        }
+        if pressed & BUTTONS != 0 {
+            match chosen {
+                0 => break false,
+                1 => {
+                    options_page(c);
+                    controls.held = 0xffff;
+                    continue;
+                }
+                _ => break true,
+            }
+        }
+        call_guest(c, DRAW_SCENE, &[]);
+        let lang = language(c);
+        let w = wobble(c);
+        let m = c.mem();
+        let cont = m.ld32(CONTINUE_TEXTS + 4 * lang as u32);
+        let leave = m.ld32(EXIT_TEXTS + 4 * lang as u32);
+        // The original's places (its texts are padded to be centred there), OPTIONS between.
+        draw_at(c, 0x80 + if chosen == 0 { w } else { 0 }, 0x5f, cont);
+        let opt = font::encode(OPTIONS[lang]);
+        draw(
+            c,
+            0,
+            centred(&opt) + if chosen == 1 { w } else { 0 },
+            0x69,
+            &opt,
+        );
+        draw_at(c, 0x90 + if chosen == 2 { w } else { 0 }, 0x73, leave);
+        call_guest(c, PRESENT, &[]);
+    };
+    let m = c.mem();
+    m.st32(FRAMES, 0);
+    m.st32(PAUSED, 0);
+    if exit {
+        for (a, v) in EXIT_STORES {
+            m.st32(a, v);
+        }
+    } else {
+        c.r[EAX] = 0;
+        call_guest(c, MUSIC_RESUME, &[]);
+    }
+    ret_stdcall(c, 0, 0);
+}
+
+// --- The options page ------------------------------------------------------------------------
+
+const VOLUME_STEP: f32 = 0.1;
+
+/// The page's entries.
+#[derive(Clone, Copy, PartialEq)]
+enum Entry {
+    Music,
+    Effects,
+    FullScreen,
+    Picture,
+    Fps,
+    Back,
+}
+
+const ENTRIES: [Entry; 6] = [
+    Entry::Music,
+    Entry::Effects,
+    Entry::FullScreen,
+    Entry::Picture,
+    Entry::Fps,
+    Entry::Back,
+];
+
+/// Change entry `e` one step in direction `dir` (-1, 1; a button: 1).
+fn change(s: &mut Settings, e: Entry, dir: i32) {
+    let step = |v: f32| {
+        ((v + dir as f32 * VOLUME_STEP) * 10.0)
+            .round()
+            .clamp(0.0, 10.0)
+            / 10.0
+    };
+    match e {
+        Entry::Music => s.music_volume = step(s.music_volume),
+        Entry::Effects => s.effects_volume = step(s.effects_volume),
+        Entry::FullScreen => s.fullscreen = !s.fullscreen,
+        Entry::Picture => s.sharp = !s.sharp,
+        Entry::Fps => {
+            let n = rc_platform::render::FRAME_LIMITS.len() as i32;
+            s.frame_limit = (i32::from(s.frame_limit) + dir).rem_euclid(n) as u8;
+        }
+        Entry::Back => {}
+    }
+}
+
+/// The value shown beside entry `e`.
+fn value(s: &Settings, e: Entry, lang: usize) -> String {
+    let volume = |v: f32| format!("{}", (v * 100.0).round() as u32);
+    match e {
+        Entry::Music => volume(s.music_volume),
+        Entry::Effects => volume(s.effects_volume),
+        Entry::FullScreen => (if s.fullscreen { ON } else { OFF })[lang].to_string(),
+        Entry::Picture => (if s.sharp { SHARP } else { SMOOTH })[lang].to_string(),
+        Entry::Fps => match rc_platform::render::FRAME_LIMITS[usize::from(s.frame_limit)] {
+            0 => NO_LIMIT[lang].to_string(),
+            f => f.to_string(),
+        },
+        Entry::Back => String::new(),
+    }
+}
+
+fn label(e: Entry, lang: usize) -> &'static str {
+    match e {
+        Entry::Music => MUSIC[lang],
+        Entry::Effects => EFFECTS[lang],
+        Entry::FullScreen => FULL_SCREEN[lang],
+        Entry::Picture => PICTURE[lang],
+        Entry::Fps => FPS[lang],
+        Entry::Back => BACK[lang],
+    }
+}
+
+/// The options page, until BACK or Esc; the settings applied and kept as they change.
+fn options_page(c: &mut Cpu) {
+    let mut s = settings::current();
+    let mut controls = Controls { held: 0xffff };
+    let mut chosen = 0usize;
+    loop {
+        let (pressed, esc) = controls.read(c);
+        if esc {
+            break;
+        }
+        let e = ENTRIES[chosen];
+        if pressed & UP != 0 {
+            chosen = chosen.saturating_sub(1);
+        }
+        if pressed & DOWN != 0 {
+            chosen = (chosen + 1).min(ENTRIES.len() - 1);
+        }
+        let dir = if pressed & LEFT != 0 {
+            -1
+        } else if pressed & (RIGHT | BUTTONS) != 0 {
+            1
+        } else {
+            0
+        };
+        if dir != 0 {
+            if e == Entry::Back {
+                if pressed & BUTTONS != 0 {
+                    break;
+                }
+            } else {
+                change(&mut s, e, dir);
+                settings::apply(&s);
+                settings::save(&s);
+            }
+        }
+        call_guest(c, DRAW_SCENE, &[]);
+        let lang = language(c);
+        let w = wobble(c);
+        let title = font::encode(OPTIONS[lang]);
+        draw(c, 0, centred(&title), 0x2a, &title);
+        for (i, &e) in ENTRIES.iter().enumerate() {
+            let y = 0x40 + 12 * i as u32 + if e == Entry::Back { 8 } else { 0 };
+            let x = if e == Entry::Back { 0x88 } else { 0x20 };
+            let shift = if i == chosen { w } else { 0 };
+            draw(
+                c,
+                1 + 2 * i as u32,
+                x + shift,
+                y,
+                &font::encode(label(e, lang)),
+            );
+            draw(
+                c,
+                2 + 2 * i as u32,
+                0xd8,
+                y,
+                &font::encode(&value(&s, e, lang)),
+            );
+        }
+        call_guest(c, PRESENT, &[]);
+    }
+}
+
+pub fn register() {
+    hook(PAUSE_MENU, pause_menu);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn texts_are_in_the_font() {
+        assert_eq!(font::encode("PLEIN ÉCRAN"), b"PLEIN ;CRAN");
+        assert_eq!(font::encode("ZURÜCK"), b"ZUR&CK");
+        assert_eq!(font::encode("NÃO"), b"NaO");
+        assert_eq!(font::encode("IMÁGENES"), b"IM)GENES");
+        // Every text of the page: no letter the font lacks (it would be a blank).
+        for t in [
+            OPTIONS,
+            MUSIC,
+            EFFECTS,
+            FULL_SCREEN,
+            PICTURE,
+            SMOOTH,
+            SHARP,
+            FPS,
+            NO_LIMIT,
+            ON,
+            OFF,
+            BACK,
+        ] {
+            for s in t {
+                let e = font::encode(s);
+                for (a, b) in s.chars().zip(&e) {
+                    assert!(a == ' ' || *b != b' ', "{s:?}: {a:?} not in the font");
+                }
+                // The line fits the 320-pixel screen beside its value.
+                assert!(e.len() <= 22, "{s:?} is too long");
+            }
+        }
+    }
+
+    #[test]
+    fn values_step_and_wrap() {
+        let mut s = Settings::default();
+        change(&mut s, Entry::Music, -1);
+        assert_eq!(s.music_volume, 0.9);
+        for _ in 0..20 {
+            change(&mut s, Entry::Music, 1);
+        }
+        assert_eq!(s.music_volume, 1.0);
+        change(&mut s, Entry::Fps, -1);
+        assert_eq!(s.frame_limit, 1);
+        s.frame_limit = 0;
+        change(&mut s, Entry::Fps, -1);
+        assert_eq!(
+            usize::from(s.frame_limit),
+            rc_platform::render::FRAME_LIMITS.len() - 1
+        );
+        assert_eq!(value(&s, Entry::Fps, 1), "120");
+        change(&mut s, Entry::FullScreen, 1);
+        assert_eq!(value(&s, Entry::FullScreen, 2), "AN");
+    }
+}

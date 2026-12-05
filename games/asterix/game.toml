@@ -45,6 +45,12 @@ dos_paths = true
 # The C runtime's copyright text sits in the code, without a terminating NUL.
 data = [{ start = 0x421e75, end = 0x421ee0 }]
 
+# The game project's changes (games/asterix/src/patches.rs): the pause menu with an options page.
+[binary.patch]
+hooks = [
+  0x40eafb, # the pause menu (Esc in a level): CONTINUE, OPTIONS, EXIT
+]
+
 [[binary]]
 name = "LOADPATS.EXE"
 role = "tool"
