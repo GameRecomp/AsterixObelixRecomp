@@ -48,7 +48,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | M3  | Lift and build | 🔶 | Every reachable function lifts without trap; the Rust compiles warning-free and links into `asterix`. |
 | M4  | Boots | ✅ | Watcom's CRT start-up, registry, files and the CD check; the game opens its window and DirectDraw. |
 | M5  | Picture and input | 🔶 | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
-| M6  | Sound and music | ⬜ | DirectSound effects; the MIDI music (MCI) played by a SoundFont synthesizer (`rustysynth`). |
+| M6  | Sound and music | 🔶 | DirectSound effects; the MIDI music (MCI) played by a SoundFont synthesizer (`rustysynth`). |
 | M7  | In game | ⬜ | Every level can be played through; settings and progress kept. |
 | M8  | Converter and platforms | ⬜ | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS and browser builds. |
 | M9  | **Release v1.0** | ⬜ | Played through on Linux, Windows and in the browser; release notes. |
@@ -139,7 +139,10 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       `SetPalette`, `SetEntries`, `GetEntries`), 8-bit surfaces converted through the palette at `Flip`, palette
       animation (fades) shown as the game changes the entries, `Blt`/`BltFast` with colour keys at 8 bits,
       `Lock` on the primary and the back buffer, `WaitForVerticalBlank`
-- [ ] The title screen, the menus and the first level in the SDL3 window
+- [x] The title screen, the menus and the first level (headless and on SDL's offscreen driver; the window by
+      hand is open)
+- [x] Keyboard through window messages: the language screen (arrows, Enter or Space), the intro and menus
+      (Enter), walking in the first level (arrows); Esc quits the game
 - [ ] Keyboard through window messages (`WM_KEYDOWN`/`WM_KEYUP`, the scan codes the game reads); the controls as
       on the original, redefinable as the game allows
 - [ ] Joystick through winmm from SDL's gamepads: the directions and the buttons the game uses; the pad's
@@ -153,14 +156,19 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 
 ### M6 – Sound and music
 
-- [ ] DirectSound: primary and secondary buffers, `Play` (looping), `Stop`, volume, pan, frequency,
-      `GetCurrentPosition`, `Lock`/`Unlock`, duplicate buffers; the HLE mixer at 44.1 kHz on the SDL audio stream
+- [x] DirectSound: secondary buffers played once (an effect) or round and round (`DSBPLAY_LOOPING`), `Stop`,
+      volume, pan, frequency, `SetCurrentPosition`, `GetStatus`, `Lock`/`Unlock`; the HLE mixer at 44.1 kHz on
+      the SDL audio stream
+- [ ] Duplicate buffers (`DuplicateSoundBuffer`), should the game use them later
 - [ ] The effects heard as on Windows (the maintainer, by hand)
-- [ ] MCI: the commands the game sends (`open … type sequencer`, `play`, `stop`, `close`, `status … mode`,
-      `notify` and `MM_MCINOTIFY` when a piece ends) **(open: the exact strings)**
-- [ ] MIDI: a standard MIDI file player (format 0 and 1, tempo, running status) and a SoundFont 2 synthesizer
-      (`rustysynth`, pure Rust, MIT) with a General MIDI SoundFont of a free licence built in (GeneralUser GS, cut
-      to the instruments the 23 pieces use, as in WarioLand3Recomp); the music's volume as a setting
+- [x] MCI: the commands the game sends (`open sequencer!"<file>" alias <n> wait`, `play <n> from 0 notify`,
+      `stop <n>`, `close <n>`) and `MM_MCINOTIFY` (`MCI_NOTIFY_SUCCESSFUL`) when a piece ends
+- [x] MIDI: `rustysynth`'s sequencer and synthesizer (pure Rust, MIT) with GeneralUser GS v2.0.3 built in, cut to
+      the 38 presets and the keys the 23 pieces play (`sf2-subset`, 10.4 MB instead of 32 MB, pinned by the
+      audit); `RC_SOUNDFONT` for another; headless, a piece ends by the clock
+- [x] `RC_AUDIO_DUMP`: the mixer's output recorded in headless runs (the intro's music, the title's, effects
+      in the first level checked as levels per second)
+- [ ] The music's volume as a setting
 - [ ] The music heard as on Windows' General MIDI synthesizer (the maintainer, by hand)
 
 ### M7 – In game
@@ -285,4 +293,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-05 | `cli`/`sti` lifted as nothing | the game guards a flag with them; Windows 95/98 allowed it, and guest threads switch only at calls |
 | 2026-12-05 | Windowed DirectDraw: the frame is the window's client area; the status bar has no height | the game sizes its window from the picture and the status bar; a status bar we do not draw must not take room |
 | 2026-12-05 | Frames held to 60 a second by default (at the blit to the primary surface too) | the game draws as fast as it can; its logic keeps its own time |
+| 2026-12-06 | The music by `rustysynth` with GeneralUser GS cut to what the pieces play, built into the program | as WarioLand3Recomp; the licence allows it; players need nothing beside the program |
+| 2026-12-06 | A DirectSound buffer played without `DSBPLAY_LOOPING` plays once | TechnoMage's HLE knew only Bink's streaming buffer; this game's effects are one-shots |
+| 2026-12-06 | A function called through a table makes its entries functions | Watcom's state handlers: called, and also reached by a jump through the same table |
 | 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |
