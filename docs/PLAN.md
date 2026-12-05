@@ -49,7 +49,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | M4  | Boots | ✅ | Watcom's CRT start-up, registry, files and the CD check; the game opens its window and DirectDraw. |
 | M5  | Picture and input | 🔶 | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
 | M6  | Sound and music | 🔶 | DirectSound effects; the MIDI music (MCI) played by a SoundFont synthesizer (`rustysynth`). |
-| M7  | In game | ⬜ | Every level can be played through; settings and progress kept. |
+| M7  | In game | 🔶 | Every level can be played through; settings and progress kept. |
 | M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS and browser builds. |
 | M9  | **Release v1.0** | ⬜ | Played through on Linux, Windows and in the browser; release notes. |
 
@@ -176,9 +176,13 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 
 ### M7 – In game
 
-- [ ] A new game starts and the first level plays (keyboard and gamepad)
+- [x] A new game starts and the first level plays with the keyboard (arrows, C run, V jump, B punch); a scripted
+      run of running and jumping completes level 1 and plays level 2
+- [ ] The same with a gamepad
 - [ ] Scripted soak: an hour of input in the first levels without a trap (so far: 60 000 frames, about a quarter
-      of an hour, of random keys in the first level under the virtual clock, in 3 minutes, without a trap)
+      of an hour, of random keys in the first level, and 31 000 frames of running, jumping and punching: level 1
+      completed, level 2, game over and back to the title four times, without a trap; under the virtual
+      clock, at 300–500 frames a second)
 - [ ] Settings and progress kept: what the game writes (registry, files) goes to the user directory and is read
       at the next start
 - [ ] Every language of the executable starts (English, French, German, Spanish, Italian, Dutch, Swedish …: as

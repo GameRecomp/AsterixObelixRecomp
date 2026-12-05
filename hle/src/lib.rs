@@ -290,7 +290,30 @@ fn scripted_input(frame: u64) {
         }
         false
     });
-    for item in script.split_whitespace() {
+    // The script's items with their frames (a range `a-b`, or one frame), parsed once: a long
+    // soak's script has thousands of items.
+    static ITEMS: std::sync::OnceLock<Vec<(u64, u64, String)>> = std::sync::OnceLock::new();
+    let items = ITEMS.get_or_init(|| {
+        script
+            .split_whitespace()
+            .filter_map(|item| {
+                let (f, _) = item.split_once(':')?;
+                let (a, b) = match f.split_once('-') {
+                    Some((a, b)) => (a.parse().ok()?, b.parse().ok()?),
+                    None => {
+                        let a = f.parse().ok()?;
+                        (a, a)
+                    }
+                };
+                Some((a, b, item.to_string()))
+            })
+            .collect()
+    });
+    for item in items
+        .iter()
+        .filter(|(a, b, _)| (*a..=*b).contains(&frame))
+        .map(|x| x.2.as_str())
+    {
         let Some((f, what)) = item.split_once(':') else {
             continue;
         };
