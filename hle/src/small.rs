@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! The small modules: gdi32 (the gamma ramp), ole32 (COM start-up and `CoCreateInstance`),
-//! winmm (`timeGetTime`).
+//! The small modules: gdi32 (the gamma ramp, device capabilities, stock objects), ole32 (COM
+//! start-up and `CoCreateInstance`), winmm (`timeGetTime`; the joystick and MCI are in
+//! `winmm`), comctl32 (the settings' property sheet).
 
 #![allow(non_snake_case)]
 
@@ -35,6 +36,38 @@ fn SetDeviceGammaRamp(c: &mut Cpu) {
     let r: Vec<u16> = (0..768u32).map(|i| m.ld16(p + 2 * i)).collect();
     *GAMMA.lock().expect("gamma") = Some(r);
     ret_stdcall(c, 1, 2);
+}
+
+/// `GetDeviceCaps(dc, index)`: a 1024 × 768 desktop with 16 bits per pixel, as of the time
+/// (the game counts its colours as `1 << (planes * bits)`, which a 32-bit desktop would wrap).
+fn GetDeviceCaps(c: &mut Cpu) {
+    let r = match c.arg(1) {
+        8 => 1024,         // HORZRES
+        10 => 768,         // VERTRES
+        12 => 16,          // BITSPIXEL
+        14 => 1,           // PLANES
+        24 => 0xffff_ffff, // NUMCOLORS: more than 256
+        38 => 0x7e99,      // RASTERCAPS: bit blits, no palette device
+        88 | 90 => 96,     // LOGPIXELSX, LOGPIXELSY
+        104 => 0,          // SIZEPALETTE
+        116 => 60,         // VREFRESH
+        _ => 0,
+    };
+    ret_stdcall(c, r, 2);
+}
+
+/// `GetStockObject(index)`: a handle per stock object (nothing is drawn with them).
+fn GetStockObject(c: &mut Cpu) {
+    let i = c.arg(0);
+    ret_stdcall(c, 0x0009_0000 + 4 * (i & 0xff), 1);
+}
+
+/// `PropertySheetA(header)`: the game's settings (display, players, sound, keys, joystick
+/// buttons) are not shown as a dialog; the sheet ends at once as if cancelled, nothing changed.
+/// The shell offers them instead (docs/PLAN.md, M5).
+fn PropertySheetA(c: &mut Cpu) {
+    rc_runtime::log!("[comctl32] PropertySheet: not shown, cancelled");
+    ret_stdcall(c, 0, 1);
 }
 
 fn CoInitialize(c: &mut Cpu) {
@@ -100,7 +133,16 @@ pub fn register() {
                 GetDeviceGammaRamp as rc_runtime::dispatch::GuestFn,
             ),
             ("SetDeviceGammaRamp", SetDeviceGammaRamp),
+            ("GetDeviceCaps", GetDeviceCaps),
+            ("GetStockObject", GetStockObject),
         ],
+    );
+    imports::register(
+        "comctl32.dll",
+        &[(
+            "PropertySheetA",
+            PropertySheetA as rc_runtime::dispatch::GuestFn,
+        )],
     );
     imports::register(
         "ole32.dll",

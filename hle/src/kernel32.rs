@@ -23,6 +23,7 @@ const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_NO_MORE_FILES: u32 = 18;
 const ERROR_FILE_EXISTS: u32 = 80;
 const ERROR_ENVVAR_NOT_FOUND: u32 = 203;
+const ERROR_INVALID_PARAMETER: u32 = 87;
 
 fn set_error(e: u32) {
     LAST_ERROR.store(e, Ordering::Relaxed);
@@ -1487,6 +1488,248 @@ fn WaitForSingleObject(c: &mut Cpu) {
     ret_stdcall(c, r, 2);
 }
 
+fn ReleaseMutex(c: &mut Cpu) {
+    let ok = handles::with(arg(c, 0), |o| match o {
+        Object::Mutex { owned } if *owned > 0 => {
+            *owned -= 1;
+            true
+        }
+        _ => false,
+    })
+    .unwrap_or(false);
+    ret_stdcall(c, u32::from(ok), 1);
+}
+
+fn CreateEventA(c: &mut Cpu) {
+    let (manual, initial) = (arg(c, 1), arg(c, 2));
+    let h = handles::insert(Object::Event {
+        set: initial != 0,
+        manual: manual != 0,
+    });
+    ret_stdcall(c, h, 4);
+}
+
+fn SetEvent(c: &mut Cpu) {
+    let ok = handles::with(arg(c, 0), |o| match o {
+        Object::Event { set, .. } => {
+            *set = true;
+            true
+        }
+        _ => false,
+    })
+    .unwrap_or(false);
+    ret_stdcall(c, u32::from(ok), 1);
+}
+
+// --- thread-local storage ----------------------------------------------------------------------
+
+/// Where a thread's TLS slots are, as in Windows: `TlsSlots[64]` at offset 0xE10 of its TEB
+/// (every guest thread's TEB is a 4 KiB block, `rc_runtime::threads`).
+const TLS_SLOTS: u32 = 0xe10;
+const TLS_COUNT: u32 = 64;
+const TLS_OUT_OF_INDEXES: u32 = 0xffff_ffff;
+
+/// The slots handed out (bit `i`: slot `i`).
+static TLS_USED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn TlsAlloc(c: &mut Cpu) {
+    let mut used = TLS_USED.load(Ordering::Relaxed);
+    let free = (0..TLS_COUNT).find(|&i| used & (1 << i) == 0);
+    let r = match free {
+        Some(i) => {
+            used |= 1 << i;
+            TLS_USED.store(used, Ordering::Relaxed);
+            // A new slot reads as 0 in every thread; only this one's TEB is at hand (the
+            // others clear theirs when they start).
+            let m = c.mem();
+            m.st32(c.fs_base + TLS_SLOTS + 4 * i, 0);
+            i
+        }
+        None => TLS_OUT_OF_INDEXES,
+    };
+    ret_stdcall(c, r, 0);
+}
+
+fn TlsFree(c: &mut Cpu) {
+    let i = arg(c, 0);
+    let ok = i < TLS_COUNT && TLS_USED.load(Ordering::Relaxed) & (1 << i) != 0;
+    if ok {
+        TLS_USED.fetch_and(!(1 << i), Ordering::Relaxed);
+    } else {
+        set_error(ERROR_INVALID_PARAMETER);
+    }
+    ret_stdcall(c, u32::from(ok), 1);
+}
+
+fn TlsGetValue(c: &mut Cpu) {
+    let i = arg(c, 0);
+    let v = if i < TLS_COUNT {
+        set_error(0);
+        c.mem().ld32(c.fs_base + TLS_SLOTS + 4 * i)
+    } else {
+        set_error(ERROR_INVALID_PARAMETER);
+        0
+    };
+    ret_stdcall(c, v, 1);
+}
+
+fn TlsSetValue(c: &mut Cpu) {
+    let (i, v) = (arg(c, 0), arg(c, 1));
+    let ok = i < TLS_COUNT;
+    if ok {
+        c.mem().st32(c.fs_base + TLS_SLOTS + 4 * i, v);
+    } else {
+        set_error(ERROR_INVALID_PARAMETER);
+    }
+    ret_stdcall(c, u32::from(ok), 2);
+}
+
+// --- process odds and ends ---------------------------------------------------------------------
+
+fn SetConsoleCtrlHandler(c: &mut Cpu) {
+    // A window program gets no console events.
+    ret_stdcall(c, 1, 2);
+}
+
+fn GetTickCount(c: &mut Cpu) {
+    ret_stdcall(c, rc_runtime::clock::ticks_ms() as u32, 0);
+}
+
+fn GetFileSize(c: &mut Cpu) {
+    let m = c.mem();
+    let (h, hi_p) = (arg(c, 0), arg(c, 1));
+    let size = handles::with(h, |o| match o {
+        Object::File { file, .. } => {
+            let here = file.seek(SeekFrom::Current(0)).ok()?;
+            let end = file.seek(SeekFrom::End(0)).ok()?;
+            file.seek(SeekFrom::Start(here)).ok()?;
+            Some(end)
+        }
+        _ => None,
+    })
+    .flatten();
+    match size {
+        Some(n) => {
+            if hi_p != 0 {
+                m.st32(hi_p, (n >> 32) as u32);
+            }
+            ret_stdcall(c, n as u32, 2);
+        }
+        None => {
+            set_error(ERROR_INVALID_HANDLE);
+            ret_stdcall(c, 0xffff_ffff, 2);
+        }
+    }
+}
+
+fn LocalFree(c: &mut Cpu) {
+    // Nothing the HLE layer hands out comes from LocalAlloc: report success.
+    ret_stdcall(c, 0, 1);
+}
+
+fn FormatMessageA(c: &mut Cpu) {
+    // System message texts are not provided; callers fall back to their own text.
+    set_error(ERROR_INVALID_PARAMETER);
+    ret_stdcall(c, 0, 7);
+}
+
+fn GetShortPathNameA(c: &mut Cpu) {
+    // Paths are kept as given (the VFS matches names case-insensitively).
+    let m = c.mem();
+    let (long, short, cap) = (arg(c, 0), arg(c, 1), arg(c, 2));
+    let path = guest_str(m, long);
+    let n = put_str(m, short, cap, &path);
+    ret_stdcall(c, n, 3);
+}
+
+fn GetLogicalDriveStringsA(c: &mut Cpu) {
+    let m = c.mem();
+    let (cap, buf) = (arg(c, 0), arg(c, 1));
+    let drives = vfs::logical_drives();
+    let mut text = Vec::new();
+    for d in 0..26u8 {
+        if drives & (1 << d) != 0 {
+            text.extend_from_slice(&[b'A' + d, b':', b'\\', 0]);
+        }
+    }
+    let n = text.len() as u32;
+    if buf != 0 && cap > n {
+        m.write(buf, &text);
+        m.st8(buf + n, 0);
+        ret_stdcall(c, n, 2);
+    } else {
+        ret_stdcall(c, n + 1, 2);
+    }
+}
+
+// --- the user's locale ------------------------------------------------------------------------
+
+/// The language the game is told the system has: a Windows code (`ENU`, `FRA`, `DEU`, `ESP`,
+/// `ITA`, `NLD`, `SVE`, ...), set by the shell; English when unset.
+static LANGUAGE: std::sync::OnceLock<(String, u32)> = std::sync::OnceLock::new();
+
+/// Set the language from an ISO 639-1 code (`en`, `fr`, `de`, ...): `GetProfileStringA`'s
+/// `[intl] sLanguage` and `GetUserDefaultLCID` answer with it. Returns false for an unknown code.
+pub fn set_language(iso: &str) -> bool {
+    let Some((code, lcid)) = language_of(iso) else {
+        return false;
+    };
+    let _ = LANGUAGE.set((code.to_string(), lcid));
+    true
+}
+
+/// A language's Windows code and LCID, by its ISO 639-1 code.
+pub fn language_of(iso: &str) -> Option<(&'static str, u32)> {
+    Some(match iso.to_ascii_lowercase().as_str() {
+        "en" => ("ENU", 0x0409),
+        "fr" => ("FRA", 0x040c),
+        "de" => ("DEU", 0x0407),
+        "es" => ("ESP", 0x040a),
+        "it" => ("ITA", 0x0410),
+        "nl" => ("NLD", 0x0413),
+        "sv" => ("SVE", 0x041d),
+        "da" => ("DAN", 0x0406),
+        "fi" => ("FIN", 0x040b),
+        "no" | "nb" => ("NOR", 0x0414),
+        "pt" => ("PTG", 0x0816),
+        _ => return None,
+    })
+}
+
+fn language() -> (&'static str, u32) {
+    LANGUAGE
+        .get()
+        .map_or(("ENU", 0x0409), |(c, l)| (c.as_str(), *l))
+}
+
+fn GetUserDefaultLCID(c: &mut Cpu) {
+    ret_stdcall(c, language().1, 0);
+}
+
+/// `win.ini` as the game reads it: only `[intl] sLanguage` is known, the rest gives the
+/// default.
+fn GetProfileStringA(c: &mut Cpu) {
+    let m = c.mem();
+    let (app, key, default, buf, cap) = (arg(c, 0), arg(c, 1), arg(c, 2), arg(c, 3), arg(c, 4));
+    let (app, key) = (guest_str(m, app), guest_str(m, key));
+    let value = if app.eq_ignore_ascii_case("intl") && key.eq_ignore_ascii_case("sLanguage") {
+        language().0.to_string()
+    } else {
+        guest_str(m, default)
+    };
+    // Cut to the buffer (cap counts the NUL), as Windows does.
+    let mut v: Vec<u8> = value
+        .chars()
+        .map(|ch| codepage::from_unicode(ch as u16).unwrap_or(b'?'))
+        .collect();
+    v.truncate(cap.saturating_sub(1) as usize);
+    if cap > 0 {
+        m.write(buf, &v);
+        m.st8(buf + v.len() as u32, 0);
+    }
+    ret_stdcall(c, v.len() as u32, 5);
+}
+
 /// A minimal log; the shell's `RC_TRACE` selects what is printed.
 pub mod log {
     pub fn info(s: &str) {
@@ -1603,6 +1846,22 @@ pub fn register() {
             GetCurrentProcessId,
             GetSystemDirectoryA,
             GetWindowsDirectoryA,
+            ReleaseMutex,
+            CreateEventA,
+            SetEvent,
+            TlsAlloc,
+            TlsFree,
+            TlsGetValue,
+            TlsSetValue,
+            SetConsoleCtrlHandler,
+            GetTickCount,
+            GetFileSize,
+            LocalFree,
+            FormatMessageA,
+            GetShortPathNameA,
+            GetLogicalDriveStringsA,
+            GetUserDefaultLCID,
+            GetProfileStringA,
             rc_NestedExceptionHandler,
         ],
     );

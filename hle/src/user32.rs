@@ -52,6 +52,12 @@ struct State {
     cursor: (i32, i32),
     cursor_shown: i32,
     capture: bool,
+    /// Child windows (a status bar): their class names; handle `CHILD_BASE + 4 * index`.
+    children: Vec<String>,
+    /// Menus: their items (id, text, checked); handle `MENU_BASE + 4 * index`.
+    menus: Vec<Vec<(u32, String, bool)>>,
+    /// The game window's menu (a handle), 0 for none.
+    menu: u32,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
@@ -64,7 +70,13 @@ static STATE: Mutex<State> = Mutex::new(State {
     cursor: (320, 240),
     cursor_shown: 0,
     capture: false,
+    children: Vec::new(),
+    menus: Vec::new(),
+    menu: 0,
 });
+
+const CHILD_BASE: u32 = 0x0001_1000;
+const MENU_BASE: u32 = 0x0003_0000;
 
 fn st() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().expect("user32")
@@ -123,13 +135,39 @@ fn RegisterClassA(c: &mut Cpu) {
     ret_stdcall(c, 0xc001, 1);
 }
 
+fn RegisterClassExA(c: &mut Cpu) {
+    let m = c.mem();
+    let wc = c.arg(0);
+    let proc_ = m.ld32(wc + 8);
+    let name = class_name(c, m.ld32(wc + 40));
+    st().classes.push((name, proc_));
+    ret_stdcall(c, 0xc002, 1);
+}
+
 fn UnregisterClassA(c: &mut Cpu) {
     ret_stdcall(c, 1, 2);
 }
 
 fn CreateWindowExA(c: &mut Cpu) {
     let name = class_name(c, c.arg(1));
-    let (w, h) = (c.arg(6), c.arg(7));
+    let (style, w, h, parent) = (c.arg(3), c.arg(6), c.arg(7), c.arg(8));
+    if rc_runtime::host::env("RC_TRACE").is_some_and(|v| v.contains("windows")) {
+        rc_runtime::log!(
+            "[user32] CreateWindowEx {name:?} style {style:#x} at {},{} size {w}x{h} parent {parent:#x}",
+            c.arg(4) as i32,
+            c.arg(5) as i32
+        );
+    }
+    const WS_CHILD: u32 = 0x4000_0000;
+    if style & WS_CHILD != 0 || parent != 0 {
+        // A child (the status bar): a handle of its own, nothing drawn.
+        let h = {
+            let mut s = st();
+            s.children.push(name);
+            CHILD_BASE + 4 * (s.children.len() as u32 - 1)
+        };
+        return ret_stdcall(c, h, 12);
+    }
     {
         let mut s = st();
         let proc_ = s
@@ -437,22 +475,26 @@ fn IsWindowVisible(c: &mut Cpu) {
     ret_stdcall(c, v, 1);
 }
 
-fn put_rect(c: &Cpu, p: u32) {
+/// The rectangle of window `hwnd`: the game window's size; a child (the status bar, which is not
+/// drawn) as a line of no height at the window's bottom edge, so the window's client area is
+/// the game's picture alone.
+fn put_rect(c: &Cpu, hwnd: u32, p: u32) {
     let (w, h) = window_size();
+    let (top, bottom) = if hwnd == HWND { (0, h) } else { (h, h) };
     let m = c.mem();
     m.st32(p, 0);
-    m.st32(p + 4, 0);
+    m.st32(p + 4, top);
     m.st32(p + 8, w);
-    m.st32(p + 12, h);
+    m.st32(p + 12, bottom);
 }
 
 fn GetClientRect(c: &mut Cpu) {
-    put_rect(c, c.arg(1));
+    put_rect(c, c.arg(0), c.arg(1));
     ret_stdcall(c, 1, 2);
 }
 
 fn GetWindowRect(c: &mut Cpu) {
-    put_rect(c, c.arg(1));
+    put_rect(c, c.arg(0), c.arg(1));
     ret_stdcall(c, 1, 2);
 }
 
@@ -461,6 +503,9 @@ fn GetClassLongA(c: &mut Cpu) {
 }
 
 fn GetWindowLongA(c: &mut Cpu) {
+    if c.arg(0) != HWND {
+        return ret_stdcall(c, 0, 2);
+    }
     let r = match c.arg(1) as i32 {
         -4 => st().wndproc,               // GWL_WNDPROC
         -16 => 0x1000_0000 | 0x8000_0000, // GWL_STYLE: WS_VISIBLE | WS_POPUP
@@ -492,6 +537,350 @@ fn GetTopWindow(c: &mut Cpu) {
 
 fn ScreenToClient(c: &mut Cpu) {
     ret_stdcall(c, 1, 2);
+}
+
+fn SetWindowLongA(c: &mut Cpu) {
+    let (hwnd, index, value) = (c.arg(0), c.arg(1) as i32, c.arg(2));
+    let old = if hwnd == HWND && index == -4 {
+        // GWL_WNDPROC: the game subclasses its window.
+        std::mem::replace(&mut st().wndproc, value)
+    } else {
+        0
+    };
+    ret_stdcall(c, old, 3);
+}
+
+fn CallWindowProcA(c: &mut Cpu) {
+    let (proc_, hwnd, msg, wparam, lparam) = (c.arg(0), c.arg(1), c.arg(2), c.arg(3), c.arg(4));
+    let r = if proc_ != 0 {
+        call_guest(c, proc_, &[hwnd, msg, wparam, lparam])
+    } else {
+        0
+    };
+    ret_stdcall(c, r, 5);
+}
+
+fn FindWindowA(c: &mut Cpu) {
+    // No other instance of the game runs.
+    ret_stdcall(c, 0, 2);
+}
+
+fn ShowWindow(c: &mut Cpu) {
+    let was = st().window;
+    ret_stdcall(c, u32::from(was), 2);
+}
+
+fn MoveWindow(c: &mut Cpu) {
+    let (hwnd, w, h) = (c.arg(0), c.arg(3), c.arg(4));
+    if rc_runtime::host::env("RC_TRACE").is_some_and(|v| v.contains("windows")) {
+        rc_runtime::log!(
+            "[user32] MoveWindow {hwnd:#x} to {},{} size {w}x{h}",
+            c.arg(1) as i32,
+            c.arg(2) as i32
+        );
+    }
+    if hwnd == HWND && w > 0 && h > 0 && w < 0x8000 && h < 0x8000 {
+        let mut s = st();
+        s.width = w;
+        s.height = h;
+    }
+    ret_stdcall(c, 1, 6);
+}
+
+fn EnableWindow(c: &mut Cpu) {
+    ret_stdcall(c, 0, 2);
+}
+
+fn WaitMessage(c: &mut Cpu) {
+    // Give way until input or a message arrives (the other threads run meanwhile).
+    for _ in 0..100 {
+        if !st().queue.is_empty() {
+            break;
+        }
+        crate::yield_point(c);
+        rc_runtime::threads::sleep_ms(1);
+    }
+    ret_stdcall(c, 1, 0);
+}
+
+fn SystemParametersInfoA(c: &mut Cpu) {
+    let (action, param) = (c.arg(0), c.arg(2));
+    const SPI_GETWORKAREA: u32 = 0x30;
+    if action == SPI_GETWORKAREA && param != 0 {
+        let m = c.mem();
+        for (i, v) in [0, 0, 1024, 768].into_iter().enumerate() {
+            m.st32(param + 4 * i as u32, v);
+        }
+    } else if param != 0 && action & 0xff00 == 0 {
+        // A query of a flag or a count: 0.
+        c.mem().st32(param, 0);
+    }
+    ret_stdcall(c, 1, 4);
+}
+
+fn OffsetRect(c: &mut Cpu) {
+    let m = c.mem();
+    let (r, dx, dy) = (c.arg(0), c.arg(1), c.arg(2));
+    for (i, d) in [dx, dy, dx, dy].into_iter().enumerate() {
+        let a = r + 4 * i as u32;
+        m.st32(a, m.ld32(a).wrapping_add(d));
+    }
+    ret_stdcall(c, 1, 3);
+}
+
+fn LoadBitmapA(c: &mut Cpu) {
+    // Bitmaps for the dialogs, which are not shown: a dummy handle.
+    ret_stdcall(c, 0x0004_0010, 2);
+}
+
+// --- the window's menu --------------------------------------------------------------------------
+//
+// The game builds a menu for its window (settings, about, quit). There is no window frame to
+// show it in: the items are kept, so the shell can offer them, and the game's calls succeed.
+
+fn menu_index(h: u32) -> Option<usize> {
+    h.checked_sub(MENU_BASE)
+        .filter(|d| d % 4 == 0)
+        .map(|d| (d / 4) as usize)
+}
+
+fn CreateMenu(c: &mut Cpu) {
+    let h = {
+        let mut s = st();
+        s.menus.push(Vec::new());
+        MENU_BASE + 4 * (s.menus.len() as u32 - 1)
+    };
+    ret_stdcall(c, h, 0);
+}
+
+fn AppendMenuA(c: &mut Cpu) {
+    let (menu, flags, id, item) = (c.arg(0), c.arg(1), c.arg(2), c.arg(3));
+    const MF_POPUP: u32 = 0x10;
+    const MF_OWNERDRAW_OR_BITMAP: u32 = 0x104;
+    let text = if flags & MF_OWNERDRAW_OR_BITMAP == 0 && item != 0 {
+        crate::codepage::decode(&c.mem().cstr(item, 256))
+    } else {
+        String::new()
+    };
+    let id = if flags & MF_POPUP != 0 { 0 } else { id };
+    let ok = {
+        let mut s = st();
+        match menu_index(menu).and_then(|i| s.menus.get_mut(i)) {
+            Some(items) => {
+                items.push((id, text, flags & 8 != 0));
+                true
+            }
+            None => false,
+        }
+    };
+    ret_stdcall(c, u32::from(ok), 4);
+}
+
+fn CheckMenuItem(c: &mut Cpu) {
+    let (menu, item, flags) = (c.arg(0), c.arg(1), c.arg(2));
+    const MF_BYPOSITION: u32 = 0x400;
+    const MF_CHECKED: u32 = 8;
+    let prev = {
+        let mut s = st();
+        let items = menu_index(menu).and_then(|i| s.menus.get_mut(i));
+        let found = items.and_then(|items| {
+            if flags & MF_BYPOSITION != 0 {
+                items.get_mut(item as usize)
+            } else {
+                items.iter_mut().find(|x| x.0 == item)
+            }
+        });
+        match found {
+            Some(x) => {
+                let was = x.2;
+                x.2 = flags & MF_CHECKED != 0;
+                if was {
+                    MF_CHECKED
+                } else {
+                    0
+                }
+            }
+            None => 0xffff_ffff,
+        }
+    };
+    ret_stdcall(c, prev, 3);
+}
+
+fn SetMenu(c: &mut Cpu) {
+    let (hwnd, menu) = (c.arg(0), c.arg(1));
+    if hwnd == HWND {
+        st().menu = menu;
+    }
+    ret_stdcall(c, 1, 2);
+}
+
+fn GetMenu(c: &mut Cpu) {
+    let m = if c.arg(0) == HWND { st().menu } else { 0 };
+    ret_stdcall(c, m, 1);
+}
+
+fn DrawMenuBar(c: &mut Cpu) {
+    ret_stdcall(c, 1, 1);
+}
+
+/// The game window's menu items as (command id, text, checked), for the shell.
+pub fn menu_items() -> Vec<(u32, String, bool)> {
+    let s = st();
+    menu_index(s.menu)
+        .and_then(|i| s.menus.get(i))
+        .cloned()
+        .unwrap_or_default()
+}
+
+// --- dialogs ------------------------------------------------------------------------------------
+//
+// The game's dialog (from its menu) is not shown: it ends at once as if closed with OK. Its
+// settings are the shell's to offer (docs/PLAN.md, M5).
+
+fn DialogBoxParamA(c: &mut Cpu) {
+    let m = c.mem();
+    let template = c.arg(1);
+    let name = if template < 0x10000 {
+        format!("#{template}")
+    } else {
+        crate::codepage::decode(&m.cstr(template, 64))
+    };
+    rc_runtime::log!("[user32] DialogBoxParam {name}: not shown, closed with OK");
+    ret_stdcall(c, 1, 5); // IDOK
+}
+
+fn EndDialog(c: &mut Cpu) {
+    ret_stdcall(c, 1, 2);
+}
+
+fn GetDlgItem(c: &mut Cpu) {
+    let (dlg, id) = (c.arg(0), c.arg(1));
+    ret_stdcall(c, (dlg & 0xffff_0000) | (id & 0xffff), 2);
+}
+
+fn SetDlgItemTextA(c: &mut Cpu) {
+    ret_stdcall(c, 1, 3);
+}
+
+fn SendDlgItemMessageA(c: &mut Cpu) {
+    ret_stdcall(c, 0, 5);
+}
+
+// --- wsprintfA ----------------------------------------------------------------------------------
+
+/// `wsprintfA(buffer, format, ...)`, cdecl: Windows' own small printf (`%s %c %d %i %u %x %X
+/// %lu …`, flags `-` and `0`, a width, no floating point), at most 1024 bytes.
+fn wsprintfA(c: &mut Cpu) {
+    let m = c.mem();
+    let (buf, fmt) = (c.arg(0), c.arg(1));
+    let mut next = 2;
+    let fmt = m.cstr(fmt, 1024);
+    let out = format_ws(&fmt, |s| {
+        if s {
+            let p = c.arg(next);
+            next += 1;
+            Arg::Str(if p == 0 {
+                b"(null)".to_vec()
+            } else {
+                m.cstr(p, 1024)
+            })
+        } else {
+            let v = c.arg(next);
+            next += 1;
+            Arg::Int(v)
+        }
+    });
+    let n = out.len().min(1023);
+    m.write(buf, &out[..n]);
+    m.st8(buf + n as u32, 0);
+    imports::ret_cdecl(c, n as u32);
+}
+
+enum Arg {
+    Int(u32),
+    Str(Vec<u8>),
+}
+
+/// The formatting of `wsprintfA`: `arg(true)` takes a string argument, `arg(false)` a number.
+fn format_ws(fmt: &[u8], mut arg: impl FnMut(bool) -> Arg) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < fmt.len() {
+        let b = fmt[i];
+        i += 1;
+        if b != b'%' {
+            out.push(b);
+            continue;
+        }
+        let (mut left, mut zero) = (false, false);
+        while i < fmt.len() && matches!(fmt[i], b'-' | b'0' | b'#' | b'+' | b' ') {
+            match fmt[i] {
+                b'-' => left = true,
+                b'0' => zero = true,
+                _ => {}
+            }
+            i += 1;
+        }
+        let mut width = 0usize;
+        while i < fmt.len() && fmt[i].is_ascii_digit() {
+            width = width * 10 + usize::from(fmt[i] - b'0');
+            i += 1;
+        }
+        let mut prec = None;
+        if i < fmt.len() && fmt[i] == b'.' {
+            i += 1;
+            let mut p = 0usize;
+            while i < fmt.len() && fmt[i].is_ascii_digit() {
+                p = p * 10 + usize::from(fmt[i] - b'0');
+                i += 1;
+            }
+            prec = Some(p);
+        }
+        while i < fmt.len() && matches!(fmt[i], b'l' | b'h') {
+            i += 1;
+        }
+        let Some(&conv) = fmt.get(i) else { break };
+        i += 1;
+        let int = |a: Arg| match a {
+            Arg::Int(v) => v,
+            Arg::Str(_) => 0,
+        };
+        let body: Vec<u8> = match conv {
+            b'%' => b"%".to_vec(),
+            b's' => match arg(true) {
+                Arg::Str(mut s) => {
+                    if let Some(p) = prec {
+                        s.truncate(p);
+                    }
+                    s
+                }
+                Arg::Int(_) => Vec::new(),
+            },
+            b'c' => vec![int(arg(false)) as u8],
+            b'd' | b'i' => (int(arg(false)) as i32).to_string().into_bytes(),
+            b'u' => int(arg(false)).to_string().into_bytes(),
+            b'x' => format!("{:x}", int(arg(false))).into_bytes(),
+            b'X' => format!("{:X}", int(arg(false))).into_bytes(),
+            other => vec![b'%', other],
+        };
+        let pad = width.saturating_sub(body.len());
+        if left {
+            out.extend_from_slice(&body);
+            out.extend(std::iter::repeat_n(b' ', pad));
+        } else if zero && conv != b's' && conv != b'c' {
+            let (sign, digits) = match body.first() {
+                Some(b'-') => (&body[..1], &body[1..]),
+                _ => (&body[..0], &body[..]),
+            };
+            out.extend_from_slice(sign);
+            out.extend(std::iter::repeat_n(b'0', pad));
+            out.extend_from_slice(digits);
+        } else {
+            out.extend(std::iter::repeat_n(b' ', pad));
+            out.extend_from_slice(&body);
+        }
+    }
+    out
 }
 
 macro_rules! table {
@@ -546,6 +935,63 @@ pub fn register() {
             GetWindow,
             GetTopWindow,
             ScreenToClient,
+            RegisterClassExA,
+            SetWindowLongA,
+            CallWindowProcA,
+            FindWindowA,
+            ShowWindow,
+            MoveWindow,
+            EnableWindow,
+            WaitMessage,
+            SystemParametersInfoA,
+            OffsetRect,
+            LoadBitmapA,
+            CreateMenu,
+            AppendMenuA,
+            CheckMenuItem,
+            SetMenu,
+            GetMenu,
+            DrawMenuBar,
+            DialogBoxParamA,
+            EndDialog,
+            GetDlgItem,
+            SetDlgItemTextA,
+            SendDlgItemMessageA,
+            wsprintfA,
         ],
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fmt(f: &str, args: Vec<Arg>) -> String {
+        let mut it = args.into_iter();
+        String::from_utf8(format_ws(f.as_bytes(), |_| it.next().expect("an argument"))).unwrap()
+    }
+
+    #[test]
+    fn wsprintf_formats() {
+        assert_eq!(
+            fmt("%d-%u", vec![Arg::Int(-5i32 as u32), Arg::Int(7)]),
+            "-5-7"
+        );
+        assert_eq!(
+            fmt(
+                "[%5d|%-4s|%03x]",
+                vec![Arg::Int(42), Arg::Str(b"ab".to_vec()), Arg::Int(10)]
+            ),
+            "[   42|ab  |00a]"
+        );
+        assert_eq!(
+            fmt("%c%s%%", vec![Arg::Int(0x22), Arg::Str(b"x".to_vec())]),
+            "\"x%"
+        );
+        assert_eq!(
+            fmt("%05d %lX", vec![Arg::Int(-42i32 as u32), Arg::Int(0xbeef)]),
+            "-0042 BEEF"
+        );
+        assert_eq!(fmt("%.2s", vec![Arg::Str(b"abc".to_vec())]), "ab");
+    }
 }
