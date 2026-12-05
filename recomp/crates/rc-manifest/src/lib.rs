@@ -65,9 +65,10 @@ pub struct Variant {
     #[serde(default)]
     pub notes: Option<String>,
     pub media: Vec<Media>,
-    /// Folders the game reads from its CD at run time (`Mov`, `Mus`, `Spc`): `recomp extract`
-    /// copies them from the CD image into `cd/` beside the install, with the disc's label in
-    /// `cd/volume-label.txt`, and the runtime presents that folder as the CD drive.
+    /// Folders or files at the root of the CD that the game reads from it at run time (`Mov`,
+    /// `Mus`, `Spc`; `Obelix.bmp` for a CD check): `recomp extract` copies them from the CD image
+    /// into `cd/` beside the install, with the disc's label in `cd/volume-label.txt`, and the
+    /// runtime presents that folder as the CD drive.
     #[serde(default)]
     pub cd_dirs: Vec<String>,
     /// Files the medium lacks or holds damaged, and the other archived media they are taken

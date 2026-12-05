@@ -30,6 +30,7 @@ struct Args {
     game_dir: Option<PathBuf>,
     check: bool,
     headless: bool,
+    language: Option<String>,
 }
 
 fn args() -> Args {
@@ -37,6 +38,7 @@ fn args() -> Args {
         game_dir: std::env::var_os("RC_GAME_DIR").map(PathBuf::from),
         check: false,
         headless: std::env::var_os("RC_HEADLESS").is_some(),
+        language: std::env::var("RC_LANGUAGE").ok(),
     };
     let mut it = std::env::args().skip(1);
     while let Some(x) = it.next() {
@@ -44,6 +46,7 @@ fn args() -> Args {
             "--game-dir" => a.game_dir = it.next().map(PathBuf::from),
             "--check" => a.check = true,
             "--headless" => a.headless = true,
+            "--language" => a.language = it.next(),
             _ => {}
         }
     }
@@ -94,7 +97,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     let packaged = data_dir().map(|d| d.join("game")).filter(|d| d.is_dir());
     let Some(dir) = a.game_dir.clone().or(packaged) else {
         return Err(
-            "usage: asterix --game-dir DIR [--check] [--headless] (see docs/DEVELOPMENT.md)".into(),
+            "usage: asterix --game-dir DIR [--language en|fr|de|es|it|nl|sv|...] [--check] [--headless] (see docs/DEVELOPMENT.md)".into(),
         );
     };
     let dir = &dir;
@@ -132,6 +135,13 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     }
 
     rc_runtime::vfs::set_game(GAME_ROOT, EXE);
+    // The game draws as fast as it can (its logic keeps its own time, in steps of 14 ms): held
+    // to 60 frames a second, as a display of the time showed it.
+    rc_platform::render::set_frame_limit(2);
+    let language = a.language.clone().unwrap_or_else(system_language);
+    if !rc_hle::kernel32::set_language(&language) {
+        eprintln!("asterix: language {language:?} unknown, English instead");
+    }
     rc_runtime::clock::init_from_env();
     rc_runtime::vfs::init(dir, user_dir());
     rc_hle::register_all();
@@ -167,6 +177,22 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     rc_runtime::process::main_thread(&mut cpu, module.base);
     rc_runtime::dispatch::dispatch(&mut cpu, module.entry);
     Ok(ExitCode::from(cpu.r[rc_runtime::cpu::EAX] as u8))
+}
+
+/// The system's language as an ISO 639-1 code: from the locale's environment (`LC_ALL`,
+/// `LC_MESSAGES`, `LANG`: `de_DE.UTF-8` → `de`), else English. The game shows its texts in it.
+fn system_language() -> String {
+    ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .filter_map(|v| std::env::var(v).ok())
+        .find(|v| !v.is_empty() && v != "C" && v != "POSIX")
+        .map(|v| {
+            v.chars()
+                .take_while(char::is_ascii_alphabetic)
+                .collect::<String>()
+        })
+        .filter(|l| rc_hle::kernel32::language_of(l).is_some())
+        .unwrap_or_else(|| "en".to_string())
 }
 
 /// Where the game's settings and saves go: `$XDG_DATA_HOME/asterixobelixrecomp` or the
