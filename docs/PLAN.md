@@ -174,7 +174,8 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 ### M7 – In game
 
 - [ ] A new game starts and the first level plays (keyboard and gamepad)
-- [ ] Scripted soak: an hour of input in the first levels without a trap
+- [ ] Scripted soak: an hour of input in the first levels without a trap (so far: 60 000 frames, about a quarter
+      of an hour, of random keys in the first level under the virtual clock, in 3 minutes, without a trap)
 - [ ] Settings and progress kept: what the game writes (registry, files) goes to the user directory and is read
       at the next start
 - [ ] Every language of the executable starts (English, French, German, Spanish, Italian, Dutch, Swedish …: as

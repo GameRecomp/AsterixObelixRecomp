@@ -48,7 +48,7 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 | `RC_HEADLESS` | no window, as `--headless` |
 | `RC_TRACE` | comma-separated: `imports` (every import call), `files`, `debug` (`OutputDebugString`), `fps`, `profile`, `mci` (the music's commands), `windows` (window sizes) |
 | `RC_PROFILE` | the profile's CSV file (`RC_TRACE=profile`) |
-| `RC_CLOCK=virtual` | a virtual clock that moves one frame per flip (repeatable scripted runs) |
+| `RC_CLOCK=virtual` | a virtual clock that moves one frame per flip (repeatable scripted runs); the frame limit is off, so such a run goes as fast as it can |
 | `RC_FRAMES=n` | end after `n` frames |
 | `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:click@320,240 600:pad-south` |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture |

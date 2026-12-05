@@ -135,14 +135,17 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     }
 
     rc_runtime::vfs::set_game(GAME_ROOT, EXE);
+    rc_runtime::clock::init_from_env();
     // The game draws as fast as it can (its logic keeps its own time, in steps of 14 ms): held
-    // to 60 frames a second, as a display of the time showed it.
-    rc_platform::render::set_frame_limit(2);
+    // to 60 frames a second, as a display of the time showed it. Not under the virtual clock: a
+    // scripted run then goes as fast as it can.
+    if !rc_runtime::clock::is_virtual() {
+        rc_platform::render::set_frame_limit(2);
+    }
     let language = a.language.clone().unwrap_or_else(system_language);
     if !rc_hle::kernel32::set_language(&language) {
         eprintln!("asterix: language {language:?} unknown, English instead");
     }
-    rc_runtime::clock::init_from_env();
     rc_runtime::vfs::init(dir, user_dir());
     rc_hle::register_all();
     if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
