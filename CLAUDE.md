@@ -1,0 +1,60 @@
+# AsterixObelixRecomp – orientation for a new working session
+
+Static recompilation of Infogrames' *Astérix & Obélix* (Windows, 1999; developed by East Point Software) into
+**Rust**, on a Rust runtime with an **SDL3** platform layer (the `sdl3` crate). Seventh project on the toolchain of
+`../TechnoMageRecomp` (and `../TropicoRecomp`, `../CulturesRecomp`, `../HoMM4Recomp`, `../SackedRecomp`,
+`../WarioLand3Recomp`, github.com/GameRecomp). TechnoMageRecomp is the template for the recompiler crates, the
+runtime, the HLE layer, the converter and the conventions; WarioLand3Recomp for the SDL3 platform. Start here,
+then read `docs/PLAN.md` (milestones, decision log), `docs/RESEARCH.md` and `docs/TARGETS.md`.
+
+## State (2026-12-05)
+
+M0 and M1 done, M2 and M3 nearly (docs/PLAN.md). The workspace builds (SDL3 built from source by the `sdl3`
+crate). `recomp extract` reads the CD image in Rust (ISO 9660, the old InstallShield 5 cabinet in `disk1/`),
+byte-identical to `unshield -O`. Discovery classifies 99.5 % of the code (Watcom-specific hints in the
+manifest); `recomp lift` writes 1 557 functions (12 MB of Rust, 4 shards) that compile warning-free into
+`asterix`. Watcom's C runtime starts as lifted code and enters `WinMain`, which stops at the first missing
+import (`FindWindowA`). Next: M4, the 53 imports the HLE layer lacks (`asterix --check`).
+
+```sh
+cargo run -p rc-cli --release -- extract orig/Asterix.iso     # orig/asterix/cd-multi/
+cargo run -p rc-cli --release -- lift orig/asterix/cd-multi   # generated/asterix/ (4 shards), then:
+cargo build --release -p asterix                              # ~3 min; SDL3 from source the first time
+target/release/asterix --game-dir orig/asterix/cd-multi       # --check lists missing imports
+tools/audit.sh                                                # what the pre-commit hook runs
+```
+
+## Facts that matter
+
+- Input (git-ignored, in `orig/`): `Asterix.iso`, the multilingual European CD, 61 483 008 bytes, SHA-256
+  `33892b34…52aacb`, archived on archive.org (item `asterix_202012`); the converter downloads it. **The input is
+  always the ISO**, natively and in the browser: no unshield, no 7z, no third-party tools.
+- The setup is **InstallShield 5 in its old format** (version field `0x01000004`): no `data1.hdr`, the header at
+  the start of `disk1/data1.cab`, compressed data as one raw DEFLATE stream with sync flushes (no chunk lengths).
+  All 38 files (the game's data `OBELIX.EPF`, 3.2 MB; MIDI music; `obelixw.exe`) are in the cabinet.
+- `obelixw.exe`: 581 499 bytes, **Watcom C/C++** (linker 2.18), base `0x400000`, **with `.reloc`**, sections
+  `BEGTEXT` (152 KiB code), `DGROUP` (data, the switch tables), `.idata`, `.reloc`, `.rsrc`. Register calling
+  convention; functions not aligned; `cs:` on import calls and on code-segment switch tables, `es:` and far
+  pointers (`les`) in the runtime; segment registers saved and reloaded with their own values; switches as
+  `mov reg,[idx*4+table]; jmp reg`. Code shared with the DOS version
+  (`int 21h`, `int 31h`, BIOS) is in the binary but not run on Windows.
+- Imports: kernel32, user32, gdi32, advapi32 (registry), winmm (joystick, MCI for MIDI music), comctl32
+  (`PropertySheetA`, a settings dialog), `DirectDrawCreate` (2D), DirectSound by ordinal. No Direct3D.
+- The game checks for its CD ("Please insert CD …") and reads `C:\asterix.CD\OBELIX.CFG`-like paths (open).
+
+## Conventions (same as the sister projects)
+
+- **Rust only** for our sources: no C/C++/assembly; SDL3 is the one C dependency, built by the `sdl3` crate
+  (`build-from-source-static`, the shell's default). `tools/audit.sh` refuses C sources and game files.
+- Shared recompiler code stays general; compiler- or game-specific behaviour is opt-in (manifest hints such as
+  `unaligned_functions`, `flat_segments`) or lives in `games/asterix/`.
+- Never commit, upload or paste game files, generated code, disassembly or decompiled code. Addresses and
+  behaviour described in our own words are fine.
+- Every source file starts with `SPDX-License-Identifier: MIT`; no absolute home paths.
+- Docs, code and comments in English (the maintainer writes in German).
+- Commits in logical steps; author **and** committer `TerminShock <357108427+TerminShock@users.noreply.github.com>`
+  (as in the initial commit). Never the local git identity. Messages describe the change only: no AI tools, models
+  or attribution trailers (`tools/hooks/commit-msg` enforces it).
+- No personal data anywhere in the repository.
+- Keep the docs current: tick `docs/PLAN.md`, findings to `docs/RESEARCH.md` (unknowns **(open)**), decisions to
+  the decision log, new builds to `docs/TARGETS.md` and the manifest first.
