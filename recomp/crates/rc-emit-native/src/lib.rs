@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! IR to native machine code with Cranelift.
+//! IR to native machine code: with Cranelift for x86-64 and ARM64, with our own code generator
+//! ([`arm32`]) for 32-bit ARM, which Cranelift does not have.
 //!
 //! The second back end beside `rc-emit-c`, with the same contract: each
 //! guest function becomes a host function `void f(rc_cpu *c)` in the
