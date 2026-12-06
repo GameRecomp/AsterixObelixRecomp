@@ -74,7 +74,12 @@ for l in "${libs[@]}"; do
 done
 dir=$profile
 [ "$profile" = dev ] && dir=debug
-env "CARGO_TARGET_ARMV7_SONY_VITA_NEWLIBEABIHF_RUSTFLAGS=$flags" \
+# The Vita's program keeps its relocations (-Wl,-q, for vita-elf-create), which the linker cannot
+# do while it strips all symbols (the dist profile's `strip = true`): only the debug information
+# goes there.
+strip=()
+[ "$profile" = dist ] && strip=(CARGO_PROFILE_DIST_STRIP=debuginfo)
+env "${strip[@]}" "CARGO_TARGET_ARMV7_SONY_VITA_NEWLIBEABIHF_RUSTFLAGS=$flags" \
     cargo build --manifest-path "$root/Cargo.toml" --profile "$profile" -p asterix --bin asterix \
     --no-default-features --features window --target "$target" \
     -Zbuild-std=std,panic_unwind --target-dir "$root/target/vita"
