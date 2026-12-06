@@ -16,7 +16,8 @@ const SWITCH_LICENSES: &str = include_str!("../../../../LICENSES/Switch.txt");
 /// OUT.zip`: with the AppImage runtime and the icon a Linux template makes AppImages, with the
 /// game's desktop entry and AppStream metadata from `games/<game>/linux/` ([`linux_files`]);
 /// with the icon alone an iOS app gets its icons, a macOS app its `.icns`. A Switch template
-/// carries `LICENSES/Switch.txt` for its packages.
+/// carries `LICENSES/Switch.txt` for its packages; a Vita shell (`tools/build-vita --shell`)
+/// carries its licences itself.
 pub fn template(
     games: &Path,
     game: &str,
@@ -314,11 +315,13 @@ pub fn package(
     Ok(ExitCode::SUCCESS)
 }
 
-/// A package's file extension: an APK, an AppImage, an IPA, a Switch program, a Windows program
-/// or a zip.
+/// A package's file extension: an APK, an AppImage, an IPA, a Switch program, a Vita package, a
+/// Windows program or a zip.
 fn extension(tpl: &rc_convert::Template<'_>) -> &'static str {
     if tpl.nro {
         "nro"
+    } else if tpl.vita {
+        "vpk"
     } else if tpl.ios {
         "ipa"
     } else if tpl.exe {
@@ -345,7 +348,7 @@ fn executable(out: &Path, tpl: &rc_convert::Template<'_>) -> Result<(), String> 
 }
 
 /// The systems a converter makes builds for.
-const SYSTEMS: [&str; 8] = [
+const SYSTEMS: [&str; 9] = [
     "windows",
     "windows-arm64",
     "linux",
@@ -354,6 +357,7 @@ const SYSTEMS: [&str; 8] = [
     "android",
     "ios",
     "switch",
+    "vita",
 ];
 
 /// The templates folder beside the running program (a converter download's).

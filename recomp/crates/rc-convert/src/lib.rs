@@ -10,7 +10,9 @@
 //!   file holding everything: the AppImage runtime, then a SquashFS image of the program, the
 //!   code and the game's files), an IPA (iOS: the code in the program itself, [`macho`]), a
 //!   homebrew program for the Nintendo Switch (the code in the program, the game's files in its
-//!   RomFS, [`nro`]) or, for Windows, one `.exe` with everything appended ([`bundle`]).
+//!   RomFS, [`nro`]), a PlayStation Vita package (`.vpk`: the code in the program, which the
+//!   converter signs as the Vita's homebrew tools do, [`vita`]) or, for Windows, one `.exe` with
+//!   everything appended ([`bundle`]).
 //!
 //! Nothing here touches the file system: the caller reads and writes, so the crate can run in a
 //! browser later as TropicoRecomp's does.
@@ -23,6 +25,7 @@ pub mod macho;
 pub mod nro;
 pub mod section;
 pub mod squashfs;
+pub mod vita;
 pub mod zip;
 
 pub use rc_emit_native;
@@ -53,6 +56,9 @@ pub fn default_targets(system: &str) -> Option<&'static [&'static str]> {
         // The Switch's AArch64 has Linux's calling convention, and the code calls nothing of the
         // system's: the Linux code runs as it is.
         "switch" => Some(&["arm64-linux"]),
+        // The PlayStation Vita's Cortex-A9: our own 32-bit ARM code (rc-emit-native's arm32),
+        // its guest memory checked against the 96 MiB the runtime reserves there.
+        "vita" => Some(&["arm32-vita"]),
         _ => None,
     }
 }
@@ -154,7 +160,9 @@ const APPIMAGE_RUNTIME: &str = "appimage/runtime";
 /// `AppRun` (it finds `data/` beside itself), with a desktop entry and the icon. `icons` are the
 /// app's icons (macOS, iOS); for the Switch, whose shell is an `.nro` with its code section (kept
 /// deflated: the empty section is 8 MiB of zeros), the files beside it that its packages carry
-/// in their RomFS (the licences).
+/// in their RomFS (the licences). The PlayStation Vita's shell is a zip (`tools/build-vita
+/// --shell`): the program as an ELF with its code section (`eboot.velf`), `sce_sys/` and the
+/// licences, which the template keeps (deflated) beside `data/`.
 pub fn make_template(
     game: &str,
     system: &str,
@@ -189,6 +197,23 @@ pub fn make_template(
     }
     let root = format!("{}/", stem(game));
     let mut z = zip::ZipWriter::new(Vec::new());
+    if system == "vita" {
+        let entries = zip::read_stored(shell)?;
+        let elf = entries.iter().find(|e| e.name == VITA_ELF).ok_or(
+            "a Vita shell is a zip with the program as eboot.velf (tools/build-vita --shell)",
+        )?;
+        vita::code_space(&elf.data)?;
+        z.dir(&root).map_err(io)?;
+        for e in &entries {
+            if e.is_dir {
+                z.dir(&format!("{root}{}", e.name)).map_err(io)?;
+            } else {
+                z.file_deflated(&format!("{root}{}", e.name), e.mode, &e.data)
+                    .map_err(io)?;
+            }
+        }
+        return finish_data(z, &root, targets);
+    }
     if let Some(a) = &appimage {
         if !system.starts_with("linux") {
             return Err(format!("an AppImage is for Linux, not {system}"));
@@ -414,7 +439,13 @@ pub struct Template<'a> {
     /// A Switch template: the package is its program, the code and the game's files inside
     /// ([`nro`]).
     pub nro: bool,
+    /// A PlayStation Vita template: the package is a `.vpk`, the code inside its program
+    /// ([`vita`]).
+    pub vita: bool,
 }
+
+/// The Vita shell's program, as an ELF ([`vita`]).
+const VITA_ELF: &str = "eboot.velf";
 
 /// A target by its name in a template's `targets`.
 pub fn target_named(name: &str) -> Option<Target> {
@@ -443,7 +474,13 @@ pub fn template(bytes: &[u8]) -> Result<Template<'_>, Error> {
     let appimage = entries.iter().any(|e| e.name == APPIMAGE_RUNTIME);
     let ios = data.starts_with("Payload/") && data.ends_with(".app/data/");
     let nro = !apk && !appimage && !ios && nro_program(&entries, &data).is_some();
-    let exe = !apk && !appimage && !ios && !nro && exe_program(&entries, &data).is_some();
+    let vita = !apk
+        && !appimage
+        && !ios
+        && entries
+            .iter()
+            .any(|e| e.name == format!("{}{VITA_ELF}", data.strip_suffix("data/").unwrap_or("")));
+    let exe = !apk && !appimage && !ios && !nro && !vita && exe_program(&entries, &data).is_some();
     Ok(Template {
         entries,
         data,
@@ -453,6 +490,7 @@ pub fn template(bytes: &[u8]) -> Result<Template<'_>, Error> {
         ios,
         exe,
         nro,
+        vita,
     })
 }
 
@@ -515,6 +553,9 @@ pub fn package<W: Write>(
     }
     if tpl.nro {
         return switch(out, tpl, blobs, game, progress);
+    }
+    if tpl.vita {
+        return vpk(out, tpl, blobs, game, progress);
     }
     if !tpl.apk {
         let mut z = zip::ZipWriter::new(out);
@@ -704,6 +745,56 @@ fn switch<W: Write>(
     let nro = nro::fill(&program.data, &code, &named)?;
     out.write_all(&nro).map_err(|e| e.to_string())?;
     Ok(out)
+}
+
+/// One PlayStation Vita package (`.vpk`): the template's files at its top (`data/targets` left
+/// out), its ELF made into `eboot.bin` with the code inside ([`vita`]), the game's files under
+/// `data/game/`.
+fn vpk<W: Write>(
+    out: W,
+    tpl: &Template<'_>,
+    blobs: &[(Target, String, Vec<u8>)],
+    game: &mut dyn FnMut(&mut dyn rc_media::Sink) -> Result<(), Error>,
+    progress: &mut dyn FnMut(u64),
+) -> Result<W, Error> {
+    let io = |e: std::io::Error| e.to_string();
+    let root = tpl.data.strip_suffix("data/").unwrap_or_default();
+    let targets = format!("{}targets", tpl.data);
+    let mut z = zip::ZipWriter::new(out);
+    for e in &tpl.entries {
+        let Some(name) = e.name.strip_prefix(root) else {
+            continue;
+        };
+        if name.is_empty() || e.name == targets || e.name == tpl.data {
+            continue;
+        }
+        if name == VITA_ELF {
+            let code: Vec<(String, &[u8])> = blobs
+                .iter()
+                .map(|(_, exe, blob)| (exe.clone(), blob.as_slice()))
+                .collect();
+            let elf = vita::fill(&e.data, &code)?;
+            z.file_deflated("eboot.bin", 0o644, &vita::fself(&elf)?)
+                .map_err(io)?;
+        } else if e.is_dir {
+            z.dir(name).map_err(io)?;
+        } else {
+            z.file_deflated(name, e.mode, &e.data).map_err(io)?;
+        }
+    }
+    z.dir("data/").map_err(io)?;
+    z.dir("data/game/").map_err(io)?;
+    let mut sink = ZipSink {
+        z: &mut z,
+        prefix: "data/game/".into(),
+        align: 1,
+        path: String::new(),
+        data: Vec::new(),
+        list: String::new(),
+        progress,
+    };
+    game(&mut sink)?;
+    z.finish().map_err(io)
 }
 
 /// The template's entries, the code and the game's files; returns the APK's index.
@@ -1056,6 +1147,57 @@ mod tests {
             Some(&b"the licences"[..])
         );
         assert_eq!(nro::romfs_list(fs, "").unwrap(), ["game/", "LICENSES.txt"]);
+    }
+
+    #[test]
+    fn a_vita_package_has_the_code_in_its_program() {
+        let elf = vita::tests::shell();
+        let mut z = zip::ZipWriter::new(Vec::new());
+        z.file("eboot.velf", 0o644, &elf).unwrap();
+        z.dir("sce_sys/").unwrap();
+        z.file("sce_sys/param.sfo", 0o644, b"PSF").unwrap();
+        z.file("LICENSES.txt", 0o644, b"the licences").unwrap();
+        let shell = z.finish().unwrap();
+        assert!(make_template("asterix", "vita", "x.zip", &elf, None, &[]).is_err());
+        let zip = make_template("asterix", "vita", "x.zip", &shell, None, &[]).unwrap();
+        let t = template(&zip).unwrap();
+        assert!(t.vita && !t.nro && !t.exe && !t.apk && !t.appimage && !t.ios);
+        assert_eq!(t.targets, vec![Target::Arm32Vita]);
+        let blobs = vec![(t.targets[0], "obelixw.exe".to_string(), vec![7u8; 100])];
+        let out = package(
+            Vec::new(),
+            &t,
+            &blobs,
+            None,
+            &mut |sink| {
+                let err = |e: rc_media::Error| e.to_string();
+                sink.dir("cd").map_err(err)?;
+                sink.begin("cd/obelix.bmp", 2).map_err(err)?;
+                sink.write(b"BM").map_err(err)?;
+                sink.end().map_err(err)
+            },
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+        let entries = zip::read_stored(&out).unwrap();
+        let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "eboot.bin",
+                "sce_sys/",
+                "sce_sys/param.sfo",
+                "LICENSES.txt",
+                "data/",
+                "data/game/",
+                "data/game/cd/",
+                "data/game/cd/obelix.bmp"
+            ]
+        );
+        let eboot = &entries[0].data;
+        let filled = vita::fill(&elf, &[("obelixw.exe".into(), &[7u8; 100][..])]).unwrap();
+        assert_eq!(&eboot[..], &vita::fself(&filled).unwrap()[..]);
     }
 
     #[test]
