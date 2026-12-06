@@ -127,6 +127,22 @@ pub mod render {
     /// Full screen asked for (0: nothing asked, 1: a window, 2: full screen).
     static FULLSCREEN_WANT: AtomicU8 = AtomicU8::new(0);
 
+    /// The size the picture is shown at (the window's drawable, the page's canvas), in pixels:
+    /// for a wide view as wide as the window. 0 × 0 before it is known.
+    static OUTPUT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    pub fn set_output_size(width: u32, height: u32) {
+        OUTPUT.store(
+            (u64::from(width) << 32) | u64::from(height),
+            Ordering::Relaxed,
+        );
+    }
+
+    pub fn output_size() -> (u32, u32) {
+        let v = OUTPUT.load(Ordering::Relaxed);
+        ((v >> 32) as u32, v as u32)
+    }
+
     /// Ask the window to be in full screen (`on`) or a window; before it opens, how it opens.
     pub fn set_fullscreen(on: bool) {
         FULLSCREEN_WANT.store(if on { 2 } else { 1 }, Ordering::Relaxed);

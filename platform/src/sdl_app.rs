@@ -321,6 +321,7 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
         }
         frame_size = (fw, fh);
         let output = screen.output_size();
+        render::set_output_size(output.0, output.1);
         // OmniScale: where its shader runs it is given the game's picture; else the picture is
         // drawn at the window's size here, on the CPU.
         let omniscale = scale == render::Scale::OmniScale;

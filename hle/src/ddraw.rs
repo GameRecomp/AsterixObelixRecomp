@@ -913,6 +913,26 @@ pub fn set_picture_fn(f: PictureFn) {
     let _ = PICTURE.set(f);
 }
 
+/// A game patch's replacement for a frame of the primary surface (RGBA, its width and height):
+/// a wider picture, say. `None` keeps the frame.
+pub type FrameFn = fn(Mem, &[u8], u32, u32) -> Option<(Vec<u8>, u32, u32)>;
+
+static FRAME: std::sync::OnceLock<FrameFn> = std::sync::OnceLock::new();
+
+/// Let `f` replace each frame of the primary surface before it is shown (a game patch's wide
+/// view).
+pub fn set_frame_fn(f: FrameFn) {
+    let _ = FRAME.set(f);
+}
+
+/// The frame shown: `rgba` (`w × h`), or the game patch's replacement.
+fn submit(m: Mem, w: u32, h: u32, rgba: Vec<u8>) {
+    match FRAME.get().and_then(|f| f(m, &rgba, w, h)) {
+        Some((out, w, h)) => rc_platform::submit_frame(w, h, out),
+        None => rc_platform::submit_frame(w, h, rgba),
+    }
+}
+
 /// Pictures over a frame before it is shown (a game patch's), into the list: given the frame's
 /// size and how many of its pixels one of the screen surface's is (more with native
 /// resolution).
@@ -1009,9 +1029,9 @@ fn present_if_primary(c: &mut Cpu, id: u32) {
             let at = ((r * s.width + s.ox) * 4) as usize;
             out.extend_from_slice(&rgba[at..at + (w * 4) as usize]);
         }
-        rc_platform::submit_frame(w, h, out);
+        submit(c.mem(), w, h, out);
     } else {
-        rc_platform::submit_frame(s.width, s.height, rgba);
+        submit(c.mem(), s.width, s.height, rgba);
     }
     apply_margin(c.mem());
     crate::frame_done(c);
