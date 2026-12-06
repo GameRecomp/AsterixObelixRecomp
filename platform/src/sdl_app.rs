@@ -161,7 +161,8 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
         .high_pixel_density()
         .build()
         .map_err(|x| e(&x))?;
-    let mut canvas = window.into_canvas();
+    // SDL's GPU renderer with OmniScale's shader where it can be had (`gpu`).
+    let (mut canvas, gpu_omniscale) = crate::gpu::canvas(window);
     let creator = canvas.texture_creator();
 
     // The sound: silent when there is no device.
@@ -201,6 +202,7 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
     // The game's frame size (the texture's may be larger: OmniScale), for the pointer.
     let mut frame_size = (0, 0);
     let mut alt = false;
+    let mut window_shot = window_shot();
     loop {
         // Events: a short wait so a frame is shown as soon as it comes.
         let first = events.wait_event_timeout(Duration::from_millis(2));
@@ -328,8 +330,14 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
             continue;
         }
         frame_size = (fw, fh);
-        let (pixels, w, h) = if scale == render::Scale::OmniScale {
-            let output = canvas.output_size().map_err(|x| e(&x))?;
+        let output = canvas.output_size().map_err(|x| e(&x))?;
+        // OmniScale: on the GPU its shader is given the game's picture; on the CPU the picture
+        // is drawn at the window's size here.
+        let omniscale = scale == render::Scale::OmniScale;
+        let on_gpu = omniscale && gpu_omniscale.is_some();
+        let (pixels, w, h) = if on_gpu {
+            crate::omniscale::picture(rgba, fw, fh)
+        } else if omniscale {
             crate::omniscale::frame(&rgba, fw, fh, output)
         } else {
             (rgba, fw, fh)
@@ -338,10 +346,11 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
             let mut t = creator
                 .create_texture_streaming(PixelFormat::RGBA32, w, h)
                 .map_err(|x| e(&x))?;
-            t.set_scale_mode(if scale == render::Scale::Sharp {
-                ScaleMode::Nearest
-            } else {
+            // OmniScale's pictures are drawn pixel for pixel (or read texel by texel).
+            t.set_scale_mode(if scale == render::Scale::Smooth {
                 ScaleMode::Linear
+            } else {
+                ScaleMode::Nearest
             });
             texture = Some(t);
             tex_size = (w, h);
@@ -352,14 +361,54 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
             .update(None, &pixels, w as usize * 4)
             .map_err(|x| e(&x))?;
         let Some(t) = &texture else { continue };
-        let (ow, oh) = canvas.output_size().map_err(|x| e(&x))?;
-        let (x, y, w, h) = letterbox(tex_size.0, tex_size.1, ow, oh);
+        let (ow, oh) = output;
+        let dst = if omniscale {
+            // Whole pixels, centred: the CPU's picture as drawn (with no room to enlarge, the
+            // frame itself shown smaller), the GPU's at the size that fits.
+            let (dw, dh) = if !on_gpu && w <= ow && h <= oh {
+                (w, h)
+            } else {
+                let (dw, dh) = crate::omniscale::fit(w as usize, h as usize, output);
+                (dw as u32, dh as u32)
+            };
+            FRect::new(
+                ((ow - dw) / 2) as f32,
+                ((oh - dh) / 2) as f32,
+                dw as f32,
+                dh as f32,
+            )
+        } else {
+            let (x, y, w, h) = letterbox(w, h, ow, oh);
+            FRect::new(x, y, w, h)
+        };
         canvas.set_draw_color((0, 0, 0));
         canvas.clear();
-        canvas
-            .copy(t, None, FRect::new(x, y, w, h))
-            .map_err(|x| e(&x))?;
+        match (&gpu_omniscale, on_gpu) {
+            (Some(g), true) => g.copy(&mut canvas, t, dst)?,
+            _ => canvas.copy(t, None, dst).map_err(|x| e(&x))?,
+        }
+        if let Some((at, path)) = &window_shot {
+            if n >= *at {
+                save_shot(&canvas, path);
+                window_shot = None;
+            }
+        }
         canvas.present();
+    }
+}
+
+/// `RC_WINDOW_SHOT=N:file.bmp`: the window's picture as drawn, from the first frame numbered `N`
+/// or later (the frame's own pixels are `RC_SCREENSHOT`'s).
+fn window_shot() -> Option<(u64, String)> {
+    let v = std::env::var("RC_WINDOW_SHOT").ok()?;
+    let (n, path) = v.split_once(':')?;
+    Some((n.parse().ok()?, path.to_string()))
+}
+
+fn save_shot(canvas: &sdl3::render::WindowCanvas, path: &str) {
+    match canvas.read_pixels(None).and_then(|s| s.save_bmp(path)) {
+        Ok(()) => eprintln!("SDL: the window's picture in {path}"),
+        Err(x) => eprintln!("SDL: {path}: {x}"),
     }
 }
 

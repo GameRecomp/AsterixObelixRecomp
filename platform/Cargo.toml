@@ -12,13 +12,17 @@ publish.workspace = true
 default = []
 # The SDL3 window (the `sdl3` crate). Without it only the null backend exists (headless runs,
 # CI's wasm check). The system's SDL3 is linked.
-sdl = ["dep:sdl3"]
+# The OmniScale shader for SDL's GPU renderer is translated at build time (build.rs, naga).
+sdl = ["dep:sdl3", "dep:naga"]
 # SDL3 built from its source by the `sdl3` crate and linked statically: nothing to install
 # beside the program (the default of the game shell; docs/PLAN.md decision log).
 sdl-static = ["sdl", "sdl3/build-from-source-static"]
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 sdl3 = { version = "0.23", optional = true }
+
+[build-dependencies]
+naga = { version = "30", optional = true, features = ["glsl-in", "spv-out", "msl-out"] }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

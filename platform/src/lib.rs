@@ -15,6 +15,11 @@ use std::sync::Condvar;
 use std::sync::{Mutex, OnceLock};
 
 pub mod omniscale;
+/// OmniScale's shader source, the body both GPU versions share (`shaders/omniscale.glsl`): the
+/// browser's player hands it to `web/omniscale.js`.
+pub const OMNISCALE_GLSL: &str = include_str!("../shaders/omniscale.glsl");
+#[cfg(all(feature = "sdl", not(target_family = "wasm")))]
+pub mod gpu;
 pub mod overlay;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod sdl_app;

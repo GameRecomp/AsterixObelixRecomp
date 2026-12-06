@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! OmniScale: pixel art enlarged by any whole factor (`scale = omniscale`: the game's picture
-//! enlarged to the window, [`frame`]). Ported to Rust from SameBoy's `Shaders/OmniScale.fsh` by
+//! OmniScale: pixel art enlarged to any size (`scale = omniscale`: the game's picture enlarged
+//! to the window, [`frame`]), on the CPU: where the GPU renderer cannot run its shader
+//! (`shaders/omniscale.glsl`, the same algorithm; `gpu.rs`). Ported to Rust from SameBoy's `Shaders/OmniScale.fsh` by
 //! WarioLand3Recomp, taken over from there; the original carries this notice:
 //!
 //! > Copyright (c) 2015-2026 Lior Halphon
@@ -29,13 +30,13 @@
 //! one output pixel. Where the nine are not enough, seven more decide a diagonal. Colours are
 //! blended in linear light (gamma 2.2), as SameBoy does.
 //!
-//! What is ours: the pattern and the neighbours are worked out once per quarter of a texel, not
-//! per output pixel (the same decisions, made fewer times); a texel's transparency counts as a
+//! What is ours: the pattern and the neighbours are worked out once per quarter of a texel and
+//! half row of texels, not per output pixel (the same decisions, made fewer times); a texel's transparency counts as a
 //! difference and colours are blended with premultiplied alpha, so outlines of objects get
 //! smooth without fringes; sampling past the picture's edge repeats the edge, so a tile scaled
-//! with two texels of its surroundings is exactly that part of the whole picture scaled. At an
-//! odd factor a pixel in the very middle of a texel belongs to its left or top quarter, as in
-//! the original, so a mirrored picture may differ from the picture mirrored in those pixels.
+//! with two texels of its surroundings is exactly that part of the whole picture scaled. A
+//! pixel in the very middle of a texel belongs to its left or top quarter, as in the original,
+//! so a mirrored picture may differ from the picture mirrored in those pixels.
 
 type Px = [u8; 4];
 
@@ -446,86 +447,106 @@ fn encode(c: Lin, g: &Gamma) -> Px {
 
 /// `src` (`width × height`) enlarged `factor` times.
 pub fn scale(src: &[Px], width: usize, height: usize, factor: usize) -> Vec<Px> {
-    scale_part(src, width, height, factor, (0, 0, width, height))
-}
-
-/// Of `src` enlarged `factor` times, only the texels `part` (x, y, width, height) cover:
-/// `part.2 × factor` by `part.3 × factor` pixels. Texels outside `src` repeat its edge.
-pub fn scale_part(
-    src: &[Px],
-    width: usize,
-    height: usize,
-    factor: usize,
-    part: (usize, usize, usize, usize),
-) -> Vec<Px> {
-    let prepared = prepare(src, width, height);
     let f = factor.max(1);
-    let mut out = vec![[0u8; 4]; part.2 * f * part.3 * f];
-    scale_into(&prepared, width, height, f, part, &mut out);
+    let (ow, oh) = (width * f, height * f);
+    let mut out = vec![[0u8; 4]; ow * oh];
+    draw(&prepare(src), width, height, (ow, oh), 0, &mut out);
     out
 }
 
-/// The texels of `src` as the algorithm sees them, with their differences (once per picture,
-/// shared by its parts).
-fn prepare(src: &[Px], width: usize, height: usize) -> Prepared {
-    let _ = (width, height);
+/// The texels of `src` as the algorithm sees them (once per picture, shared by the threads).
+fn prepare(src: &[Px]) -> Prepared {
     let g = gamma();
     Prepared {
         texels: src.iter().map(|&p| texel(p, g)).collect(),
     }
 }
 
-/// [`scale_part`] into `out` (`part.2 × factor` by `part.3 × factor` pixels).
-fn scale_into(
+/// Where an output pixel's centre lies along one axis of `n` texels drawn as `size` pixels: its
+/// texel, whether it is in the texel's far half (right or bottom), and its distance from the
+/// texel's near corner of that half (0..=0.5), as the original's `fract` and its mirroring.
+#[derive(Clone, Copy)]
+struct Place {
+    texel: usize,
+    far: bool,
+    p: f32,
+}
+
+fn places(n: usize, size: usize) -> Vec<Place> {
+    (0..size)
+        .map(|i| {
+            let at = (i as f64 + 0.5) * n as f64 / size as f64;
+            let texel = (at.floor() as usize).min(n - 1);
+            let f = (at - texel as f64) as f32;
+            if f > 0.5 {
+                Place {
+                    texel,
+                    far: true,
+                    p: 1.0 - f,
+                }
+            } else {
+                Place {
+                    texel,
+                    far: false,
+                    p: f,
+                }
+            }
+        })
+        .collect()
+}
+
+/// The rows from `y0` on of the picture (`width × height` texels) drawn at `output` size, into
+/// `out` (whole rows of `output.0` pixels): every pixel from where its centre lies in its texel,
+/// as the shader does, so any size works. The quarters a half row of texels needs are worked
+/// out once for all the pixel rows that lie in it.
+fn draw(
     texels: &Prepared,
     width: usize,
     height: usize,
-    f: usize,
-    part: (usize, usize, usize, usize),
+    output: (usize, usize),
+    y0: usize,
     out: &mut [Px],
 ) {
     let g = gamma();
-    let (x0, y0, pw, ph) = part;
-    let ow = pw * f;
+    let (ow, oh) = output;
+    let columns = places(width, ow);
+    let rows = places(height, oh);
     // An output pixel's diagonal, in texels.
-    let size = std::f32::consts::SQRT_2 / f as f32;
-    for ty in 0..ph {
-        for tx in 0..pw {
-            let (sx, sy) = ((x0 + tx) as i32, (y0 + ty) as i32);
-            // The four quarters: towards the top left (offset +1, +1 in the original's terms),
-            // top right, bottom left, bottom right.
-            let square = grid(texels, width, height, sx, sy);
-            let quarters: [Quarter; 4] =
-                [(1, 1), (-1, 1), (1, -1), (-1, -1)].map(|(ox, oy)| quarter(&square, ox, oy));
-            let cases = [0, 1, 2, 3].map(|k| case_of(&quarters[k]));
-            for j in 0..f {
-                let fy = (j as f32 + 0.5) / f as f32;
-                let (py, bottom) = if fy > 0.5 { (1.0 - fy, 2) } else { (fy, 0) };
-                for i in 0..f {
-                    let fx = (i as f32 + 0.5) / f as f32;
-                    let (px, right) = if fx > 0.5 { (1.0 - fx, 1) } else { (fx, 0) };
-                    let k = bottom + right;
-                    let q = &quarters[k];
-                    let c = match q.flat {
-                        Some(raw) => raw,
-                        None => encode(shade(q, cases[k], px, py, size), g),
-                    };
-                    out[(ty * f + j) * ow + tx * f + i] = c;
-                }
+    let size = ((width as f32 / ow as f32).powi(2) + (height as f32 / oh as f32).powi(2)).sqrt();
+    // The half row of texels whose quarters are at hand: for each texel its left and right
+    // quarter (towards the row's top or bottom), and how each is drawn.
+    let mut cached: Option<(usize, bool)> = None;
+    let mut quarters: Vec<[(Quarter, Case); 2]> = Vec::with_capacity(width);
+    for (j, line) in out.chunks_mut(ow).enumerate() {
+        let row = rows[y0 + j];
+        if cached != Some((row.texel, row.far)) {
+            cached = Some((row.texel, row.far));
+            let oy = if row.far { -1 } else { 1 };
+            quarters.clear();
+            for tx in 0..width {
+                let square = grid(texels, width, height, tx as i32, row.texel as i32);
+                quarters.push([1, -1].map(|ox| {
+                    let q = quarter(&square, ox, oy);
+                    let c = case_of(&q);
+                    (q, c)
+                }));
             }
+        }
+        for (px, column) in line.iter_mut().zip(&columns) {
+            let (q, case) = &quarters[column.texel][usize::from(column.far)];
+            *px = match q.flat {
+                Some(raw) => raw,
+                None => encode(shade(q, *case, column.p, row.p, size), g),
+            };
         }
     }
 }
 
-/// The largest factor at which OmniScale draws a picture: beyond it the rest of the way to the
-/// window is a smooth enlargement (the CPU's work grows with the square of the factor).
-pub const MAX_FACTOR: usize = 6;
-
-/// A frame (RGBA, `width × height`) enlarged by OmniScale for an `output`-sized window: the
-/// whole factor that fits (at most [`MAX_FACTOR`]). A frame whose pixels are the game's
-/// picture doubled (every 2×2 block one colour, as this game's 320×200 picture is shown) is
-/// enlarged from the picture itself. Returns the pixels and their size; the frame itself when
-/// it already fills the window. On threads where there are threads.
+/// A frame (RGBA, `width × height`) enlarged by OmniScale to fill an `output`-sized window, its
+/// proportions kept: the pixels and their size (at most `output`, as large as fits). A frame
+/// whose pixels are the game's picture doubled (every 2×2 block one colour, as this game's
+/// 320×200 picture is shown) is enlarged from the picture itself; the frame as it is when the
+/// window has no room to enlarge it. On threads where there are threads.
 pub fn frame(rgba: &[u8], width: u32, height: u32, output: (u32, u32)) -> (Vec<u8>, u32, u32) {
     let (w, h) = (width as usize, height as usize);
     if w == 0 || h == 0 || rgba.len() < w * h * 4 {
@@ -536,33 +557,53 @@ pub fn frame(rgba: &[u8], width: u32, height: u32, output: (u32, u32)) -> (Vec<u
         Some(half) => (half, w / 2, h / 2),
         None => (px.to_vec(), w, h),
     };
-    let fit = (output.0 as usize / sw).min(output.1 as usize / sh);
-    let f = fit.clamp(1, MAX_FACTOR);
-    if f * sw <= w && f * sh <= h {
+    let (ow, oh) = fit(sw, sh, output);
+    if ow <= sw || oh <= sh {
         return (rgba.to_vec(), width, height);
     }
-    let prepared = prepare(&src, sw, sh);
-    let (ow, oh) = (sw * f, sh * f);
+    let prepared = prepare(&src);
     // Written straight into the bytes handed over.
     let mut bytes = vec![0u8; ow * oh * 4];
     let out: &mut [Px] = bytes.as_chunks_mut::<4>().0;
-    // Bands of texel rows, one per thread.
+    // Bands of rows, one per thread.
     #[cfg(not(target_family = "wasm"))]
-    let rows = sh.div_ceil(threads().min(sh).max(1));
-    #[cfg(not(target_family = "wasm"))]
-    std::thread::scope(|s| {
-        for (k, band) in out.chunks_mut(rows * f * ow).enumerate() {
-            let prepared = &prepared;
-            s.spawn(move || {
-                let y0 = k * rows;
-                let n = rows.min(sh - y0);
-                scale_into(prepared, sw, sh, f, (0, y0, sw, n), band);
-            });
-        }
-    });
+    {
+        let rows = oh.div_ceil(threads().min(oh).max(1));
+        std::thread::scope(|s| {
+            for (k, band) in out.chunks_mut(rows * ow).enumerate() {
+                let prepared = &prepared;
+                s.spawn(move || draw(prepared, sw, sh, (ow, oh), k * rows, band));
+            }
+        });
+    }
     #[cfg(target_family = "wasm")]
-    scale_into(&prepared, sw, sh, f, (0, 0, sw, sh), out);
+    draw(&prepared, sw, sh, (ow, oh), 0, out);
     (bytes, ow as u32, oh as u32)
+}
+
+/// The picture a frame shows (RGBA): a frame of doubled pixels halved (every 2×2 block one
+/// colour, as this game's 320×200 picture is shown at 640×400), else the frame itself. What
+/// the GPU's OmniScale is given.
+pub fn picture(rgba: Vec<u8>, width: u32, height: u32) -> (Vec<u8>, u32, u32) {
+    let (w, h) = (width as usize, height as usize);
+    if rgba.len() < w * h * 4 {
+        return (rgba, width, height);
+    }
+    match halve(rgba.as_chunks::<4>().0, w, h) {
+        Some(half) => (half.into_iter().flatten().collect(), width / 2, height / 2),
+        None => (rgba, width, height),
+    }
+}
+
+/// The largest size of a `w × h` picture's proportions within `output` (whole pixels).
+pub fn fit(w: usize, h: usize, output: (u32, u32)) -> (usize, usize) {
+    let (ow, oh) = (output.0 as usize, output.1 as usize);
+    // Whichever side fills its edge; the other rounded down (`ow * h / w`, exactly).
+    if ow * h <= oh * w {
+        (ow, ow * h / w)
+    } else {
+        (oh * w / h, oh)
+    }
 }
 
 /// The picture behind a frame of doubled pixels (every 2×2 block one colour), if it is one.
@@ -639,7 +680,7 @@ mod tests {
 
     #[test]
     fn a_doubled_frame_is_scaled_from_its_picture() {
-        // A 4×2 picture doubled to 8×4, for a window that fits it three times: 12×6.
+        // A 4×2 picture doubled to 8×4.
         let pic: Vec<Px> = (0..8).map(|i| [i * 30, 0, 0, 255]).collect();
         let mut frame = Vec::new();
         for y in 0..4 {
@@ -647,17 +688,40 @@ mod tests {
                 frame.extend_from_slice(&pic[(y / 2) * 4 + x / 2]);
             }
         }
-        let (out, w, h) = super::frame(&frame, 8, 4, (13, 7));
+        // A window three times the picture's size: threads or not, the picture scaled 3×.
+        let (out, w, h) = super::frame(&frame, 8, 4, (12, 9));
         assert_eq!((w, h), (12, 6));
-        assert_eq!(out.len(), 12 * 6 * 4);
-        // Threads or not, the same as the picture scaled at once.
         let whole: Vec<u8> = scale(&pic, 4, 2, 3).into_iter().flatten().collect();
         assert_eq!(out, whole);
-        // A window no larger than the frame: the frame as it is.
-        assert_eq!(super::frame(&frame, 8, 4, (8, 4)).1, 8);
+        // Any size: the window filled, the proportions kept.
+        let (out, w, h) = super::frame(&frame, 8, 4, (13, 7));
+        assert_eq!((w, h), (13, 6));
+        assert_eq!(out.len(), 13 * 6 * 4);
+        let (_, w, h) = super::frame(&frame, 8, 4, (100, 1000));
+        assert_eq!((w, h), (100, 50));
+        // No room to enlarge the picture: the frame as it is.
+        assert_eq!(super::frame(&frame, 8, 4, (4, 2)).1, 8);
         // Not doubled: scaled from the frame itself.
         let odd: Vec<u8> = (0..8 * 4).flat_map(|i| [i as u8, 0, 0, 255]).collect();
-        assert_eq!(super::frame(&odd, 8, 4, (16, 8)).1, 16);
+        assert_eq!(super::frame(&odd, 8, 4, (17, 9)).1, 17);
+    }
+
+    #[test]
+    fn a_fraction_of_a_texel_is_drawn_from_its_place() {
+        // A staircase at 3.5×: the same colours as at whole factors, the dark side kept.
+        let mut src = vec![[240, 240, 240, 255]; 64];
+        for y in 0..8 {
+            for x in 0..=y {
+                src[y * 8 + x] = [20, 20, 20, 255];
+            }
+        }
+        let rgba: Vec<u8> = src.iter().flatten().copied().collect();
+        let (out, w, h) = super::frame(&rgba, 8, 8, (28, 28));
+        assert_eq!((w, h), (28, 28));
+        let px = out.as_chunks::<4>().0;
+        assert_eq!(px[27 * 28], [20, 20, 20, 255]);
+        assert_eq!(px[27], [240, 240, 240, 255]);
+        assert!(px.iter().collect::<std::collections::HashSet<_>>().len() > 2);
     }
 
     #[test]
@@ -705,24 +769,6 @@ mod tests {
                 for (c, want) in p[..3].iter().zip([200u8, 100, 50]) {
                     assert!(c.abs_diff(want) <= 1, "{p:?}");
                 }
-            }
-        }
-    }
-
-    #[test]
-    fn a_part_is_that_part_of_the_whole() {
-        let src: Vec<Px> = (0..144u32)
-            .map(|i| {
-                let v = (i.wrapping_mul(2_654_435_761) >> 24) as u8 & 0xc0;
-                [v, 255 - v, v / 2, 255]
-            })
-            .collect();
-        let f = 5;
-        let whole = scale(&src, 12, 12, f);
-        let part = scale_part(&src, 12, 12, f, (2, 3, 8, 6));
-        for y in 0..6 * f {
-            for x in 0..8 * f {
-                assert_eq!(part[y * 8 * f + x], whole[(3 * f + y) * 12 * f + 2 * f + x]);
             }
         }
     }
