@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
-recomp - static recompiler for Astérix & Obélix (Infogrames, 1999)
+recomp - static recompiler for Astérix & Obélix (Infogrames, 2001)
 
 USAGE:
     recomp identify [--games DIR] PATH...   match files (installers, ISO, binaries) by SHA-256

@@ -8,7 +8,7 @@ or takes the user's own copy of the same image.
 
 | Variant | Release | archive.org item | File | Size | SHA-256 |
 |---------|---------|------------------|------|------|---------|
-| `cd-multi` | Multilingual European CD, volume `Asterix`, mastered 1999-10-13 | [`asterix_202012`](https://archive.org/details/asterix_202012) | `Asterix&OBELIX 2001/CD Image/Asterix.iso` (cooked ISO 9660, Joliet) | 61 483 008 | `33892b34407bb6607cf55d6f2b78c02526a870fa157799d266e25d3c9b52aacb` |
+| `cd-multi` | Multilingual European CD, the 2001 re-release (the disc mastered 1999-10-13), volume `Asterix` | [`asterix_202012`](https://archive.org/details/asterix_202012) | `Asterix&OBELIX 2001/CD Image/Asterix.iso` (cooked ISO 9660, Joliet) | 61 483 008 | `33892b34407bb6607cf55d6f2b78c02526a870fa157799d266e25d3c9b52aacb` |
 
 Download URL (fixed): `https://archive.org/download/asterix_202012/Asterix%26OBELIX%202001/CD%20Image/Asterix.iso`
 (MD5 `568ff2d81b34f1e8e990fe05f6cc3d9e`, as archive.org lists it).

@@ -1,6 +1,6 @@
 # AsterixObelixRecomp – orientation for a new working session
 
-Static recompilation of Infogrames' *Astérix & Obélix* (Windows, 1999; developed by East Point Software) into
+Static recompilation of Infogrames' *Astérix & Obélix* (Windows, the 2001 re-release; developed by East Point Software) into
 **Rust**, on a Rust runtime with an **SDL3** platform layer (the `sdl3` crate). Seventh project on the toolchain of
 `../TechnoMageRecomp` (and `../TropicoRecomp`, `../CulturesRecomp`, `../HoMM4Recomp`, `../SackedRecomp`,
 `../WarioLand3Recomp`, github.com/GameRecomp). TechnoMageRecomp is the template for the recompiler crates, the

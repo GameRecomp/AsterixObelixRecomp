@@ -3,7 +3,7 @@
 ## Goals
 
 1. **Astérix & Obélix runs natively** from its original executable: the Windows version of Infogrames' platform
-   game (1999, developed by East Point Software), from the multilingual European CD archived on archive.org
+   game (the 2001 re-release, developed by East Point Software), from the multilingual European CD archived on archive.org
    ([TARGETS.md](TARGETS.md)).
 2. **Platforms: Windows, Linux, macOS, Android, iOS and the browser (WebAssembly)**, as TechnoMageRecomp.
 3. **Rust only** for our code: the recompiler, the runtime, the HLE layer, the platform layer, the converter and

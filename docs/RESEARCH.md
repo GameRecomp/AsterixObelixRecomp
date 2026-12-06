@@ -5,6 +5,8 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
 ## The CD
 
 - Cooked ISO 9660 with Joliet, volume `Asterix`, 29 869 sectors, mastered 1999-10-13.
+- The 2001 re-release (archived as "Asterix&OBELIX 2001"), the release this project supports and dates the
+  game by; its disc and program are the ones mastered and linked in October 1999.
 - `autorun.inf` starts `Launcher.exe`, which reads `?-Launch.cfg` for the language picked (D, E, F, G, H, I, N,
   S, W). The config names the installer (`{CDPATH}disk1\setup.exe`), the game (`{ISPATH}obelixw.exe`), the
   registry keys `software\infogrames\asterix_&_obelix\…` (installation path, version, title) and DirectX 6.1.

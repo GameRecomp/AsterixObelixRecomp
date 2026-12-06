@@ -16,12 +16,12 @@
   <name xml:lang="it">Asterix &amp; Obelix</name>
   <name xml:lang="pt_BR">Asterix &amp; Obelix</name>
 
-  <summary>Platform game from 1999, recompiled from your own copy</summary>
-  <summary xml:lang="de">Jump ’n’ Run von 1999, neu übersetzt aus deiner eigenen Kopie</summary>
-  <summary xml:lang="fr">Jeu de plates-formes de 1999, recompilé à partir de votre propre copie</summary>
-  <summary xml:lang="es">Juego de plataformas de 1999, recompilado a partir de tu propia copia</summary>
-  <summary xml:lang="it">Gioco a piattaforme del 1999, ricompilato dalla tua copia</summary>
-  <summary xml:lang="pt_BR">Jogo de plataforma de 1999, recompilado a partir da sua própria cópia</summary>
+  <summary>Platform game from 2001, recompiled from your own copy</summary>
+  <summary xml:lang="de">Jump ’n’ Run von 2001, neu übersetzt aus deiner eigenen Kopie</summary>
+  <summary xml:lang="fr">Jeu de plates-formes de 2001, recompilé à partir de votre propre copie</summary>
+  <summary xml:lang="es">Juego de plataformas de 2001, recompilado a partir de tu propia copia</summary>
+  <summary xml:lang="it">Gioco a piattaforme del 2001, ricompilato dalla tua copia</summary>
+  <summary xml:lang="pt_BR">Jogo de plataforma de 2001, recompilado a partir da sua própria cópia</summary>
 
   <developer id="io.github.gamerecomp">
     <name>GameRecomp</name>

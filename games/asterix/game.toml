@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# Manifest for Astérix & Obélix (Infogrames, 1999; developed by East Point Software), the Windows
+# Manifest for Astérix & Obélix (Infogrames, the 2001 re-release; developed by East Point Software), the Windows
 # version of the side-scrolling platform game. Human-readable overview: docs/TARGETS.md
 schema = 1
 
@@ -16,7 +16,7 @@ language = "multi"
 content = ["base"]
 # The game checks for its CD by the size of this file at the root of a CD drive.
 cd_dirs = ["Obelix.bmp"]
-notes = """The multilingual European CD (mastered 1999-10-13, volume label "Asterix"), as archived on \
+notes = """The multilingual European CD of the 2001 re-release (the disc mastered 1999-10-13, volume label "Asterix"), as archived on \
 archive.org (item asterix_202012, "Asterix&OBELIX 2001/CD Image/Asterix.iso"): a cooked ISO 9660 image \
 with an InstallShield 5 setup in the old cabinet format (disk1/data1.cab, its header inside the cabinet, \
 no data1.hdr), the launcher and DirectX 6.1. The game's data (OBELIX.EPF) and music (MIDI) are all in \

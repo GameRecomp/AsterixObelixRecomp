@@ -2,7 +2,7 @@
 
 <p align="center"><img src="tools/icons/asterix.svg" width="128" height="128" alt=""></p>
 
-**Play *Astérix & Obélix* (Infogrames, 1999) natively on today's systems**, rebuilt from your own copy of the
+**Play *Astérix & Obélix* (Infogrames, 2001) natively on today's systems**, rebuilt from your own copy of the
 CD. The game's code is translated ahead of time ("static recompilation") into Rust and runs on a small
 replacement for the parts of Windows and DirectX it uses, with SDL3 for the window, input and sound: no
 emulator, no Wine.
@@ -17,7 +17,7 @@ and its sister projects at [GameRecomp](https://github.com/GameRecomp).
 
 | Game | Medium |
 |------|--------|
-| Astérix & Obélix (Windows) | the multilingual European CD (`Asterix.iso`, 1999), pinned by its checksum ([docs/TARGETS.md](docs/TARGETS.md)) |
+| Astérix & Obélix (Windows) | the multilingual European CD of the 2001 re-release (`Asterix.iso`), pinned by its checksum ([docs/TARGETS.md](docs/TARGETS.md)) |
 
 ## State
 

@@ -15,7 +15,7 @@ export const GAMES = {
   asterix: {
     id: 'asterix',
     name: 'Astérix & Obélix',
-    full: 'Astérix & Obélix (Infogrames, 1999)',
+    full: 'Astérix & Obélix (Infogrames, 2001)',
     stem: 'Asterix',
     size: 'about 60 MiB',
     web: 'asterix',
