@@ -60,6 +60,14 @@ function systems() {
         + 'card and start it from the homebrew menu (opened over a game, holding R, for the most memory). '
         + 'A jumps, B punches, X runs, + opens the menu.',
     },
+    vita: {
+      label: 'PlayStation Vita',
+      file: `${app}.vpk`,
+      type: { description: 'Vita homebrew', accept: { 'application/octet-stream': ['.vpk'] } },
+      after: `${app}.vpk holds the whole game. On a Vita that runs homebrew (HENkaku or Enso), copy it to `
+        + 'the memory card and install it with VitaShell; then start it from the LiveArea. '
+        + 'Cross jumps, Circle punches, Square runs, Start opens the menu.',
+    },
     web: {
       label: 'Browser',
       web: true,
@@ -741,7 +749,7 @@ fetch('platforms.json', { cache: 'no-cache' })
   .then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({}))
   .then((on) => {
-    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'switch', 'web']) {
+    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'switch', 'vita', 'web']) {
       if (on[system] === false) offAlways.set(system, 'disabled on this site for now');
     }
     // ARM64 builds of Windows and Linux (windows-arm64, linux-arm64).

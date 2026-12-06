@@ -4,9 +4,9 @@
 # packed by `recomp template` into Asterix-SYSTEM.zip (artifact template-SYSTEM), and with it the
 # converter of that system, README and LICENSE (artifact converter-SYSTEM); Android's (an APK,
 # tools/build-android), iOS's (the program with its code section) and the Switch's (an .nro with its
-# code section, tools/build-switch in devkitPro's container) as templates only; the PlayStation
-# Vita's program (tools/build-vita in VitaSDK's container) as a shell only (artifact shell-vita):
-# the converter makes no Vita packages (no code for 32-bit ARM).
+# code section, tools/build-switch in devkitPro's container) and the PlayStation Vita's (its
+# program as an ELF with its code section, tools/build-vita --shell in VitaSDK's container) as
+# templates only.
 name: templates
 on:
   workflow_call:
@@ -168,16 +168,22 @@ jobs:
           path: build/templates
 
   vita:
-    # The PlayStation Vita program (a homebrew .vpk) without lifted code, in VitaSDK's image,
-    # pinned by digest: SDL3 from the sdl3-src crate's source and Rust's std built for
-    # armv7-sony-vita-newlibeabihf from the nightly of vita/rust-toolchain.toml.
+    # The PlayStation Vita shell (the program without lifted code, its code section empty, as an
+    # ELF that the converter signs) in VitaSDK's image, pinned by digest: SDL3 from the sdl3-src
+    # crate's source and Rust's std built for armv7-sony-vita-newlibeabihf from the nightly of
+    # vita/rust-toolchain.toml. tools/build-vita builds recomp too (for the icon).
     runs-on: ubuntu-latest
     container:
       image: vitasdk/vitasdk@sha256:670d6569aac2e316195372568adde3a9ce2d84aae600167321dbfab4fa7993de
     steps:
       - uses: actions/checkout@v4
-      - run: tools/build-vita build/Asterix-shell.vpk
+      - name: Shell and template
+        run: |
+          tools/build-vita --shell build/Asterix-shell-vita.zip
+          mkdir -p build/templates
+          target/vita/dist/recomp template --game asterix --system vita \
+            --shell build/Asterix-shell-vita.zip -o build/templates/Asterix-vita.zip
       - uses: actions/upload-artifact@v4
         with:
-          name: shell-vita
-          path: build/Asterix-shell.vpk
+          name: template-vita
+          path: build/templates
