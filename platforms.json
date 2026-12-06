@@ -5,6 +5,6 @@
   "linux-arm64": true,
   "macos": true,
   "android": true,
-  "ios": false,
+  "ios": true,
   "web": true
 }

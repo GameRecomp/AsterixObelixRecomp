@@ -66,7 +66,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       Linux (the oldest runner), Windows and macOS with SDL3 built from source; the wasm crates (its checks pass
       here; the first run on GitHub is the maintainer's push)
 - [x] The pages and release workflows, sharing `templates.yml` (the desktop shells and converters, SDL3 built
-      from source on each runner); Android and iOS off in `platforms.json` until their shells exist; the
+      from source on each runner); each system on or off in `platforms.json` (all on); the
       Windows code cross-checked here (`cargo check --target x86_64-pc-windows-msvc`, without SDL)
 
 ### M1 – Read the input
@@ -285,7 +285,8 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [ ] Android: run on a device
 - [x] iOS: the code in the program (`__TEXT,__rcode`), started by `SDL_RunApp`, settings in Documents, the IPA's
       icons; CI job (`templates.yml`); the shell checks for `aarch64-apple-ios`
-- [ ] iOS: built on a Mac and run (platforms.json keeps it off until then)
+- [ ] iOS: built on a Mac and run (on in platforms.json, so on the page, before that: the maintainer's
+      decision)
 - [ ] Every system checked by hand (the maintainer)
 
 ### M9 – Release v1.0
