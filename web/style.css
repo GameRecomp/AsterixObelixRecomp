@@ -107,16 +107,17 @@ body.player { background: #000; color: #e8ecee; color-scheme: dark; overflow: hi
   /* The on-screen controls reach into the bars beside the picture: no scrolling there either. */
   touch-action: none;
 }
-.player canvas {
+.player .stage canvas {
   /* The canvas is the game's frame; play.js sizes it on the page (as
-   * large as fits) and the page centres it. */
+   * large as fits) and the page centres it. Only it: the layers over the page (the on-screen
+   * controls, the frame rate) are canvases too, transparent. */
   display: block; background: #000; outline: none;
   /* Fingers are the game's (its touch layout), not the page's scrolling or zoom. */
   touch-action: none;
 }
-.player.sharp canvas { image-rendering: pixelated; }
+.player.sharp .stage canvas { image-rendering: pixelated; }
 .touch-layer {
-  position: fixed; inset: 0; z-index: 9; pointer-events: none;
+  position: fixed; inset: 0; z-index: 9; pointer-events: none; background: transparent;
 }
 .fps-picture {
   position: fixed; z-index: 10; image-rendering: pixelated; pointer-events: none;

@@ -2,7 +2,8 @@
 <!-- SPDX-License-Identifier: MIT -->
 <!-- The page's own flow, scripted: the release from orig/ (as if downloaded) converted for the
      browser by worker.js into this origin's storage, then play.html in a frame, started and run
-     with the settings in this page's address (RC_…); shots=second,… posts the canvas at those seconds after the start. Served from
+     with the settings in this page's address (RC_…); shots=second,… posts the canvas at those seconds after the start (the
+     game's canvas: a layer over it is checked for transparency, "covered:" in the log). Served from
      a built site (tools/build-web) by serve.py. -->
 <meta charset="utf-8">
 <body>
@@ -70,6 +71,15 @@ const tick = () => {
   setTimeout(tick, 500);
 };
 tick();
+// The layers over the game (the on-screen controls, the frame rate: canvases fixed over the page)
+// must be transparent: the frames below are the game's canvas, not what the page shows.
+setTimeout(() => {
+  for (const c of win.document.querySelectorAll('canvas')) {
+    if (c === canvas || win.getComputedStyle(c).position !== 'fixed') continue;
+    const bg = win.getComputedStyle(c).backgroundColor;
+    if (bg !== 'rgba(0, 0, 0, 0)' && bg !== 'transparent') log(`covered: the layer ${c.className || c.id} has the background ${bg}`);
+  }
+}, 3000);
 // Frames as the page shows them (the canvas), at the times asked for.
 const t1 = performance.now();
 for (const n of shots) {
