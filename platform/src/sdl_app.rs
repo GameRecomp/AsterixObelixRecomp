@@ -159,6 +159,29 @@ pub fn run(app: &App, guest: impl FnOnce() + Send + 'static) -> ! {
     }
 }
 
+/// The system's character set for C code (X11 only): SDL hands the window's title to X11's
+/// `WM_NAME` converted for the C locale, which a Rust program leaves at "C", Latin-1 to X, so
+/// every UTF-8 letter beyond ASCII became two ("AstÃ©rix" in a window manager that shows
+/// `WM_NAME`). The locale's, or C.UTF-8 where it has none in UTF-8.
+fn use_system_charset() {
+    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    {
+        use sdl3::libc::{setlocale, LC_CTYPE};
+        // SAFETY: called before SDL starts, while no other thread uses the C locale; the
+        // strings are static and NUL-terminated.
+        unsafe {
+            let set = setlocale(LC_CTYPE, c"".as_ptr());
+            let utf8 = !set.is_null() && {
+                let name = std::ffi::CStr::from_ptr(set).to_string_lossy().to_ascii_lowercase();
+                name.contains("utf-8") || name.contains("utf8")
+            };
+            if !utf8 {
+                setlocale(LC_CTYPE, c"C.UTF-8".as_ptr());
+            }
+        }
+    }
+}
+
 /// The program's name, version and id for SDL (before it starts): the id becomes the window's
 /// app id (Wayland) and class (X11).
 fn set_metadata(app: &App) {
@@ -197,6 +220,7 @@ fn set_icon(window: &sdl3::video::Window, app: &App) {
 
 fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, String> {
     let e = |x: &dyn std::fmt::Display| x.to_string();
+    use_system_charset();
     sdl3::hint::set("SDL_RENDER_VSYNC", "1");
     // Fingers are the on-screen controls', not a mouse's.
     sdl3::hint::set("SDL_TOUCH_MOUSE_EVENTS", "0");
