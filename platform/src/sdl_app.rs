@@ -299,6 +299,8 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
 
     let mut shown = 0u64;
     let mut rumbled = crate::rumble::latest().0;
+    // The key Android's back button pressed (it acts as a gamepad's Start).
+    let mut back_as: Option<(u8, u32)> = None;
     // The device's own vibration, for a player who plays by touch (opened when first wanted).
     let mut device: Option<Option<crate::device_haptic::Device>> = None;
     // The Switch: its controllers' rumble and its touch screen, through libnx (SDL's Switch
@@ -346,7 +348,19 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                         }
                         continue;
                     }
-                    if let Some((scan, vk)) = key(sc) {
+                    // Android's back button as a gamepad's Start (Esc in a level, Enter elsewhere,
+                    // where Esc would end the game): the key chosen when it goes down.
+                    let k = if sc == Scancode::AcBack {
+                        if repeat {
+                            back_as
+                        } else {
+                            back_as = crate::pad::start_key().or(key(sc));
+                            back_as
+                        }
+                    } else {
+                        key(sc)
+                    };
+                    if let Some((scan, vk)) = k {
                         input(Input::Key {
                             scan,
                             vk,
@@ -361,7 +375,12 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                     if matches!(sc, Scancode::LAlt | Scancode::RAlt) {
                         alt = false;
                     }
-                    if let Some((scan, vk)) = key(sc) {
+                    let k = if sc == Scancode::AcBack {
+                        back_as.take()
+                    } else {
+                        key(sc)
+                    };
+                    if let Some((scan, vk)) = k {
                         input(Input::Key {
                             scan,
                             vk,
@@ -449,10 +468,20 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                     win_event: WindowEvent::PixelSizeChanged(..),
                     ..
                 } => shown = 0, // drawn again at the new size
-                // Back in the foreground, or the window shown again: its surface may be new
-                // (Android makes one), the last frame drawn on it at once.
-                Event::AppDidEnterForeground { .. }
-                | Event::Window {
+                // The render device or its targets reset (SDL lost the textures), or back from
+                // the background (Android may have lost them): made again, the frame drawn.
+                Event::RenderTargetsReset { .. }
+                | Event::RenderDeviceReset { .. }
+                | Event::AppDidEnterForeground { .. } => {
+                    screen.reset();
+                    // The on-screen controls' picture made again too (it is handed over only
+                    // when it changes).
+                    touch_key = 0;
+                    shown = 0;
+                }
+                // The window shown again: its surface may be new, the last frame drawn on it at
+                // once.
+                Event::Window {
                     win_event: WindowEvent::Exposed | WindowEvent::Restored | WindowEvent::Shown,
                     ..
                 } => shown = 0,

@@ -247,6 +247,29 @@ impl Screen {
         }
     }
 
+    /// The textures and render targets made and filled again at the next drawing: SDL lost them
+    /// (its render device or its targets reset; Android back from the background, where the
+    /// screen stayed black: the frame's texture, the pictures over it and a scaler's passes
+    /// were the lost ones, uploaded only when their content changed).
+    pub fn reset(&mut self) {
+        match self {
+            Screen::Renderer(s) => {
+                s.texture = None;
+                s.over = [None, None];
+                s.targets.clear();
+            }
+            Screen::Gl(s) => {
+                s.size = (0, 0);
+                for o in &mut s.over {
+                    o.1 = (0, 0);
+                }
+                for t in &mut s.targets {
+                    t.2 = (0, 0);
+                }
+            }
+        }
+    }
+
     /// A picture (RGBA, straight alpha, `w × h`) over what is drawn, into `dst`, pixel for pixel
     /// or enlarged by whole pixels, in its own `slot`: uploaded only when `key` (its content)
     /// changes, so a picture that stays the same costs only its drawing.

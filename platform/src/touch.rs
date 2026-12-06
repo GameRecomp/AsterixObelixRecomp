@@ -170,6 +170,9 @@ struct State {
     fingers: BTreeMap<u64, (f32, f32)>,
     /// The keys held down now.
     keys: Vec<(u8, u32)>,
+    /// The key the pause button presses while it is held: a gamepad's Start's
+    /// (`pad::start_key`: Esc in a level, Enter elsewhere, where Esc would end the game).
+    pause_as: Option<(u8, u32)>,
 }
 
 static STATE: Mutex<State> = Mutex::new(State {
@@ -177,6 +180,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     used: false,
     frame: (640, 400),
     fingers: BTreeMap::new(),
+    pause_as: None,
     keys: Vec::new(),
 });
 
@@ -233,6 +237,18 @@ fn release(s: &mut State) {
 fn update(s: &mut State) {
     let fingers: Vec<(f32, f32)> = s.fingers.values().copied().collect();
     let (keys, rewind, ff) = held(&controls(s.frame), &fingers);
+    // The pause button as Start: the key chosen when it went down, kept while it is held.
+    let pause = if keys.contains(&ESC) {
+        *s.pause_as
+            .get_or_insert_with(|| crate::pad::start_key().unwrap_or(ESC))
+    } else {
+        s.pause_as = None;
+        ESC
+    };
+    let keys: Vec<(u8, u32)> = keys
+        .into_iter()
+        .map(|k| if k == ESC { pause } else { k })
+        .collect();
     for &(scan, vk) in s.keys.iter().filter(|k| !keys.contains(k)) {
         crate::input(crate::Input::Key {
             scan,
