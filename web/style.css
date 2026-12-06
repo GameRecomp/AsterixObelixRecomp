@@ -122,9 +122,9 @@ body.player { background: #000; color: #e8ecee; color-scheme: dark; overflow: hi
   position: fixed; z-index: 10; image-rendering: pixelated; pointer-events: none;
 }
 .fps {
-  position: fixed; top: 6px; right: 6px; z-index: 10; padding: 1px 5px;
-  font: 13px/1.3 ui-monospace, monospace; color: #fff; background: rgba(0, 0, 0, 0.63);
-  pointer-events: none;
+  position: fixed; top: 2px; right: 2px; z-index: 10; padding: 1px 3px;
+  font: 13px/1.2 ui-monospace, monospace; color: #fff; background: rgba(0, 0, 0, 0.63);
+  white-space: pre; text-align: right; pointer-events: none;
 }
 .player .bar {
   position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 8px; align-items: center;

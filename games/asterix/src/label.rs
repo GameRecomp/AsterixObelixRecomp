@@ -73,36 +73,47 @@ pub fn frame(c: &mut Cpu, level: bool) {
     }
 }
 
-/// The label `text` put together from the letters: RGBA with transparency.
+/// The label `text` put together from the letters: RGBA with transparency, its lines (`\n`
+/// between) right-aligned, [`GAP`] apart.
 fn compose(font: &Font, text: &str) -> (Vec<u8>, u32, u32) {
     let (y0, y1) = font.rows;
-    let h = y1 - y0;
-    let parts: Vec<Option<&Letter>> = text
-        .chars()
-        .map(|ch| font.letters.iter().find(|l| l.ch == ch))
+    let rows = y1 - y0;
+    let lines: Vec<Vec<Option<&Letter>>> = text
+        .split('\n')
+        .map(|line| {
+            line.chars()
+                .map(|ch| font.letters.iter().find(|l| l.ch == ch))
+                .collect()
+        })
         .collect();
-    let w: usize = parts
-        .iter()
-        .map(|p| p.map_or(SPACE, |l| l.width + GAP))
-        .sum::<usize>()
-        .max(1);
+    let width = |line: &[Option<&Letter>]| {
+        line.iter()
+            .map(|p| p.map_or(SPACE, |l| l.width + GAP))
+            .sum::<usize>()
+            .saturating_sub(GAP)
+    };
+    let w = lines.iter().map(|l| width(l)).max().unwrap_or(0).max(1);
+    let h = lines.len() * (rows + GAP) - GAP;
     let mut out = vec![0u8; w * h * 4];
-    let mut x = 0;
-    for p in parts {
-        let Some(l) = p else {
-            x += SPACE;
-            continue;
-        };
-        for y in 0..h {
-            for dx in 0..l.width.min(w.saturating_sub(x)) {
-                let px = l.rgba[(y0 + y) * AREA.0 as usize + dx];
-                if px[3] != 0 {
-                    let at = (y * w + x + dx) * 4;
-                    out[at..at + 4].copy_from_slice(&px);
+    for (n, line) in lines.iter().enumerate() {
+        let top = n * (rows + GAP);
+        let mut x = w - width(line);
+        for p in line {
+            let Some(l) = p else {
+                x += SPACE;
+                continue;
+            };
+            for y in 0..rows {
+                for dx in 0..l.width.min(w.saturating_sub(x)) {
+                    let px = l.rgba[(y0 + y) * AREA.0 as usize + dx];
+                    if px[3] != 0 {
+                        let at = ((top + y) * w + x + dx) * 4;
+                        out[at..at + 4].copy_from_slice(&px);
+                    }
                 }
             }
+            x += l.width + GAP;
         }
-        x += l.width + GAP;
     }
     (out, w as u32, h as u32)
 }
@@ -174,12 +185,18 @@ mod tests {
             rows: (3, 5),
         };
         let (rgba, w, h) = compose(&font, "60 F");
-        // 2 + gap, 3 + gap, a space, 1 + gap.
-        assert_eq!((w, h), (2 + 1 + 3 + 1 + SPACE as u32 + 1 + 1, 2));
+        // 2 + gap, 3 + gap, a space, 1.
+        assert_eq!((w, h), (2 + 1 + 3 + 1 + SPACE as u32 + 1, 2));
         let px = |x: usize, y: usize| rgba[(y * w as usize + x) * 4];
         assert_eq!(
-            (px(0, 0), px(2, 1), px(3, 0), px(w as usize - 2, 1)),
+            (px(0, 0), px(2, 1), px(3, 0), px(w as usize - 1, 1)),
             (6, 0, 9, 15)
         );
+        // Two lines, right-aligned: "6" over "60", a row apart.
+        let (rgba, w, h) = compose(&font, "6\n60");
+        assert_eq!((w, h), (2 + 1 + 3, 2 + 1 + 2));
+        let px = |x: usize, y: usize| rgba[(y * w as usize + x) * 4];
+        assert_eq!((px(4, 0), px(5, 1), px(0, 3), px(5, 4)), (6, 6, 6, 9));
+        assert_eq!(px(0, 0), 0);
     }
 }

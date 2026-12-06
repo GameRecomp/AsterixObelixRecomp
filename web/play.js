@@ -332,7 +332,8 @@ function showFps(fps) {
     const k = Math.max(1, Math.floor($('canvas').getBoundingClientRect().height / 200));
     fpsPicture.style.width = `${pic.w * k}px`;
     fpsPicture.style.height = `${pic.h * k}px`;
-    fpsPicture.style.top = fpsPicture.style.right = `${3 * k}px`;
+    // As near the right edge as it goes: a pixel of the game's away.
+    fpsPicture.style.top = fpsPicture.style.right = `${k}px`;
   }
   if (fps === null || pic) {
     if (fpsLabel) fpsLabel.style.display = 'none';
@@ -347,7 +348,7 @@ function showFps(fps) {
   const now = performance.now();
   if (now - fpsShown >= 500) {
     fpsShown = now;
-    fpsLabel.textContent = `${Math.round(fps)} FPS`;
+    fpsLabel.textContent = `${Math.round(fps)}\nFPS`;
   }
 }
 

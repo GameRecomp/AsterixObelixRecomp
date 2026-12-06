@@ -30,20 +30,28 @@ const PAD: u32 = 2;
 
 /// `text` (digits, space, `F`, `P`, `S`) as an RGBA picture (straight alpha): white letters on a
 /// translucent black box. Its size in font pixels.
+/// Its lines (`\n` between) right-aligned, a font pixel apart.
 pub fn label(text: &str) -> (Vec<u8>, u32, u32) {
-    let n = text.chars().count() as u32;
-    let (w, h) = (2 * PAD + n * 6 - 1, 2 * PAD + 7);
+    let lines: Vec<&str> = text.split('\n').collect();
+    let widest = lines.iter().map(|l| l.chars().count()).max().unwrap_or(0) as u32;
+    let rows = lines.len() as u32;
+    let (w, h) = (2 * PAD + widest * 6 - 1, 2 * PAD + rows * 8 - 1);
     let mut px = vec![0u8; (w * h * 4) as usize];
     for p in px.chunks_mut(4) {
         p.copy_from_slice(&[0, 0, 0, 160]);
     }
-    for (i, c) in text.chars().enumerate() {
-        for (row, bits) in glyph(c).iter().enumerate() {
-            for col in 0..5 {
-                if bits & (0x10 >> col) != 0 {
-                    let (x, y) = (PAD + i as u32 * 6 + col, PAD + row as u32);
-                    let at = ((y * w + x) * 4) as usize;
-                    px[at..at + 4].copy_from_slice(&[255, 255, 255, 255]);
+    for (line_no, line) in lines.iter().enumerate() {
+        let n = line.chars().count() as u32;
+        let left = PAD + (widest - n) * 6;
+        for (i, c) in line.chars().enumerate() {
+            for (row, bits) in glyph(c).iter().enumerate() {
+                for col in 0..5 {
+                    if bits & (0x10 >> col) != 0 {
+                        let x = left + i as u32 * 6 + col;
+                        let y = PAD + line_no as u32 * 8 + row as u32;
+                        let at = ((y * w + x) * 4) as usize;
+                        px[at..at + 4].copy_from_slice(&[255, 255, 255, 255]);
+                    }
                 }
             }
         }
@@ -73,14 +81,16 @@ pub fn picture() -> Option<Picture> {
 /// pixels are `scale` window pixels: its top right corner, a little in.
 pub fn place_picture((w, h): (u32, u32), output: (u32, u32), scale: u32) -> (u32, u32, u32, u32) {
     let k = scale.max(1);
-    let margin = 3 * k;
+    // As near the right edge as it goes: a pixel of the game's away.
+    let margin = k;
     let (pw, ph) = (w * k, h * k);
     (output.0.saturating_sub(pw + margin), margin, pw, ph)
 }
 
 /// The frame rate's text.
 pub fn fps_text(fps: f32) -> String {
-    format!("{:.0} FPS", fps.max(0.0))
+    // Two lines, right-aligned where shown: the number, and FPS.
+    format!("{:.0}\nFPS", fps.max(0.0))
 }
 
 /// Where a `w × h` label goes in an `output`-sized window: its top right corner, enlarged by a
@@ -88,7 +98,8 @@ pub fn fps_text(fps: f32) -> String {
 /// place's x, y, width and height.
 pub fn place((w, h): (u32, u32), output: (u32, u32)) -> (u32, u32, u32, u32) {
     let k = (output.1 / 360).max(1);
-    let margin = 4 * k;
+    // As near the right edge as it goes: a pixel of the label's away.
+    let margin = k;
     let (pw, ph) = (w * k, h * k);
     (output.0.saturating_sub(pw + margin), margin, pw, ph)
 }
@@ -101,6 +112,12 @@ mod tests {
     fn the_label_has_its_letters() {
         let (px, w, h) = label("60 FPS");
         assert_eq!((w, h), (2 * PAD + 6 * 6 - 1, 11));
+        // Two lines, right-aligned: "7" ends where "FPS" does.
+        let (two, tw, th) = label("7\nFPS");
+        assert_eq!((tw, th), (2 * PAD + 3 * 6 - 1, 2 * PAD + 2 * 8 - 1));
+        let white2 = |x: u32, y: u32| two[((y * tw + x) * 4) as usize] == 255;
+        // The 7's top row is full: its last pixel in the last column of letters.
+        assert!(white2(tw - PAD - 1, PAD) && !white2(PAD, PAD));
         // The 1's top row: its third pixel white, the rest the box.
         let white = |x: u32, y: u32| px[((y * w + x) * 4) as usize] == 255;
         let (one, ow, _) = label("1");
@@ -110,12 +127,12 @@ mod tests {
         // A space is the box only.
         let (space, _, _) = label(" ");
         assert!(space.chunks(4).all(|p| p == [0, 0, 0, 160]));
-        assert_eq!(fps_text(59.6), "60 FPS");
+        assert_eq!(fps_text(59.6), "60\nFPS");
     }
 
     #[test]
     fn the_label_sits_in_the_top_right_corner() {
-        assert_eq!(place((40, 11), (1280, 720)), (1280 - 80 - 8, 8, 80, 22));
-        assert_eq!(place((40, 11), (320, 200)), (320 - 40 - 4, 4, 40, 11));
+        assert_eq!(place((40, 11), (1280, 720)), (1280 - 80 - 2, 2, 80, 22));
+        assert_eq!(place((40, 11), (320, 200)), (320 - 40 - 1, 1, 40, 11));
     }
 }
