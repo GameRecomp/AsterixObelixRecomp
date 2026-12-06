@@ -318,6 +318,7 @@ fn upload(c: &mut Cpu) {
                 l.is_some_and(|l| l.wide == last.wide) && s.centre == view_columns(m, 0, W)
             })
     };
+    trace(c.mem(), drawn, forest, s.as_ref().map(|(l, _)| l.wide));
     LAST.store(
         s.as_ref().map_or(0, |(l, _)| (l.left << 16) | l.right),
         Ordering::Relaxed,
@@ -337,6 +338,46 @@ fn upload(c: &mut Cpu) {
     // The frame rate's label in the game's font, when its number changed.
     crate::label::frame(c, drawn);
     call_original(c, UPLOAD);
+}
+
+/// The last background copied that was not the forest (while it is known): its address, and in
+/// how many of its pixels it differs.
+static LAST_OTHER: Mutex<(u32, usize)> = Mutex::new((0, 0));
+
+/// The log's line of what a frame got from the wide view (`[wide]`), when that changes: a
+/// level's, the forest's, a frame shown again with the last one's sides, or the original's
+/// picture, with why (a few lines a screen; on a phone the log is what tells it).
+fn trace(m: Mem, drawn: bool, forest: bool, wide: Option<u32>) {
+    static LAST_LINE: Mutex<String> = Mutex::new(String::new());
+    let kind = match (drawn, forest, wide) {
+        (true, _, Some(w)) => format!("a level's, {w} wide"),
+        (false, true, Some(w)) => format!("the forest's, {w} wide"),
+        // A frame shown again keeps its sides: no change worth a line.
+        (false, false, Some(_)) => return,
+        (true, _, None) | (false, true, None) => format!(
+            "the original's: no room (view {} wide, output {:?}, buffer {} for {}+{})",
+            width(),
+            rc_platform::render::output_size(),
+            m.ld32(PITCH),
+            m.ld32(VIEW_X),
+            W
+        ),
+        (false, false, None) => {
+            let known = !FOREST.lock().expect("forest").is_empty();
+            let (at, differ) = *LAST_OTHER.lock().expect("trace");
+            format!(
+                "the original's: no scene, forest {} (last other background at {at:#x}, {differ} \
+                 pixels apart)",
+                if known { "known" } else { "not loaded" }
+            )
+        }
+    };
+    static LINES: AtomicU32 = AtomicU32::new(0);
+    let mut last = LAST_LINE.lock().expect("trace");
+    if *last != kind && LINES.fetch_add(1, Ordering::Relaxed) < 300 {
+        rc_runtime::log!("[wide] frame {}: {kind}", rc_platform::frame_number());
+        *last = kind;
+    }
 }
 
 /// The forest's picture as loaded (its 320 × 200 pixels; empty before): a background copied
@@ -383,6 +424,9 @@ fn picture_background(c: &mut Cpu) {
         c.mem().read(c.r[ESI], &mut px);
         if *px == *forest {
             FOREST_DRAWN.store(true, Ordering::Relaxed);
+        } else {
+            let differ = px.iter().zip(forest.iter()).filter(|(a, b)| a != b).count();
+            *LAST_OTHER.lock().expect("trace") = (c.r[ESI], differ);
         }
     }
     drop(forest);

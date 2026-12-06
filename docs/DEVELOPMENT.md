@@ -162,7 +162,8 @@ level: the game loads its font in levels only, so the label is shown from the fi
   `SDLActivity` from its Java source, `android/AndroidManifest.xml`, the launcher icon drawn by
   `recomp icon`); `recomp template --system android --shell OUT.apk` makes the template, whose packages are
   signed APKs with the code and the game's files as assets, unpacked into the app's storage on the first start
-  (`platform/src/android.rs`; its log in `files/log.txt`). Needs the Android SDK (`ANDROID_HOME`, default
+  (`platform/src/android.rs`; its log in `Android/data/io.github.gamerecomp.asterixobelixrecomp/files/log.txt`
+  on the shared storage, readable over USB, with the wide view's decisions as `[wide]` lines). Needs the Android SDK (`ANDROID_HOME`, default
   `~/Android/Sdk`), the NDK, a JDK, CMake and zip. Check a package with `apksigner verify` and
   `aapt2 dump badging`.
 - **iOS**: `cargo build --profile dist -p asterix --target aarch64-apple-ios` on a Mac, then

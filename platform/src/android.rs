@@ -26,17 +26,36 @@ pub fn internal_dir() -> Option<PathBuf> {
     Some(PathBuf::from(s))
 }
 
-/// Started from the launcher, stderr goes nowhere: it goes to `log.txt` in the app's storage
-/// (readable with `adb shell run-as io.github.gamerecomp.asterixobelixrecomp cat files/log.txt`).
+/// The app's folder on the shared storage (`Android/data/<package>/files/`), which a computer
+/// connected by USB can read (no permission needed for the app itself).
+pub fn external_dir() -> Option<PathBuf> {
+    // SAFETY: SDL returns a NUL-terminated path it owns (or null).
+    let p = unsafe { sdl3::sys::system::SDL_GetAndroidExternalStoragePath() };
+    if p.is_null() {
+        return None;
+    }
+    // SAFETY: checked for null; SDL keeps the string.
+    let s = unsafe { CStr::from_ptr(p) }.to_string_lossy().into_owned();
+    Some(PathBuf::from(s))
+}
+
+/// Started from the launcher, stderr goes nowhere: it goes to `log.txt` in the app's folder on
+/// the shared storage, readable over USB (`Android/data/io.github.gamerecomp.asterixobelixrecomp/
+/// files/log.txt`), else in its own storage (`adb shell run-as … cat files/log.txt`, a
+/// debuggable build only).
 pub fn log_to_file() {
     use std::os::fd::IntoRawFd;
     unsafe extern "C" {
         fn dup2(old: c_int, new: c_int) -> c_int;
     }
-    let Some(dir) = internal_dir() else {
+    let dirs = [external_dir(), internal_dir()];
+    let Some(dir) = dirs
+        .into_iter()
+        .flatten()
+        .find(|d| std::fs::create_dir_all(d).is_ok())
+    else {
         return;
     };
-    let _ = std::fs::create_dir_all(&dir);
     if let Ok(f) = std::fs::File::create(dir.join("log.txt")) {
         let fd = f.into_raw_fd();
         // SAFETY: both descriptors are open; stderr now writes to the file (which stays open).
