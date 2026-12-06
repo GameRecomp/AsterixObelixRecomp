@@ -49,6 +49,14 @@ const LOAD_PICTURE: u32 = 0x0040_9882;
 const PICTURE_BACKGROUND: u32 = 0x0041_7412;
 /// The forest's picture: the boar's run before the main menu, and the main menu.
 const FOREST_FILE: &str = "intro2.lbm";
+/// The second display list (its entries and count), and how its drawer works through it: the
+/// next entry, the entries left, the depth to draw to (2000: all, as the boar's loop has it).
+const LIST1: u32 = 0x0042_f3fc;
+const LIST1_COUNT: u32 = 0x0042_dff4;
+const LIST1_AT: u32 = 0x0042_d2f4;
+const LIST1_LEFT: u32 = 0x0042_d2f8;
+const LIST1_DEPTH: u32 = 0x0042_d2f0;
+const LIST1_ALL: u32 = 0x7d0;
 /// The display lists' drawers (in the order the game calls them), the last of them hooked.
 const LIST_DRAWERS: [u32; 3] = [0x0040_dded, 0x0040_de28, 0x0040_de77];
 /// Lays out a background plane's rows for the picture (`ecx` its table of 26 rows: the 8-pixel
@@ -287,6 +295,9 @@ fn upload(c: &mut Cpu) {
     } else if forest {
         // The forest's screens (the boar's run, the main menu): as wide as the level's.
         LISTS_DRAWN.store(lists, Ordering::Relaxed);
+        if lists {
+            note_standing(c.mem());
+        }
         let fl = forest_layout(c.mem());
         let s = fl.map(|l| (l, forest_sides(c, l)));
         LISTS_DRAWN.store(false, Ordering::Relaxed);
@@ -377,6 +388,60 @@ fn lists_drawn(c: &mut Cpu) {
     call_original(c, LIST_DRAWERS[2]);
 }
 
+/// The display lists' entries (20 bytes: x, y, sprite, set, depth) and counts.
+const LISTS: [(u32, u32); 3] = [
+    (0x0042_dffc, 0x0042_dff0),
+    (LIST1, LIST1_COUNT),
+    (0x0043_07fc, 0x0042_dff8),
+];
+/// Frames a sprite stands in one place beside the picture before it counts as parked.
+const PARKED: u32 = 10;
+
+/// The forest's sprites as they stood (list, set, x, y) and for how many frames.
+static STANDING: Mutex<Vec<(Spot, u32)>> = Mutex::new(Vec::new());
+
+/// Where a sprite stands: its list, its set, x and y.
+type Spot = (usize, u32, i32, i32);
+
+/// Count how long each of the frame's sprites has stood where it is (once a frame).
+fn note_standing(m: Mem) {
+    let mut standing = STANDING.lock().expect("standing");
+    let mut now = Vec::new();
+    for (l, &(at, count)) in LISTS.iter().enumerate() {
+        for i in 0..m.ld32(count).min(256) {
+            let e = at + 20 * i;
+            let key = (
+                l,
+                m.ld32(e + 12) & 0x3fff_ffff,
+                m.ld32(e) as i32,
+                m.ld32(e + 4) as i32,
+            );
+            let n = standing.iter().find(|(k, _)| *k == key).map_or(0, |s| s.1);
+            now.push((key, n + 1));
+        }
+    }
+    *standing = now;
+}
+
+/// The frame's sprites beside the picture that have stood still a while, moved out of the
+/// lists' reach for the side drawings (the game's state is put back after them).
+fn hide_parked(m: Mem) {
+    let standing = STANDING.lock().expect("standing");
+    for (l, &(at, count)) in LISTS.iter().enumerate() {
+        for i in 0..m.ld32(count).min(256) {
+            let e = at + 20 * i;
+            let (x, y) = (m.ld32(e) as i32, m.ld32(e + 4) as i32);
+            // On the screen: the lists' drawers add 8 (the camera is 0 here).
+            let beside = !(0..W as i32).contains(&(x + 8));
+            let key = (l, m.ld32(e + 12) & 0x3fff_ffff, x, y);
+            let still = standing.iter().any(|(k, n)| *k == key && *n >= PARKED);
+            if beside && still {
+                m.st32(e, (-30_000i32) as u32);
+            }
+        }
+    }
+}
+
 /// The forest's screens: the view as wide as it is, the picture in its middle.
 fn forest_layout(m: Mem) -> Option<Layout> {
     let wide = width();
@@ -447,8 +512,16 @@ fn forest_sides(c: &mut Cpu, l: Layout) -> Sides {
             m.write(buf + (vy + y) * pitch + vx, &row);
         }
         if lists {
-            // The sprites at their places (the lists' drawers place them by the camera).
+            // Sprites parked beside the picture (done with, walking on the spot where the
+            // original does not show them) are moved out of the way.
+            hide_parked(c.mem());
+            // The sprites at their places (the lists' drawers place them by the camera). The
+            // second list's drawer works through it by a pointer and a count, which the loop
+            // sets up before it draws (as the boar's loop does): set up again.
             m.st32(CAMERA_X, from as u32);
+            m.st32(LIST1_AT, LIST1);
+            m.st32(LIST1_LEFT, m.ld32(LIST1_COUNT));
+            m.st32(LIST1_DEPTH, LIST1_ALL);
             for d in LIST_DRAWERS {
                 call_guest(c, d, &[]);
             }

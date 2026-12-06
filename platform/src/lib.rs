@@ -590,7 +590,9 @@ pub fn with_latest_frame<R>(f: impl FnOnce(&Frame) -> R) -> R {
     f(&FRAME.lock().expect("frame"))
 }
 
-/// `RC_SCREENSHOT=path` with `RC_SCREENSHOT_FRAME=n` (default 1): frame `n` as a PPM file.
+/// `RC_SCREENSHOT=path` with `RC_SCREENSHOT_FRAME=n` (default 1): frame `n` as a PPM file;
+/// with `RC_SCREENSHOT_COUNT=k` the `k` frames from `n` on, `path` with `-0`, `-1`, … before
+/// its extension (a series, to see what changes from frame to frame).
 fn screenshot_if_asked(n: u64) {
     let Ok(path) = std::env::var("RC_SCREENSHOT") else {
         return;
@@ -599,9 +601,21 @@ fn screenshot_if_asked(n: u64) {
         .ok()
         .and_then(|v| v.parse().ok())
         .unwrap_or(1);
-    if n != want {
+    let count: u64 = std::env::var("RC_SCREENSHOT_COUNT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    if n < want || n >= want + count.max(1) {
         return;
     }
+    let path = if count == 0 {
+        path
+    } else {
+        match path.rsplit_once('.') {
+            Some((stem, ext)) => format!("{stem}-{}.{ext}", n - want),
+            None => format!("{path}-{}", n - want),
+        }
+    };
     let f = latest_frame();
     let mut out = format!("P6\n{} {}\n255\n", f.width, f.height).into_bytes();
     for px in f.rgba.as_chunks::<4>().0 {
