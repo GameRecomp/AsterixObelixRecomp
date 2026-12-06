@@ -77,7 +77,8 @@ start): `language` (`system` or `en`, `fr`, `de`, …), `fullscreen` (`yes`/`no`
 else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`, where there is neither on the
 CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser by WebGL2
 (`web/omniscale.js`)),
-`fps` (30, 60, 90, 120, 0 for no limit), `show_fps` (`yes`/`no`: the frame rate in the window's top right
+`widescreen` (`off`, `16:9`, `21:9` or `window`: in a level the view wider than the original's 320 × 200, the
+level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (30, 60, 90, 120, 0 for no limit), `show_fps` (`yes`/`no`: the frame rate in the window's top right
 corner, drawn by the window over the scaled picture, `platform/src/hud.rs`; in the browser by the page), `music_volume` and `effects_volume` (0–100). `--language` and
 `RC_LANGUAGE` take precedence. The pause menu's OPTIONS page (Esc in a level) changes all but the language
 and writes the file at once (`games/asterix/src/patches.rs`).

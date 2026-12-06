@@ -36,6 +36,8 @@ The game logic is the original's; around it the program adds options of its own:
   right corner, and the game's difficulty (easy, medium, hard; otherwise only in its Windows settings
   dialog). They are kept in `AsterixObelixRecomp.cfg` in the user directory, the difficulty in the game's
   registry.
+- **Widescreen**: in a level the view 16:9, 21:9 or as wide as the window, the level going on beside the original
+  picture (which stays as it was, the status bar in it); menus keep their proportions. Off by default.
 - **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
 - **Gamepads** as the game's joystick (South jumps, East punches, West runs).
 - **The music** played by a SoundFont's instruments (as Windows' General MIDI synthesizer played it).

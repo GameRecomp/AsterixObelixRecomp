@@ -182,6 +182,12 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       would); the frame rate shown in the window's top right corner (`show_fps`), natively over the scaled
       picture in a font of its own, in the browser by the page; the page's list scrolls once it outgrows the
       screen (seven entries above BACK fit)
+- [x] Widescreen (`widescreen = off | 16:9 | 21:9 | window`, on the OPTIONS page too), as the Wario Land
+      projects' wider views: in a level the scene drawn again with the camera moved left and right, the game's
+      data and buffer put back after (the original picture in the middle pixel for pixel the same), kept
+      within the level, menus at their proportions; natively and in the browser (the same frames)
+- [ ] Widescreen: objects alive as far as the view reaches, should some appear only at the original view's edge;
+      the pause menu in the view's middle at a level's sides
 - [ ] The game's other settings (its property sheet: keys, joystick buttons) offered too
 - [ ] Further improvements decided one by one (decision log), each an option with the original as one choice
 
@@ -340,6 +346,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | A function called through a table makes its entries functions | Watcom's state handlers: called, and also reached by a jump through the same table |
 | 2026-12-06 | OPTIONS in the pause menu, drawn by the game's own routines in its font and language | the maintainer's request; it looks and works as the game's menus; the hook replaces the menu routine and calls the game's drawing, input and music routines |
 | 2026-12-06 | Portuguese "AJUSTES" for options | the font has no Õ for "OPÇÕES" |
+| 2026-12-06 | Widescreen by drawing the scene again beside the original, the game's state put back | as the Wario Land projects: the original picture unchanged, the game's state only read; the game's own drawing routines draw the sides (its planes, tiles and objects as they are), where making it draw a wider buffer would mean changing every routine that assumes 320 or 336; off by default, the original's look first |
 | 2026-12-06 | OpenGL (3.3 core, ES 3.0) for OmniScale's shader where SDL's GPU renderer has no Vulkan or Metal | the maintainer's request; SDL's own OpenGL renderer takes no custom shaders, so with OpenGL the window is drawn by our code (glow, pure Rust bindings), the shader's GLSL used as it is; chosen before the window opens (`SDL_GPUSupportsShaderFormats`), as an OpenGL window must be made as one |
 | 2026-12-06 | OmniScale as one shader on every GPU (SDL's GPU renderer natively, WebGL2 in the browser), the CPU where there is no Vulkan or Metal | the maintainer's choice; SDL 3.4 runs custom shaders only on its GPU renderer; naga (pure Rust) translates GLSL to SPIR-V and MSL, Direct3D's DXIL would need Microsoft's compiler, so the renderer asks SDL for Vulkan or Metal (Windows gets Vulkan); exact window size on the CPU too, cheaper than the whole-factor version thanks to decisions cached per half row of texels |
 | 2026-12-06 | (superseded by the line above) OmniScale on the CPU natively, as a WebGL2 shader in the browser | the maintainer's request for every system; CPU code runs on all of SDL's (Android, the Switch included) without a shader per graphics API; the browser's player has one thread, too few for the CPU version, and SameBoy's OmniScale is a GLSL shader in the first place |

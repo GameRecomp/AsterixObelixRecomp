@@ -98,6 +98,28 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
 - Music: 23 standard MIDI files, played through MCI (`mciSendStringA`). Plan: a SoundFont synthesizer as in
   WarioLand3Recomp (`rustysynth`).
 
+## The picture and the camera
+
+- **The frame**: the game draws into an 8-bit buffer of its own (address at `0x42ab14`, pitch `0x42ab18`, height
+  `0x42ab1c`; in a level 336 pixels wide, the 320 × 200 view at (8, 8), `0x42ab04`/`0x42ab08`: an 8-pixel border
+  for clipping). `0x402bc5` (called by the frame's routine `0x40906a` through `0x402b55`) locks the 320 × 200
+  offscreen surface, converts the view through the palette (`0x4459ec`, four bytes an entry) and blits it to the
+  primary surface.
+- **A level's picture** (`0x40d136`, the pause menu calls it too): palette cycling (`0x40e1a3`) and tile animation
+  (`0x40e236`), both stepping their timers each time it runs; the buffer cleared; two background planes
+  (`0x40d354`: rows of 8 pixels, each scrolled by `camera x × a factor >> 8` in a ring of 64 cells, a wave table
+  nudged each time); the tile layers and objects (`0x40d979`, `0x40de77`, `0x40d932`, `0x40d8a6`, `0x40de28`,
+  `0x40dded`, a level's extras `0x40d2bc`), all at the camera; the status bar last (`0x40d4e7`), then two
+  overlays drawn at the camera when their flags are set (`0x40d836`, `0x40d7d2`).
+- **The camera**: x at `0x431c04`, y at `0x431c08`, eased each step (`0x40d079`) towards a target
+  (`0x431bfc`/`0x431c00`) that follows the player and is held within the level: x in
+  `[0, 8 × [0x42c7b8] − 320]`, y in `[0, 8 × [0x42c7c0] − 200]` (the level's size in 8-pixel cells).
+- **The wide view** (`games/asterix/src/wide.rs`) draws the scene again with the camera moved by the view's extra
+  width and restores the data segment (`0x427000`–`0x44b200`) and the buffer after; the frames' middles equal the
+  original's pixel for pixel over a scripted run (walking, a jump, a punch), natively and in the browser.
+  Objects beyond the original view are drawn where the game keeps them **(open: whether some appear only as the
+  original view reaches them)**.
+
 ## The pause menu and the font
 
 - **The pause menu** (`0x40eafb`) runs when the Esc key's state (`0x42ab97`, the key-state byte of scan code 1
