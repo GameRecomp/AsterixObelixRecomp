@@ -26,7 +26,9 @@
 //! | `rc_output(w, h)` | the size the page shows the picture at |
 //!
 //! | `rc_rumble() -> n` | the gamepads' rumble now, 0 to 1000 |
-//! | `rc_finger(id, phase, x, y) -> taken`, `rc_touch_used(on)` | the on-screen controls |
+//! | `rc_touch_screen(w, h)`, `rc_finger(id, phase, x, y) -> taken`, `rc_touch_used(on)` | the on-screen controls, on the page |
+//! | `rc_touch_key() -> u32`, `rc_touch_picture() -> ptr` | their layer (RGBA of the page's size) when it changed |
+//! | `rc_fps_picture_key()`, `rc_fps_picture_size()`, `rc_fps_picture()` | the frame rate's label in the game's font |
 //!
 //! The player's other exports (`rc_pad_style`, `rc_hardware_cursor`) belong to TechnoMage's
 //! options and do nothing here.
@@ -57,6 +59,10 @@ mod developer;
 mod smooth;
 
 #[cfg(target_family = "wasm")]
+#[path = "../../asterix/src/label.rs"]
+mod label;
+
+#[cfg(target_family = "wasm")]
 mod web {
     use rc_platform::Input;
     use rc_runtime::host;
@@ -72,14 +78,7 @@ mod web {
     }
 
     fn present(f: &rc_platform::Frame) {
-        // The on-screen controls drawn over the frame, in its pixels.
-        rc_platform::touch::set_frame(f.width, f.height);
-        if let Some(over) = rc_platform::touch::overlay(f.width, f.height) {
-            let mut rgba = f.rgba.clone();
-            rc_platform::touch::blend(&mut rgba, &over);
-            // SAFETY: the pixels are valid for the call.
-            return unsafe { present_js(rgba.as_ptr(), f.width, f.height) };
-        }
+        // The on-screen controls are the page's layer over everything (`rc_touch_picture`).
         // SAFETY: the frame's pixels are valid for the call.
         unsafe { present_js(f.rgba.as_ptr(), f.width, f.height) }
     }
@@ -284,14 +283,59 @@ mod web {
 
     // Options of TechnoMage's the player still calls: nothing to do here.
 
-    /// A finger (phase 0 down, 1 moved, 2 lifted) at (x, y) of the picture, in ten-thousandths
-    /// of its width and height: 1 when the on-screen controls took it.
+    /// The page's size in CSS pixels: the on-screen controls are laid out on it (in the bars
+    /// beside or below the picture too).
+    #[no_mangle]
+    pub extern "C" fn rc_touch_screen(width: u32, height: u32) {
+        rc_platform::touch::set_frame(width.max(1), height.max(1));
+    }
+
+    /// A finger (phase 0 down, 1 moved, 2 lifted) at (x, y) of the page, in ten-thousandths of
+    /// its width and height: 1 when the on-screen controls took it.
     #[no_mangle]
     pub extern "C" fn rc_finger(id: u32, phase: u32, x: i32, y: i32) -> u32 {
-        let (fw, fh) = rc_platform::with_latest_frame(|f| (f.width.max(1), f.height.max(1)));
-        let fx = x as f32 * fw as f32 / 10_000.0;
-        let fy = y as f32 * fh as f32 / 10_000.0;
+        let (w, h) = rc_platform::touch::screen();
+        let fx = x as f32 * w as f32 / 10_000.0;
+        let fy = y as f32 * h as f32 / 10_000.0;
         u32::from(rc_platform::touch::finger(u64::from(id), phase, fx, fy))
+    }
+
+    /// What the controls' layer shows now (0: hidden); it changes when they do.
+    #[no_mangle]
+    pub extern "C" fn rc_touch_key() -> u32 {
+        let (w, h) = rc_platform::touch::screen();
+        rc_platform::touch::overlay_key(w, h).map_or(0, |k| (k ^ (k >> 32)) as u32 | 1)
+    }
+
+    /// The controls' layer: RGBA of the page's size (`rc_touch_screen`), straight alpha.
+    #[no_mangle]
+    pub extern "C" fn rc_touch_picture() -> *const u8 {
+        static PICTURE: std::sync::Mutex<Vec<u8>> = std::sync::Mutex::new(Vec::new());
+        let (w, h) = rc_platform::touch::screen();
+        let mut p = PICTURE.lock().expect("touch");
+        *p = rc_platform::touch::overlay(w, h).unwrap_or_default();
+        p.as_ptr()
+    }
+
+    /// The frame rate's label in the game's font: its number (0: none), its size
+    /// (`width << 16 | height`) and its RGBA.
+    #[no_mangle]
+    pub extern "C" fn rc_fps_picture_key() -> u32 {
+        rc_platform::hud::picture().map_or(0, |p| p.3 as u32)
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_fps_picture_size() -> u32 {
+        rc_platform::hud::picture().map_or(0, |p| (p.1 << 16) | p.2)
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_fps_picture() -> *const u8 {
+        static PICTURE: std::sync::Mutex<Option<std::sync::Arc<Vec<u8>>>> =
+            std::sync::Mutex::new(None);
+        let mut p = PICTURE.lock().expect("label");
+        *p = rc_platform::hud::picture().map(|p| p.0);
+        p.as_ref().map_or(std::ptr::null(), |v| v.as_ptr())
     }
 
     /// The mouse was used (0: the on-screen controls hide, as `auto` has it).

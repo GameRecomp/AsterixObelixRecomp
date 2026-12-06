@@ -318,6 +318,17 @@ fn draw(c: &mut Cpu, line: u32, x: u32, y: u32, text: &[u8]) {
     draw_at(c, x, y, p);
 }
 
+/// `text` in the font's codes.
+pub(crate) fn encode(text: &str) -> Vec<u8> {
+    font::encode(text)
+}
+
+/// Draw `text` (font codes) at (`x`, `y`) of the view, in the last line buffer (the frame
+/// rate's label).
+pub(crate) fn draw_text(c: &mut Cpu, x: u32, y: u32, text: &[u8]) {
+    draw(c, LINES - 1, x, y, text);
+}
+
 /// Draw the string at guest address `p`.
 fn draw_at(c: &mut Cpu, x: u32, y: u32, p: u32) {
     if c.mem().ld8(p) == 0 {

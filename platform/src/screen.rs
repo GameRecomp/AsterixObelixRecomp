@@ -31,6 +31,15 @@ pub enum Draw {
     OmniScale,
 }
 
+/// The pictures over the game's: each its own texture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over {
+    /// The frame rate's label.
+    Label = 0,
+    /// The on-screen controls, over the whole window.
+    Touch = 1,
+}
+
 pub enum Screen {
     Renderer(RendererScreen),
     // Boxed: glow's table of GL's functions is large.
@@ -140,18 +149,21 @@ impl Screen {
         }
     }
 
-    /// A small picture (RGBA, straight alpha, `w × h`) over what is drawn, into `dst`, pixel for
-    /// pixel or enlarged by whole pixels: the frame rate's label.
+    /// A picture (RGBA, straight alpha, `w × h`) over what is drawn, into `dst`, pixel for pixel
+    /// or enlarged by whole pixels, in its own `slot`: uploaded only when `key` (its content)
+    /// changes, so a picture that stays the same costs only its drawing.
     pub fn draw_over(
         &mut self,
+        slot: Over,
         pixels: &[u8],
+        key: u64,
         (w, h): (u32, u32),
         dst: FRect,
     ) -> Result<(), String> {
         match self {
-            Screen::Renderer(s) => s.draw_over(pixels, (w, h), dst),
+            Screen::Renderer(s) => s.draw_over(slot, pixels, key, (w, h), dst),
             Screen::Gl(s) => {
-                s.draw_over(pixels, (w, h), dst);
+                s.draw_over(slot, pixels, key, (w, h), dst);
                 Ok(())
             }
         }
@@ -179,14 +191,17 @@ impl Screen {
     }
 }
 
+/// A picture over the game's: its texture, size and content key.
+type OverTexture = (Texture<'static>, (u32, u32), u64);
+
 /// An SDL renderer: the GPU renderer (with OmniScale's shader) or SDL's usual one.
 pub struct RendererScreen {
     canvas: WindowCanvas,
     // One for the program's life (a texture borrows its creator).
     creator: &'static TextureCreator<WindowContext>,
     texture: Option<(Texture<'static>, (u32, u32))>,
-    /// The label over the picture ([`Screen::draw_over`]).
-    over: Option<(Texture<'static>, (u32, u32))>,
+    /// The pictures over the game's ([`Screen::draw_over`]): texture, size and content key.
+    over: [Option<OverTexture>; 2],
     omniscale: Option<gpu::OmniScale>,
 }
 
@@ -197,7 +212,7 @@ impl RendererScreen {
             canvas,
             creator,
             texture: None,
-            over: None,
+            over: [None, None],
             omniscale,
         }
     }
@@ -235,20 +250,33 @@ impl RendererScreen {
 }
 
 impl RendererScreen {
-    fn draw_over(&mut self, pixels: &[u8], size: (u32, u32), dst: FRect) -> Result<(), String> {
+    fn draw_over(
+        &mut self,
+        slot: Over,
+        pixels: &[u8],
+        key: u64,
+        size: (u32, u32),
+        dst: FRect,
+    ) -> Result<(), String> {
         let e = |x: &dyn std::fmt::Display| x.to_string();
-        if self.over.as_ref().is_none_or(|t| t.1 != size) {
+        let over = &mut self.over[slot as usize];
+        if over.as_ref().is_none_or(|t| t.1 != size) {
             let mut t = self
                 .creator
                 .create_texture_streaming(PixelFormat::RGBA32, size.0, size.1)
                 .map_err(|x| e(&x))?;
             t.set_blend_mode(sdl3::render::BlendMode::Blend);
             t.set_scale_mode(ScaleMode::Nearest);
-            self.over = Some((t, size));
+            t.update(None, pixels, size.0 as usize * 4)
+                .map_err(|x| e(&x))?;
+            *over = Some((t, size, key));
         }
-        let (t, _) = self.over.as_mut().expect("texture");
-        t.update(None, pixels, size.0 as usize * 4)
-            .map_err(|x| e(&x))?;
+        let (t, _, k) = over.as_mut().expect("texture");
+        if *k != key {
+            t.update(None, pixels, size.0 as usize * 4)
+                .map_err(|x| e(&x))?;
+            *k = key;
+        }
         self.canvas.copy(t, None, dst).map_err(|x| e(&x))
     }
 }
@@ -262,8 +290,8 @@ pub struct GlScreen {
     vao: glow::VertexArray,
     texture: glow::Texture,
     size: (u32, u32),
-    /// The label over the picture ([`Screen::draw_over`]).
-    over: glow::Texture,
+    /// The pictures over the game's ([`Screen::draw_over`]), each its size and content key.
+    over: [(glow::Texture, (u32, u32), u64); 2],
     plain: Program,
     omniscale: Option<Program>,
 }
@@ -352,11 +380,14 @@ impl GlScreen {
                 gl.create_vertex_array(),
                 gl.create_texture(),
                 gl.create_texture(),
+                gl.create_texture(),
             )
         };
         let (vao, texture, over) = match made {
-            (Ok(v), Ok(t), Ok(o)) => (v, t, o),
-            (Err(x), _, _) | (_, Err(x), _) | (_, _, Err(x)) => return Err((window, x)),
+            (Ok(v), Ok(t), Ok(o), Ok(p)) => (v, t, [(o, (0, 0), 0), (p, (0, 0), 0)]),
+            (Err(x), _, _, _) | (_, Err(x), _, _) | (_, _, Err(x), _) | (_, _, _, Err(x)) => {
+                return Err((window, x));
+            }
         };
         eprintln!(
             "SDL: OpenGL{} {}.{}{}",
@@ -448,27 +479,32 @@ impl GlScreen {
         }
     }
 
-    fn draw_over(&mut self, pixels: &[u8], (w, h): (u32, u32), dst: FRect) {
+    fn draw_over(&mut self, slot: Over, pixels: &[u8], key: u64, (w, h): (u32, u32), dst: FRect) {
         let gl = &self.gl;
         let (_, oh) = self.window.size_in_pixels();
         let (x, y) = (dst.x.round() as i32, dst.y.round() as i32);
         let (dw, dh) = (dst.w.round() as i32, dst.h.round() as i32);
+        let (texture, size, k) = &mut self.over[slot as usize];
+        let upload = *size != (w, h) || *k != key;
+        (*size, *k) = ((w, h), key);
         // SAFETY: the context is current on this thread; `pixels` holds `w × h` RGBA pixels.
         unsafe {
             gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.over));
-            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-            gl.tex_image_2d(
-                glow::TEXTURE_2D,
-                0,
-                glow::RGBA8 as i32,
-                w as i32,
-                h as i32,
-                0,
-                glow::RGBA,
-                glow::UNSIGNED_BYTE,
-                glow::PixelUnpackData::Slice(Some(pixels)),
-            );
+            gl.bind_texture(glow::TEXTURE_2D, Some(*texture));
+            if upload {
+                gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+                gl.tex_image_2d(
+                    glow::TEXTURE_2D,
+                    0,
+                    glow::RGBA8 as i32,
+                    w as i32,
+                    h as i32,
+                    0,
+                    glow::RGBA,
+                    glow::UNSIGNED_BYTE,
+                    glow::PixelUnpackData::Slice(Some(pixels)),
+                );
+            }
             for (p, v) in [
                 (glow::TEXTURE_MIN_FILTER, glow::NEAREST),
                 (glow::TEXTURE_MAG_FILTER, glow::NEAREST),

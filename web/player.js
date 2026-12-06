@@ -192,6 +192,29 @@ export async function run({ runtime, code, fs, present, presentCanvas, pointer, 
     cursor: (x, y) => ex.rc_cursor(x, y),
     /* A finger (phase 0 down, 1 moved, 2 lifted): true when the game's touch layout took it. */
     finger: (id, phase, x, y) => ex.rc_finger(id, phase, x, y) !== 0,
+    // The on-screen controls are laid out on the page (CSS pixels); their layer's RGBA when it
+    // changed (key 0: hidden).
+    touchScreen: (w, h) => ex.rc_touch_screen && ex.rc_touch_screen(w, h),
+    touchKey: () => (ex.rc_touch_key ? ex.rc_touch_key() : 0),
+    // (The picture made first: making it may grow the memory, whose old buffer is then gone.)
+    touchPicture: (w, h) => {
+      const at = ex.rc_touch_picture();
+      return new Uint8ClampedArray(ex.memory.buffer, at, w * h * 4);
+    },
+    // The frame rate's label in the game's font (key 0: none).
+    fpsPicture: () => {
+      const key = ex.rc_fps_picture_key ? ex.rc_fps_picture_key() : 0;
+      if (!key) return null;
+      const size = ex.rc_fps_picture_size();
+      const [w, h] = [size >>> 16, size & 0xffff];
+      return {
+        key, w, h,
+        rgba: () => {
+          const at = ex.rc_fps_picture();
+          return new Uint8ClampedArray(ex.memory.buffer, at, w * h * 4);
+        },
+      };
+    },
     touchUsed: (on) => ex.rc_touch_used(on ? 1 : 0),
     pad: (buttons, x, y) => ex.rc_pad(buttons, x, y),
     rumble: () => ex.rc_rumble() / 1000,

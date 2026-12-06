@@ -80,13 +80,15 @@ CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser 
 `widescreen` (`window`, the default, `16:9`, `21:9` or `off`: in a level the view wider than the original's
 320 × 200, the level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (`vsync`, the default: a frame as the display shows one, the window telling the game when it has; 30, 60,
 90, 120, 0 for no limit), `interpolate` (`yes`, the default: smooth motion, the level drawn between the game's
-logic steps, `games/asterix/src/smooth.rs`; `no` as the original), `show_fps` (`yes`/`no`: the frame rate in the window's top right
-corner, drawn by the window over the scaled picture, `platform/src/hud.rs`; in the browser by the page), `music_volume` and `effects_volume` (0–100),
+logic steps, `games/asterix/src/smooth.rs`; `no` as the original), `show_fps` (`yes`/`no`: the frame rate in the window's top right corner, over the scaled picture, in the game's
+font: its letters drawn once by the game a second into a level, `games/asterix/src/label.rs`, the label made from
+them; before that in a font of its own, `platform/src/hud.rs`; in the browser by the page), `music_volume` and `effects_volume` (0–100),
 `fast_forward` (`yes`: four times as fast while Tab or a gamepad's right trigger is held; `rc_platform::controls`,
 guest time faster in `rc_runtime::clock`), `rewind` (`no`: with `yes`, Backspace or the left trigger goes back
 frame by frame in a level; `games/asterix/src/frame.rs` keeps the game's state each frame with
 `rc_runtime::rewind`, about 2 KiB a frame, 64 MiB at most), `rumble` (`yes`: a gamepad rumbles when a player
-is hit or loses a life), `touch` (`auto`, `on`, `off`: the on-screen controls, `platform/src/touch.rs`) and
+is hit or loses a life), `touch` (`auto`, `on`, `off`: the on-screen controls, `platform/src/touch.rs`, laid out on the whole window or page:
+in the bars beside or below the picture where there are some) and
 `developer` (`no`: with `yes` the game's own debug menu, F1 in a level, and the OPTIONS page's LEVEL, LIVES
 and INVINCIBLE; `games/asterix/src/developer.rs`). `--language` and `RC_LANGUAGE` take precedence. The pause
 menu's OPTIONS page (Esc in a level) changes all but the language and writes the file at once
@@ -109,7 +111,7 @@ OPTIONS page's DIFFICULTY is the game's, written there (the key made if the game
 | `RC_PROFILE` | the profile's CSV file (`RC_TRACE=profile`) |
 | `RC_CLOCK=virtual` | a virtual clock that moves one frame per flip (repeatable scripted runs); the frame limit is off, so such a run goes as fast as it can |
 | `RC_FRAMES=n` | end after `n` frames |
-| `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, `backspace`, arrows, `f1`…`f4`, `f11`, `f12`; `a-b:key` held from `a` to `b`, `a-b:key+` with the system's repeats; `fullscreen`; `a-b:ff` and `a-b:rewind` hold fast forward and rewind; `a-b:finger@x,y` a finger on the on-screen controls at (x, y) of the frame) |
+| `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, `backspace`, arrows, `f1`…`f4`, `f11`, `f12`; `a-b:key` held from `a` to `b`, `a-b:key+` with the system's repeats; `fullscreen`; `a-b:ff` and `a-b:rewind` hold fast forward and rewind; `a-b:finger@x,y` a finger on the on-screen controls at (x, y) of the screen they are laid out on: 640 × 400 without a window) |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture |
 | `RC_WINDOW_SHOT=n:file.bmp` | the window's picture as drawn (scaled, OmniScale included) from frame `n` |
 | `RC_TRACE=smooth` | each frame's time, logic step and camera, the game's and as drawn (smooth motion) |

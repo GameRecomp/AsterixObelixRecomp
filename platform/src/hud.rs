@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! The frame rate's label for the window's top right corner (`show_fps`): drawn by the window
 //! over the scaled picture, not into the game's frame (OmniScale would smooth it, and a frame of
-//! doubled pixels would no longer be one). A 5×7 pixel font of its own, white on a dark box,
-//! enlarged by whole pixels where it is shown ([`place`]).
+//! doubled pixels would no longer be one). In the game's own font where the game draws it
+//! ([`set_picture`], enlarged as the game's pixels are); else a 5×7 pixel font of its own, white
+//! on a dark box, enlarged by whole pixels ([`place`]).
 
 /// The glyphs: seven rows of five pixels, the leftmost the highest bit.
 fn glyph(c: char) -> [u8; 7] {
@@ -48,6 +49,33 @@ pub fn label(text: &str) -> (Vec<u8>, u32, u32) {
         }
     }
     (px, w, h)
+}
+
+/// The frame rate's label as the game draws it (in its own font, with transparency), when it
+/// does: shown instead of [`label`]'s. With a number that changes when it changes.
+static PICTURE: std::sync::Mutex<Option<Picture>> = std::sync::Mutex::new(None);
+
+/// A label picture: its RGBA, width, height and number.
+pub type Picture = (std::sync::Arc<Vec<u8>>, u32, u32, u64);
+
+pub fn set_picture(rgba: Vec<u8>, w: u32, h: u32) {
+    let mut p = PICTURE.lock().expect("label");
+    let n = p.as_ref().map_or(1, |p| p.3 + 1);
+    *p = Some((std::sync::Arc::new(rgba), w, h, n));
+}
+
+/// The game's label: its RGBA, size and number.
+pub fn picture() -> Option<Picture> {
+    PICTURE.lock().expect("label").clone()
+}
+
+/// Where the game's label (`w × h` of its pixels) goes in an `output`-sized window whose game
+/// pixels are `scale` window pixels: its top right corner, a little in.
+pub fn place_picture((w, h): (u32, u32), output: (u32, u32), scale: u32) -> (u32, u32, u32, u32) {
+    let k = scale.max(1);
+    let margin = 3 * k;
+    let (pw, ph) = (w * k, h * k);
+    (output.0.saturating_sub(pw + margin), margin, pw, ph)
 }
 
 /// The frame rate's text.

@@ -311,8 +311,30 @@ function setPointer(canvas, rgba, w, h, hx, hy, scaleMilli = 1000) {
    it; updated twice a second. */
 let fpsLabel = null;
 let fpsShown = 0;
+let fpsPicture = null;
+let fpsPictureKey = 0;
 function showFps(fps) {
-  if (fps === null) {
+  // In the game's font where it draws it: a picture, enlarged as the game's pixels are.
+  const pic = fps === null ? null : player.fpsPicture();
+  if (!fpsPicture) {
+    fpsPicture = document.createElement('canvas');
+    fpsPicture.className = 'fps-picture';
+    document.body.appendChild(fpsPicture);
+  }
+  fpsPicture.style.display = pic ? '' : 'none';
+  if (pic) {
+    if (pic.key !== fpsPictureKey) {
+      fpsPictureKey = pic.key;
+      fpsPicture.width = pic.w;
+      fpsPicture.height = pic.h;
+      fpsPicture.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pic.rgba()), pic.w, pic.h), 0, 0);
+    }
+    const k = Math.max(1, Math.floor($('canvas').getBoundingClientRect().height / 200));
+    fpsPicture.style.width = `${pic.w * k}px`;
+    fpsPicture.style.height = `${pic.h * k}px`;
+    fpsPicture.style.top = fpsPicture.style.right = `${3 * k}px`;
+  }
+  if (fps === null || pic) {
     if (fpsLabel) fpsLabel.style.display = 'none';
     return;
   }
@@ -327,6 +349,34 @@ function showFps(fps) {
     fpsShown = now;
     fpsLabel.textContent = `${Math.round(fps)} FPS`;
   }
+}
+
+/* The on-screen controls: a layer over the whole page (in the bars beside or below the picture
+   too), its picture from the game's player when it changed. */
+let touchLayer = null;
+let touchKey = 0;
+function showTouch() {
+  if (!touchLayer) {
+    touchLayer = document.createElement('canvas');
+    touchLayer.className = 'touch-layer';
+    document.body.appendChild(touchLayer);
+  }
+  const [w, h] = [window.innerWidth, window.innerHeight];
+  if (touchLayer.width !== w || touchLayer.height !== h) {
+    touchLayer.width = w;
+    touchLayer.height = h;
+    player.touchScreen(w, h);
+    touchKey = -1;
+  }
+  const key = player.touchKey();
+  if (key === touchKey) return;
+  touchKey = key;
+  const g = touchLayer.getContext('2d');
+  if (!key) {
+    g.clearRect(0, 0, w, h);
+    return;
+  }
+  g.putImageData(new ImageData(new Uint8ClampedArray(player.touchPicture(w, h)), w, h), 0, 0);
 }
 
 function layout() {
@@ -441,31 +491,38 @@ function hookInput(canvas) {
     const y = Math.floor(((e.clientY - r.top) * canvas.height) / r.height);
     return [Math.max(0, Math.min(canvas.width - 1, x)), Math.max(0, Math.min(canvas.height - 1, y))];
   };
-  /* A finger goes to the game's touch layout first (the directional pad, the action, the
-   * buttons while it is played); what it does not take is the mouse, as in its menus. */
+  /* A finger goes to the on-screen controls first, anywhere on the page (they are in the bars
+   * beside or below the picture too); what they do not take is the mouse on the picture, as in
+   * the game's menus. Caught before the picture's own handlers, which do not see a taken one. */
   const fingers = new Set();
   const finger = (e, phase) => {
-    if (e.pointerType !== 'touch') return false;
-    // Where on the picture, in ten-thousandths of its width and height (the canvas shows the
-    // whole frame, at its size or larger).
-    const [x, y] = pos(e);
-    const fx = Math.round((x * 10000) / canvas.width);
-    const fy = Math.round((y * 10000) / canvas.height);
+    if (e.pointerType !== 'touch' || !player) return false;
+    // Where on the page, in ten-thousandths of its width and height.
+    const fx = Math.round((e.clientX * 10000) / window.innerWidth);
+    const fy = Math.round((e.clientY * 10000) / window.innerHeight);
     const taken = player.finger(e.pointerId, phase, fx, fy);
     if (taken && phase === 0) fingers.add(e.pointerId);
     if (phase === 2) fingers.delete(e.pointerId);
     return taken || (phase !== 0 && fingers.has(e.pointerId));
   };
+  const onPage = (phase) => (e) => {
+    if (finger(e, phase)) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  };
+  document.addEventListener('pointerdown', onPage(0), { capture: true, passive: false });
+  document.addEventListener('pointermove', onPage(1), { capture: true, passive: false });
+  document.addEventListener('pointerup', onPage(2), { capture: true, passive: false });
+  document.addEventListener('pointercancel', onPage(2), { capture: true, passive: false });
   canvas.addEventListener('pointermove', (e) => {
     if (!player) return;
-    if (finger(e, 1)) { e.preventDefault(); return; }
     const [x, y] = pos(e);
     player.cursor(x, y);
     player.mouse(Math.round(e.movementX), Math.round(e.movementY));
   });
   const button = (down) => (e) => {
     if (!player || e.button > 2) return;
-    if (finger(e, down ? 0 : 2)) { e.preventDefault(); return; }
     if (down && e.pointerType === 'mouse') player.touchUsed(false);
     const [x, y] = pos(e);
     player.cursor(x, y);
@@ -474,7 +531,7 @@ function hookInput(canvas) {
   };
   canvas.addEventListener('pointerdown', button(true));
   canvas.addEventListener('pointerup', button(false));
-  canvas.addEventListener('pointercancel', (e) => { if (player) finger(e, 2); });
+
   canvas.addEventListener('wheel', (e) => {
     if (!player) return;
     e.preventDefault();
@@ -537,6 +594,7 @@ async function start() {
       env,
       present(rgba, w, h, scale) {
         showFps(player.fps());
+        showTouch();
         // OmniScale: drawn on the GPU at the size the picture is shown in (device pixels), then
         // copied onto the page's canvas.
         if (scale === 2 && omni !== null) {

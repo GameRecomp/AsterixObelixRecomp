@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! The on-screen controls (the setting `touch`: auto, on, off): where they are on a frame of a
-//! given size, which keys the fingers hold, and their picture, drawn over the frame. Independent
-//! of SDL: the window and the browser's player both hand fingers in ([`finger`]) and draw the
-//! picture ([`overlay`]).
+//! The on-screen controls (the setting `touch`: auto, on, off): where they are on the screen,
+//! which keys the fingers hold, and their picture. The screen is the whole window (or the
+//! browser's page), not only the game's picture: where the picture leaves black bars beside or
+//! below it (the original's proportions in a wider window, a phone held upright), the controls
+//! are there, off the game. Independent of SDL: the window and the browser's player both hand
+//! fingers in ([`finger`], in the screen's pixels) and draw the picture over everything
+//! ([`overlay`], again only when [`overlay_key`] changes).
 //!
 //! The controls press the game's own keys, so they work wherever the keyboard does (its menus,
 //! the pause menu, a level): a pad at the bottom left (the arrows), jump (V), punch (B) and run
@@ -160,9 +163,10 @@ pub fn held(controls: &[Control], fingers: &[(f32, f32)]) -> (Vec<(u8, u32)>, bo
 struct State {
     mode: Mode,
     used: bool,
-    /// The frame's size the fingers are in.
+    /// The screen's size (the window's pixels, the page's; 640 × 400, the doubled frame, in
+    /// scripted runs without one): the controls' and the fingers' coordinates.
     frame: (u32, u32),
-    /// The fingers on a control: id → position in the frame.
+    /// The fingers on a control: id → position on the screen.
     fingers: BTreeMap<u64, (f32, f32)>,
     /// The keys held down now.
     keys: Vec<(u8, u32)>,
@@ -200,7 +204,12 @@ pub fn set_used(on: bool) {
     }
 }
 
-/// The frame's size (the controls' coordinates).
+/// The screen's size the controls are laid out on.
+pub fn screen() -> (u32, u32) {
+    STATE.lock().expect("touch").frame
+}
+
+/// The screen's size (the controls' and the fingers' coordinates).
 pub fn set_frame(w: u32, h: u32) {
     STATE.lock().expect("touch").frame = (w.max(1), h.max(1));
 }
@@ -274,7 +283,32 @@ pub fn finger(id: u64, phase: u32, x: f32, y: f32) -> bool {
     taken
 }
 
-/// The controls' picture for a `w` × `h` frame, RGBA with alpha (none when hidden): the
+/// What the controls' picture for a `w` × `h` screen shows now (none when hidden): it changes
+/// with the size and the controls held, so the picture is made again only then.
+pub fn overlay_key(w: u32, h: u32) -> Option<u64> {
+    if !shown() {
+        return None;
+    }
+    let (fingers, keys) = {
+        let s = STATE.lock().expect("touch");
+        (
+            s.fingers.values().copied().collect::<Vec<_>>(),
+            s.keys.clone(),
+        )
+    };
+    let list = controls((w, h));
+    let mut key = 0xcbf2_9ce4_8422_2325u64 ^ (u64::from(w) << 32 | u64::from(h));
+    for (i, c) in list.iter().enumerate() {
+        let on = fingers
+            .iter()
+            .any(|&(x, y)| hit(&list, x, y).is_some_and(|h| h == c))
+            || matches!(c.action, Action::Key(s, v) if keys.contains(&(s, v)));
+        key = (key ^ (i as u64 * 2 + u64::from(on))).wrapping_mul(0x0100_0000_01b3);
+    }
+    Some(key | 1)
+}
+
+/// The controls' picture for a `w` × `h` screen, RGBA with alpha (none when hidden): the
 /// controls held now drawn brighter.
 pub fn overlay(w: u32, h: u32) -> Option<Vec<u8>> {
     if !shown() {

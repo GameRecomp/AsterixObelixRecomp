@@ -304,6 +304,8 @@ fn upload(c: &mut Cpu) {
     });
     // Smooth motion's frame is made: its camera served the sides.
     crate::smooth::frame_done();
+    // The frame rate's label in the game's font, when its number changed.
+    crate::label::frame(c, drawn);
     call_original(c, UPLOAD);
 }
 
@@ -529,6 +531,93 @@ fn frame(_m: Mem, rgba: &[u8], w: u32, h: u32) -> Option<(Vec<u8>, u32, u32)> {
 /// A palette entry (6-bit red, green, blue) as the screen shows it: in a 16-bit mode as the
 /// game converts it (RGB565: red and blue lose their lowest bit) and the screen's pixel is
 /// widened, else widened from 6 bits.
+/// The colour the screen shows for palette entry `i` of the game's buffer now.
+pub fn entry_colour(m: Mem, i: u8) -> [u8; 4] {
+    let e = PALETTE + 16 * u32::from(i);
+    pixel_colour(
+        [m.ld32(e), m.ld32(e + 4), m.ld32(e + 8)],
+        rc_hle::ddraw::display_mode().2,
+    )
+}
+
+/// The game's buffer as its view shows it: for drawing into it and reading it back (the frame
+/// rate's label).
+pub struct View {
+    buf: u32,
+    pitch: u32,
+    /// The view's top left corner in the buffer (the game's sprites are placed in the buffer's
+    /// coordinates: the view's plus this).
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
+impl View {
+    pub fn of(m: Mem) -> Option<View> {
+        let (buf, pitch) = (m.ld32(BUFFER), m.ld32(PITCH));
+        let (x, y, rows) = (m.ld32(VIEW_X), m.ld32(VIEW_Y), m.ld32(BUFFER_HEIGHT));
+        (buf != 0 && pitch > x && rows > y).then_some(View {
+            buf,
+            pitch,
+            x,
+            y,
+            width: pitch - x,
+            height: rows - y,
+        })
+    }
+
+    /// The view's top left `area` (columns, rows) filled with palette entry `fill`.
+    pub fn fill(&self, m: Mem, area: (u32, u32), fill: u8) {
+        let row = vec![fill; area.0 as usize];
+        for r in 0..area.1 {
+            m.write(self.buf + (self.y + r) * self.pitch + self.x, &row);
+        }
+    }
+
+    /// The view's top left `area`, row by row.
+    pub fn read(&self, m: Mem, area: (u32, u32)) -> Vec<u8> {
+        let mut out = vec![0u8; (area.0 * area.1) as usize];
+        for (r, row) in out.chunks_mut(area.0 as usize).enumerate() {
+            m.read(self.buf + (self.y + r as u32) * self.pitch + self.x, row);
+        }
+        out
+    }
+}
+
+/// The game's data segment, its buffer and the registers, kept to be put back after drawing
+/// that must leave no trace.
+pub struct Saved {
+    data: Vec<u8>,
+    buf: u32,
+    buffer: Vec<u8>,
+    regs: [u32; 8],
+}
+
+impl Saved {
+    pub fn take(c: &Cpu) -> Saved {
+        let m = c.mem();
+        let mut data = vec![0u8; (DATA.1 - DATA.0) as usize];
+        m.read(DATA.0, &mut data);
+        let (buf, size) = (m.ld32(BUFFER), m.ld32(PITCH) * m.ld32(BUFFER_HEIGHT));
+        let mut buffer = vec![0u8; size as usize];
+        m.read(buf, &mut buffer);
+        Saved {
+            data,
+            buf,
+            buffer,
+            regs: c.r,
+        }
+    }
+
+    pub fn restore(self, c: &mut Cpu) {
+        c.r = self.regs;
+        let m = c.mem();
+        m.write(DATA.0, &self.data);
+        m.write(self.buf, &self.buffer);
+    }
+}
+
 fn pixel_colour([r, g, b]: [u32; 3], bpp: u32) -> [u8; 4] {
     let (r, g, b) = (r & 63, g & 63, b & 63);
     if bpp == 16 {

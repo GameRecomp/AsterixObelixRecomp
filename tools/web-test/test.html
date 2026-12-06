@@ -150,7 +150,7 @@ const player = await run({
       pointers += 1;
     };
   })() : undefined,
-  exit: async (c) => { await postHashes(); if (player.fps() !== null) log(`frame rate shown: ${Math.round(player.fps())} FPS`); log(`exit ${c} after ${frames} frames (${onGpu} drawn on the GPU, ${omniFrames} by OmniScale, ${pointers} pointers), ${((performance.now() - t0) / 1000).toFixed(0)} s`); },
+  exit: async (c) => { await postHashes(); if (player.fps() !== null) { const pic = player.fpsPicture(); log(`frame rate shown: ${Math.round(player.fps())} FPS, label ${pic ? `${pic.w}x${pic.h} in the game's font` : 'none'}`); } player.touchScreen(800, 600); { const k = player.touchKey(); const n = k ? player.touchPicture(800, 600).reduce((a, v, i) => a + ((i & 3) === 3 && v > 0 ? 1 : 0), 0) : 0; log(`on-screen controls: ${k ? `shown, ${n} pixels on an 800x600 page` : 'hidden'}`); } log(`exit ${c} after ${frames} frames (${onGpu} drawn on the GPU, ${omniFrames} by OmniScale, ${pointers} pointers), ${((performance.now() - t0) / 1000).toFixed(0)} s`); },
 });
 // output=WxH: the size the page shows the picture in (native resolution follows it).
 if (params.get('output')) player.output(...params.get('output').split('x').map(Number));

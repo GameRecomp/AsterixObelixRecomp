@@ -7,7 +7,7 @@
 //! thread, as SDL wants it) runs the event loop and shows each frame the guest hands over
 //! (`crate::submit_frame`).
 
-use crate::screen::{Draw, Screen};
+use crate::screen::{Draw, Over, Screen};
 use crate::{audio, input, letterbox, pad, render, Input};
 use sdl3::audio::{AudioCallback, AudioFormat, AudioSpec, AudioStream};
 use sdl3::event::{Event, WindowEvent};
@@ -164,7 +164,10 @@ pub fn run(app: &App, guest: impl FnOnce() + Send + 'static) -> ! {
 /// every UTF-8 letter beyond ASCII became two ("AstÃ©rix" in a window manager that shows
 /// `WM_NAME`). The locale's, or C.UTF-8 where it has none in UTF-8.
 fn use_system_charset() {
-    #[cfg(all(unix, not(any(target_os = "macos", target_os = "ios", target_os = "android"))))]
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+    ))]
     {
         use sdl3::libc::{setlocale, LC_CTYPE};
         // SAFETY: called before SDL starts, while no other thread uses the C locale; the
@@ -172,7 +175,9 @@ fn use_system_charset() {
         unsafe {
             let set = setlocale(LC_CTYPE, c"".as_ptr());
             let utf8 = !set.is_null() && {
-                let name = std::ffi::CStr::from_ptr(set).to_string_lossy().to_ascii_lowercase();
+                let name = std::ffi::CStr::from_ptr(set)
+                    .to_string_lossy()
+                    .to_ascii_lowercase();
                 name.contains("utf-8") || name.contains("utf8")
             };
             if !utf8 {
@@ -281,6 +286,8 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
     let mut window_shot = window_shot();
     // The frame rate's label as last made: its text and picture.
     let mut label = (String::new(), (Vec::new(), 0, 0));
+    // What the on-screen controls' layer shows (its key; 0 hidden).
+    let mut touch_key = 0u64;
     loop {
         // Events: a short wait so a frame is shown as soon as it comes.
         let first = events.wait_event_timeout(Duration::from_millis(2));
@@ -351,25 +358,15 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                 | Event::FingerCanceled {
                     finger_id, x, y, ..
                 } => {
-                    // The on-screen controls, in the frame's pixels (SDL: 0 to 1 of the window).
+                    // The on-screen controls, in the window's pixels (SDL: 0 to 1 of the
+                    // window), where they are laid out (the bars beside the picture too).
                     let phase = match ev {
                         Event::FingerDown { .. } => 0,
                         Event::FingerMotion { .. } => 1,
                         _ => 2,
                     };
-                    let (ww, wh) = screen.window().size();
-                    let at = map_point_f(
-                        frame_size,
-                        (ww, wh),
-                        screen.output_size(),
-                        x * ww as f32,
-                        y * wh as f32,
-                    );
-                    if let Some((fx, fy)) = at {
-                        crate::touch::finger(finger_id, phase, fx, fy);
-                    } else if phase == 2 {
-                        crate::touch::finger(finger_id, 2, -1.0, -1.0);
-                    }
+                    let (ow, oh) = screen.output_size();
+                    crate::touch::finger(finger_id, phase, x * ow as f32, y * oh as f32);
                 }
                 Event::MouseButtonDown { mouse_btn, .. }
                 | Event::MouseButtonUp { mouse_btn, .. } => {
@@ -508,25 +505,42 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
             _ => Draw::Sharp,
         };
         screen.draw(&pixels, (w, h), dst, how)?;
-        // The on-screen controls over the picture, in the frame's pixels.
-        crate::touch::set_frame(fw, fh);
-        if let Some(over) = crate::touch::overlay(fw, fh) {
-            let (x, y, lw, lh) = letterbox(fw, fh, ow, oh);
-            screen.draw_over(&over, (fw, fh), FRect::new(x, y, lw, lh))?;
+        // The on-screen controls over the whole window (in the bars beside or below the
+        // picture where there are some), made again only when they change.
+        crate::touch::set_frame(ow, oh);
+        if let Some(key) = crate::touch::overlay_key(ow, oh) {
+            let px = if key == touch_key {
+                Vec::new()
+            } else {
+                touch_key = key;
+                crate::touch::overlay(ow, oh).unwrap_or_default()
+            };
+            let all = FRect::new(0.0, 0.0, ow as f32, oh as f32);
+            screen.draw_over(Over::Touch, &px, key, (ow, oh), all)?;
+        } else {
+            touch_key = 0;
         }
-        // The frame rate in the window's top right corner (the settings' `show_fps`).
+        // The frame rate in the window's top right corner (the settings' `show_fps`): in the
+        // game's font, as large as its pixels, where it draws it; else in our own.
         if render::show_fps() > 0 {
-            let text = crate::hud::fps_text(crate::fps::get());
-            if label.0 != text {
-                label = (text.clone(), crate::hud::label(&text));
+            if let Some((px, lw, lh, key)) = crate::hud::picture() {
+                let scale = (dst.h / 200.0).floor() as u32;
+                let (x, y, pw, ph) = crate::hud::place_picture((lw, lh), output, scale);
+                let at = FRect::new(x as f32, y as f32, pw as f32, ph as f32);
+                screen.draw_over(Over::Label, &px, key, (lw, lh), at)?;
+            } else {
+                let text = crate::hud::fps_text(crate::fps::get());
+                if label.0 != text {
+                    label = (text.clone(), crate::hud::label(&text));
+                }
+                let (px, lw, lh) = &label.1;
+                let (x, y, pw, ph) = crate::hud::place((*lw, *lh), output);
+                let key = text
+                    .bytes()
+                    .fold(7u64, |k, b| k.wrapping_mul(31) + u64::from(b));
+                let at = FRect::new(x as f32, y as f32, pw as f32, ph as f32);
+                screen.draw_over(Over::Label, px, key, (*lw, *lh), at)?;
             }
-            let (px, lw, lh) = &label.1;
-            let (x, y, pw, ph) = crate::hud::place((*lw, *lh), output);
-            screen.draw_over(
-                px,
-                (*lw, *lh),
-                FRect::new(x as f32, y as f32, pw as f32, ph as f32),
-            )?;
         }
         if let Some((at, path)) = &window_shot {
             if n >= *at {
@@ -569,33 +583,6 @@ fn window_shot() -> Option<(u64, String)> {
 /// A point of the window (in window coordinates) in the frame's pixels.
 fn to_frame(screen: &Screen, frame: (u32, u32), x: f32, y: f32) -> Option<(i32, i32)> {
     map_point(frame, screen.window().size(), screen.output_size(), x, y)
-}
-
-/// [`map_point`] in fractions of the frame's pixels, not held to its edges (a finger beside the
-/// picture is beside the controls).
-fn map_point_f(
-    frame: (u32, u32),
-    window: (u32, u32),
-    output: (u32, u32),
-    x: f32,
-    y: f32,
-) -> Option<(f32, f32)> {
-    if frame.0 == 0 || frame.1 == 0 {
-        return None;
-    }
-    let ((ww, wh), (pw, ph)) = (window, output);
-    let (x, y) = (
-        x * pw as f32 / ww.max(1) as f32,
-        y * ph as f32 / wh.max(1) as f32,
-    );
-    let (lx, ly, lw, lh) = letterbox(frame.0, frame.1, pw, ph);
-    if lw <= 0.0 || lh <= 0.0 {
-        return None;
-    }
-    Some((
-        (x - lx) * frame.0 as f32 / lw,
-        (y - ly) * frame.1 as f32 / lh,
-    ))
 }
 
 /// A point of a `window`-sized window (in window coordinates) in a `frame`-sized frame shown

@@ -278,7 +278,7 @@ fn audio_dump() {
 /// gamepad (`pad-south` … `pad-start`, a direction `pad-left` …) held for four frames;
 /// `fullscreen` switches the window (F11); `a-b:ff` and `a-b:rewind` hold fast forward and
 /// rewind from frame `a` to `b`; `a-b:finger@x,y` a finger on the on-screen controls at (x, y)
-/// of the frame from `a` to `b`.
+/// of the screen they are laid out on (640 × 400 without a window) from `a` to `b`.
 fn scripted_input(frame: u64) {
     static RELEASE: Mutex<Vec<(u64, u8, u32)>> = Mutex::new(Vec::new());
     static PAD_RELEASE: Mutex<Option<u64>> = Mutex::new(None);

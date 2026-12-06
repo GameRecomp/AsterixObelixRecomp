@@ -7,6 +7,7 @@
 
 mod developer;
 mod frame;
+mod label;
 mod patches;
 mod settings;
 mod smooth;
