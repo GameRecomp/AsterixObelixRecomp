@@ -72,8 +72,9 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 
 `AsterixObelixRecomp.cfg` in the user directory (written with its defaults and explanations at the first
 start): `language` (`en`, `fr`, `de`, `es`, `it`, `pt`: chosen with the game's flags at the first start and kept, then
-the flags are skipped; `ask` shows them again; the OPTIONS page's LANGUAGE changes it; `games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`smooth`, `sharp` or
-`omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
+the flags are skipped; `ask` shows them again; the OPTIONS page's LANGUAGE changes it;
+`games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`omniscale`, the default, `smooth` or
+`sharp`, the Switch's default; `omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
 `platform/shaders/omniscale.glsl`: natively on SDL's GPU renderer (Vulkan or Metal; `platform/src/gpu.rs`),
 else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`, where there is neither on the
 CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser by WebGL2

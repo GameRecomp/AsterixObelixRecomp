@@ -1077,6 +1077,7 @@ mod tests {
         assert_eq!(value(&v, Entry::Smooth, 1), "OFF");
         change(&mut v, Entry::FullScreen, 1);
         assert_eq!(value(&v, Entry::FullScreen, 2), "AN");
+        v.settings.scale = Scale::Smooth;
         change(&mut v, Entry::Picture, -1);
         assert_eq!(value(&v, Entry::Picture, 0), "OMNISCALE");
         change(&mut v, Entry::Picture, 1);

@@ -54,9 +54,9 @@ fast forwards, the left trigger rewinds. On a touch screen the controls appear o
 The game logic is the original's; around it the program adds options of its own:
 
 - **OPTIONS in the pause menu** (Esc in a level), in the game's font and language: the music's and the sound
-  effects' volume, full screen, the picture smooth, sharp or by **OmniScale** (the pixel art redrawn at
-  exactly the window's size, its edges smooth: a shader on the GPU, Vulkan, Metal, OpenGL or WebGL2, and the
-  same algorithm on the CPU where there is none), the frame rate's limit, the frame rate shown in the top
+  effects' volume, full screen, the picture by **OmniScale** (the default: the pixel art redrawn at exactly
+  the window's size, its edges smooth: a shader on the GPU, Vulkan, Metal, OpenGL or WebGL2, and the same
+  algorithm on the CPU where there is none), smooth or sharp (the Switch's default), the frame rate's limit, the frame rate shown in the top
   right corner, and the game's difficulty (easy, medium, hard; otherwise only in its Windows settings
   dialog). They are kept in `AsterixObelixRecomp.cfg` in the user directory, the difficulty in the game's
   registry.

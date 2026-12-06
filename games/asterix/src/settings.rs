@@ -90,12 +90,20 @@ pub struct Settings {
     pub developer: bool,
 }
 
+/// The picture's scaling at the first start: OmniScale; on the Nintendo Switch (Horizon) sharp,
+/// every pixel a square.
+const DEFAULT_SCALE: Scale = if cfg!(target_os = "horizon") {
+    Scale::Sharp
+} else {
+    Scale::OmniScale
+};
+
 impl Default for Settings {
     fn default() -> Self {
         Settings {
             language: None,
             fullscreen: false,
-            scale: Scale::Smooth,
+            scale: DEFAULT_SCALE,
             widescreen: Widescreen::Window,
             frame_limit: rc_platform::render::VSYNC,
             interpolate: true,
@@ -128,8 +136,8 @@ language = {}
 # Start in full screen (F11 or Alt+Enter switch at any time): yes or no.
 fullscreen = {}
 
-# How the picture is enlarged: smooth, sharp (every pixel a square), or omniscale (the pixel art
-# redrawn at the window's size, its edges smooth).
+# How the picture is enlarged: omniscale (the pixel art redrawn at the window's size, its edges
+# smooth; the default), smooth, or sharp (every pixel a square; the default on the Switch).
 scale = {}
 
 # The view in a level: window (as wide as the window), 16:9, 21:9, or off (the original's
