@@ -35,12 +35,60 @@ pub fn optimize(f: &mut Function, is_function: impl Fn(u32) -> bool, flags_at_re
         });
     }
     for ins in &mut f.insns {
-        for _ in 0..3 {
-            if !local(&mut ins.stmts, &mut ins.term) {
+        for _ in 0..4 {
+            let a = local(&mut ins.stmts, &mut ins.term);
+            let b = early_writes(&mut ins.stmts, &ins.term);
+            if !a && !b {
                 break;
             }
         }
     }
+}
+
+/// `t = e; …; reg = t` with `t` read nowhere else and `reg` neither read nor written in between
+/// becomes `reg = e; …`: the value goes to the register where it is computed (`pop edx` loads
+/// into edx, then moves esp).
+fn early_writes(stmts: &mut Vec<S>, term: &Term) -> bool {
+    let mut defs = HashMap::new();
+    temp_defs(stmts, &mut defs);
+    let n = uses(stmts, term);
+    let mut changed = false;
+    let mut j = 0;
+    while j < stmts.len() {
+        let S::SetReg(r, E::Tmp(w, t)) = &stmts[j] else {
+            j += 1;
+            continue;
+        };
+        let (r, key) = (*r, (*t, *w));
+        let def = stmts[..j]
+            .iter()
+            .rposition(|s| matches!(s, S::Let(u, e) if (*u, e.width()) == key));
+        let ok = defs.get(&key) == Some(&1)
+            && n.get(&key) == Some(&1)
+            && r.part.width() == key.1
+            && def.is_some_and(|i| {
+                stmts[i + 1..j].iter().all(|s| {
+                    let mut es = Vec::new();
+                    stmt_exprs(s, &mut es);
+                    let read = es
+                        .iter()
+                        .any(|e| reads(e, &mut Vec::new()).regs & (1 << (r.n & 7)) != 0);
+                    let w = writes(s);
+                    !read && !w.all && w.regs & (1 << (r.n & 7)) == 0
+                })
+            });
+        if let (true, Some(i)) = (ok, def) {
+            let S::Let(_, e) = std::mem::replace(&mut stmts[i], S::Trap(String::new())) else {
+                unreachable!()
+            };
+            stmts[i] = S::SetReg(r, e);
+            stmts.remove(j);
+            changed = true;
+        } else {
+            j += 1;
+        }
+    }
+    changed
 }
 
 // ---- what expressions read and statements write ----
@@ -395,9 +443,9 @@ impl Local {
                 Box::new(self.rewrite(b, only_trivial)),
             ),
             E::Un(op, w, a) => E::Un(*op, *w, Box::new(self.rewrite(a, only_trivial))),
-            E::Zext(w, a) => E::Zext(*w, Box::new(self.rewrite(a, only_trivial))),
-            E::Trunc(w, a) => E::Trunc(*w, Box::new(self.rewrite(a, only_trivial))),
-            E::Sext(f, t, a) => E::Sext(*f, *t, Box::new(self.rewrite(a, only_trivial))),
+            E::Zext(w, a) => fold(E::Zext(*w, Box::new(self.rewrite(a, only_trivial)))),
+            E::Trunc(w, a) => fold(E::Trunc(*w, Box::new(self.rewrite(a, only_trivial)))),
+            E::Sext(f, t, a) => fold(E::Sext(*f, *t, Box::new(self.rewrite(a, only_trivial)))),
             E::Select(w, c, a, b) => {
                 let c = self.cond(c, only_trivial);
                 E::Select(
@@ -500,6 +548,24 @@ impl Local {
             }
             self.kill(w);
         }
+    }
+}
+
+/// A conversion of a constant, as the constant it gives.
+fn fold(e: E) -> E {
+    match &e {
+        E::Zext(to, a) | E::Trunc(to, a) => match a.as_ref() {
+            E::Const(_, v) => E::c(*to, *v),
+            _ => e,
+        },
+        E::Sext(from, to, a) => match a.as_ref() {
+            E::Const(_, v) => {
+                let s = 64 - from.bits();
+                E::c(*to, (((v << s) as i64) >> s) as u64)
+            }
+            _ => e,
+        },
+        _ => e,
     }
 }
 
@@ -878,14 +944,30 @@ mod tests {
     #[test]
     fn a_load_does_not_move_past_a_store() {
         let w = W::B32;
+        // (The store reads eax, so the load's value cannot go to eax before it either.)
         let stmts = vec![
             S::Let(0, E::load(w, E::c32(0x100))),
-            S::Store(E::c32(0x100), E::c32(7)),
+            S::Store(E::c32(0x100), E::Reg(Reg::d(EAX))),
             S::SetReg(Reg::d(EAX), tmp(0)),
         ];
         let mut f = func(vec![insn(0x10, 1, stmts.clone(), Term::Ret(0))], vec![0x10]);
         optimize(&mut f, |_| false, false);
         assert_eq!(f.insns[0].stmts, stmts);
+        // Without that, the value goes to eax where it is loaded.
+        let stmts = vec![
+            S::Let(0, E::load(w, E::c32(0x100))),
+            S::Store(E::c32(0x100), E::c32(7)),
+            S::SetReg(Reg::d(EAX), tmp(0)),
+        ];
+        let mut f = func(vec![insn(0x10, 1, stmts, Term::Ret(0))], vec![0x10]);
+        optimize(&mut f, |_| false, false);
+        assert_eq!(
+            f.insns[0].stmts,
+            [
+                S::SetReg(Reg::d(EAX), E::load(w, E::c32(0x100))),
+                S::Store(E::c32(0x100), E::c32(7))
+            ]
+        );
         // A register part is copied as a part.
         let stmts = vec![
             S::Let(
