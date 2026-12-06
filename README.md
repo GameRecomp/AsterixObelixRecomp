@@ -2,10 +2,16 @@
 
 <p align="center"><img src="tools/icons/asterix.svg" width="128" height="128" alt=""></p>
 
-**Play *Astérix & Obélix* (Infogrames, 2001) natively on today's systems**, rebuilt from your own copy of the
-CD. The game's code is translated ahead of time ("static recompilation") into Rust and runs on a small
-replacement for the parts of Windows and DirectX it uses, with SDL3 for the window, input and sound: no
-emulator, no Wine.
+**Play *Astérix & Obélix* (Infogrames, 2001) natively on Windows, Linux, macOS and Android, or right in your
+browser.** The game is abandonware and archived on [archive.org](https://archive.org/details/asterix_202012); the
+converter downloads its multilingual CD from there (or takes your own copy) and builds the game from it, on your
+machine.
+
+**→ [Open the converter in your browser](https://gamerecomp.github.io/AsterixObelixRecomp/)**: it builds the game
+for your system, or lets you play it right there.
+
+The game's code is translated ahead of time ("static recompilation") into Rust and runs on a small replacement
+for the parts of Windows and DirectX it uses, with SDL3 for the window, input and sound: no emulator, no Wine.
 
 It is the seventh project on the toolchain of [TechnoMageRecomp](https://github.com/GameRecomp/TechnoMageRecomp)
 and its sister projects at [GameRecomp](https://github.com/GameRecomp).
