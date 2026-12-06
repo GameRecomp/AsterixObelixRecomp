@@ -3,7 +3,7 @@
 //!
 //! The pause menu (Esc in a level) gets an entry in the middle, OPTIONS, which opens a page of
 //! the program's settings: the music's and the sound effects' volume, full screen, the picture
-//! sharp or smooth, the frame rate's limit. The page is drawn by the game's own routines in its
+//! smooth, sharp or by OmniScale, the frame rate's limit. The page is drawn by the game's own routines in its
 //! font and works as its menus do (up and down choose, left and right or a button change); the
 //! choices apply at once and are kept in `AsterixObelixRecomp.cfg` (`settings`). Its texts are in
 //! the game's six languages, written in the font's own letters ([`font`]).
@@ -14,6 +14,7 @@
 //! Used by the native shell and the browser player (`asterix-web` includes this file).
 
 use crate::settings::{self, Settings};
+use rc_platform::render::Scale;
 use rc_runtime::cpu::{EAX, EDX, ESI};
 use rc_runtime::dispatch::{call_guest, hook};
 use rc_runtime::imports::ret_stdcall;
@@ -345,7 +346,12 @@ fn change(s: &mut Settings, e: Entry, dir: i32) {
         Entry::Music => s.music_volume = step(s.music_volume),
         Entry::Effects => s.effects_volume = step(s.effects_volume),
         Entry::FullScreen => s.fullscreen = !s.fullscreen,
-        Entry::Picture => s.sharp = !s.sharp,
+        Entry::Picture => {
+            // Smooth, sharp, OmniScale, round in either direction.
+            let all = [Scale::Smooth, Scale::Sharp, Scale::OmniScale];
+            let i = all.iter().position(|&x| x == s.scale).unwrap_or(0) as i32;
+            s.scale = all[(i + dir).rem_euclid(3) as usize];
+        }
         Entry::Fps => {
             let n = rc_platform::render::FRAME_LIMITS.len() as i32;
             s.frame_limit = (i32::from(s.frame_limit) + dir).rem_euclid(n) as u8;
@@ -361,7 +367,11 @@ fn value(s: &Settings, e: Entry, lang: usize) -> String {
         Entry::Music => volume(s.music_volume),
         Entry::Effects => volume(s.effects_volume),
         Entry::FullScreen => (if s.fullscreen { ON } else { OFF })[lang].to_string(),
-        Entry::Picture => (if s.sharp { SHARP } else { SMOOTH })[lang].to_string(),
+        Entry::Picture => match s.scale {
+            Scale::Smooth => SMOOTH[lang].to_string(),
+            Scale::Sharp => SHARP[lang].to_string(),
+            Scale::OmniScale => "OMNISCALE".to_string(),
+        },
         Entry::Fps => match rc_platform::render::FRAME_LIMITS[usize::from(s.frame_limit)] {
             0 => NO_LIMIT[lang].to_string(),
             f => f.to_string(),
@@ -511,5 +521,9 @@ mod tests {
         assert_eq!(value(&s, Entry::Fps, 1), "120");
         change(&mut s, Entry::FullScreen, 1);
         assert_eq!(value(&s, Entry::FullScreen, 2), "AN");
+        change(&mut s, Entry::Picture, -1);
+        assert_eq!(value(&s, Entry::Picture, 0), "OMNISCALE");
+        change(&mut s, Entry::Picture, 1);
+        assert_eq!(value(&s, Entry::Picture, 1), "SMOOTH");
     }
 }

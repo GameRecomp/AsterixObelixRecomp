@@ -12,6 +12,7 @@
 //   renderer's WebGL canvas); audio through Web Audio.
 // - The game's mouse pointer is the canvas's cursor (CSS), as natively the system's.
 import { gameOf, showIcon } from './games.js';
+import { createOmniScale } from './omniscale.js';
 import { run } from './player.js';
 
 const GAME = gameOf(window.location);
@@ -493,6 +494,8 @@ async function start() {
     const canvas = $('canvas');
     const ctx = canvas.getContext('2d');
     let image = null;
+    // The OmniScale renderer, made when first needed (null: no WebGL2, the canvas scales).
+    let omni;
     const params = new URLSearchParams(location.search);
     const env = {};
     // ?trace=imports,files,fps (as RC_TRACE) logs to the console; RC_… settings in the address
@@ -505,7 +508,26 @@ async function start() {
       code: await game.code.arrayBuffer(),
       fs,
       env,
-      present(rgba, w, h) {
+      present(rgba, w, h, scale) {
+        // OmniScale: drawn on the GPU at the size the picture is shown in (device pixels), then
+        // copied onto the page's canvas.
+        if (scale === 2 && omni !== null) {
+          if (omni === undefined) {
+            try { omni = createOmniScale(); } catch (e) { console.log(`${e}`); omni = null; }
+          }
+          if (omni) {
+            const dpr = window.devicePixelRatio || 1;
+            const f = Math.min((window.innerWidth * dpr) / w, (window.innerHeight * dpr) / h);
+            const ow = Math.max(w, Math.floor(w * f));
+            const oh = Math.max(h, Math.floor(h * f));
+            omni.draw(rgba, w, h, ow, oh);
+            if (canvas.width !== ow || canvas.height !== oh) { canvas.width = ow; canvas.height = oh; layout(); image = null; }
+            canvas.style.imageRendering = 'auto';
+            ctx.drawImage(omni.canvas, 0, 0);
+            return;
+          }
+        }
+        canvas.style.imageRendering = scale === 1 ? 'pixelated' : 'auto';
         if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; layout(); image = null; }
         if (!image) image = new ImageData(w, h);
         image.data.set(rgba);

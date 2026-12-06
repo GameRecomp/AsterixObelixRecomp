@@ -71,7 +71,10 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 ## Settings
 
 `AsterixObelixRecomp.cfg` in the user directory (written with its defaults and explanations at the first
-start): `language` (`system` or `en`, `fr`, `de`, …), `fullscreen` (`yes`/`no`), `scale` (`smooth`/`sharp`),
+start): `language` (`system` or `en`, `fr`, `de`, …), `fullscreen` (`yes`/`no`), `scale` (`smooth`, `sharp` or
+`omniscale`: the pixel art redrawn at the window's size: natively `platform/src/omniscale.rs` on the CPU's
+threads, up to six times the game's 320×200 and smoothly the rest of the way; in the browser
+`web/omniscale.js`, the same algorithm as a WebGL2 shader at the shown size),
 `fps` (30, 60, 90, 120, 0 for no limit), `music_volume` and `effects_volume` (0–100). `--language` and
 `RC_LANGUAGE` take precedence. The pause menu's OPTIONS page (Esc in a level) changes all but the language
 and writes the file at once (`games/asterix/src/patches.rs`).

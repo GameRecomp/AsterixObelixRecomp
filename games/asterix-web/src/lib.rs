@@ -19,6 +19,7 @@
 //! | `rc_thread_main(id)` | guest thread `id`'s body (suspends) |
 //! | `rc_key(scan, vk, down)`, `rc_mouse(dx, dy)`, `rc_button(b, down)`, `rc_wheel(dz)`, `rc_cursor(x, y)`, `rc_pad(buttons, x, y)`, `rc_pad_connected(on)` | input |
 //! | `rc_mix(ptr, n)` | `n` interleaved stereo f32 samples at 44.1 kHz into `ptr` |
+//! | `rc_scale() -> u32` | how the picture is enlarged: 0 smooth, 1 sharp, 2 OmniScale |
 //!
 //! The player's other exports (`rc_output`, `rc_finger`, `rc_touch_used`, `rc_pad_style`,
 //! `rc_rumble`, `rc_hardware_cursor`) belong to TechnoMage's options and do nothing here.
@@ -206,6 +207,13 @@ mod web {
         // SAFETY: the caller's promise.
         let out = unsafe { std::slice::from_raw_parts_mut(ptr, n) };
         rc_platform::audio::mix(out);
+    }
+
+    /// How the page enlarges the picture: 0 smooth, 1 sharp, 2 OmniScale (`web/omniscale.js`,
+    /// on the GPU at the size it is shown in).
+    #[no_mangle]
+    pub extern "C" fn rc_scale() -> u32 {
+        rc_platform::render::scale() as u32
     }
 
     // TechnoMage's options the player still calls: nothing to do here.

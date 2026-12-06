@@ -30,7 +30,8 @@ functions so the game starts. See [docs/PLAN.md](docs/PLAN.md).
 The game logic is the original's; around it the program adds options of its own:
 
 - **OPTIONS in the pause menu** (Esc in a level), in the game's font and language: the music's and the sound
-  effects' volume, full screen, a smooth or sharp picture, the frame rate's limit. They are kept in
+  effects' volume, full screen, the picture smooth, sharp or by **OmniScale** (the pixel art redrawn at the
+  window's size, its edges smooth: on every system, in the browser on the GPU), the frame rate's limit. They are kept in
   `AsterixObelixRecomp.cfg` in the user directory.
 - **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
 - **Gamepads** as the game's joystick (South jumps, East punches, West runs).
@@ -43,4 +44,6 @@ Rules for contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-[MIT](LICENSE) applies to the code in this repository. The game is the property of its rights holders.
+[MIT](LICENSE) applies to the code in this repository. OmniScale is ported from SameBoy (Expat licence,
+[LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)); the music's SoundFont is cut from GeneralUser GS
+([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt)). The game is the property of its rights holders.

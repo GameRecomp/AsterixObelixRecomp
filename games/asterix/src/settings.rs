@@ -7,6 +7,7 @@
 //!
 //! Files go through `rc_runtime::host`, so the browser player keeps the settings too.
 
+use rc_platform::render::Scale;
 use rc_runtime::host;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -20,7 +21,8 @@ pub struct Settings {
     /// `None`: the system's language.
     pub language: Option<String>,
     pub fullscreen: bool,
-    pub sharp: bool,
+    /// How the picture is enlarged: smooth, sharp or OmniScale.
+    pub scale: Scale,
     /// Index into `rc_platform::render::FRAME_LIMITS` (0: no limit).
     pub frame_limit: u8,
     pub music_volume: f32,
@@ -32,7 +34,7 @@ impl Default for Settings {
         Settings {
             language: None,
             fullscreen: false,
-            sharp: false,
+            scale: Scale::Smooth,
             frame_limit: 2,
             music_volume: 1.0,
             effects_volume: 1.0,
@@ -57,7 +59,8 @@ language = {}
 # Start in full screen (F11 or Alt+Enter switch at any time): yes or no.
 fullscreen = {}
 
-# How the picture is enlarged: smooth, or sharp (every pixel a square).
+# How the picture is enlarged: smooth, sharp (every pixel a square), or omniscale (the pixel art
+# redrawn at the window's size, its edges smooth).
 scale = {}
 
 # Frames a second at most: 30, 60, 90, 120, or 0 for as many as the game draws.
@@ -69,7 +72,11 @@ effects_volume = {}
 ",
         s.language.as_deref().unwrap_or("system"),
         yes(s.fullscreen),
-        if s.sharp { "sharp" } else { "smooth" },
+        match s.scale {
+            Scale::Smooth => "smooth",
+            Scale::Sharp => "sharp",
+            Scale::OmniScale => "omniscale",
+        },
         rc_platform::render::FRAME_LIMITS[usize::from(s.frame_limit)],
         percent(s.music_volume),
         percent(s.effects_volume),
@@ -97,7 +104,13 @@ pub fn parse(text: &str) -> Settings {
         match k {
             "language" => s.language = (v != "system" && !v.is_empty()).then_some(v),
             "fullscreen" => s.fullscreen = yes,
-            "scale" => s.sharp = v == "sharp",
+            "scale" => {
+                s.scale = match v.as_str() {
+                    "sharp" => Scale::Sharp,
+                    "omniscale" => Scale::OmniScale,
+                    _ => Scale::Smooth,
+                }
+            }
             "fps" => {
                 s.frame_limit = rc_platform::render::FRAME_LIMITS
                     .iter()
@@ -151,7 +164,7 @@ pub fn apply(s: &Settings) {
     if !rc_runtime::clock::is_virtual() {
         rc_platform::render::set_frame_limit(s.frame_limit);
     }
-    rc_platform::render::set_sharp(s.sharp);
+    rc_platform::render::set_scale(s.scale);
     rc_platform::render::set_fullscreen(s.fullscreen);
     if let Some(c) = CURRENT.lock().expect("settings").as_mut() {
         c.1 = s.clone();
@@ -194,7 +207,7 @@ mod tests {
         let t = Settings {
             language: Some("de".into()),
             fullscreen: true,
-            sharp: true,
+            scale: Scale::OmniScale,
             frame_limit: 0,
             music_volume: 0.3,
             effects_volume: 0.7,
@@ -206,7 +219,8 @@ mod tests {
     fn settings_are_read() {
         let s = parse("language = DE\nfullscreen = yes # comment\nscale=sharp\nfps = 0\nmusic_volume = 50\nbogus\n");
         assert_eq!(s.language.as_deref(), Some("de"));
-        assert!(s.fullscreen && s.sharp);
+        assert!(s.fullscreen && s.scale == Scale::Sharp);
+        assert_eq!(parse("scale = OmniScale").scale, Scale::OmniScale);
         assert_eq!(s.frame_limit, 0);
         assert_eq!(s.music_volume, 0.5);
         assert_eq!(s.effects_volume, 1.0);

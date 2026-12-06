@@ -261,9 +261,11 @@ pub fn main() -> ExitCode {
     // What the window needs before it opens.
     let cfg = settings::load(user_dir().as_deref());
     rc_platform::render::set_fullscreen(cfg.fullscreen);
-    rc_platform::render::set_sharp(cfg.sharp);
+    rc_platform::render::set_scale(cfg.scale);
     #[cfg(feature = "window")]
     if !a.headless && !a.check {
+        // The game's end comes to the window's thread, which ends the process.
+        rc_runtime::host::set_exit_hook(rc_platform::sdl_app::exit_from_guest);
         rc_platform::sdl_app::run("Astérix & Obélix", move || {
             if let Err(e) = run(&a) {
                 eprintln!("asterix: {e}");

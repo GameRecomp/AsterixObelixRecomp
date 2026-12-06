@@ -21,7 +21,8 @@
  *         4 create new, 8 truncate), read(fd, at, len) -> Uint8Array (or a promise),
  *         write(fd, at, bytes) -> n, size(fd), truncate(fd, size), flush(fd), close(fd),
  *         mkdir(path) -> bool, remove(path) -> bool }
- *   present(rgba, width, height): a frame (the bytes are only valid during the call)
+ *   present(rgba, width, height, scale): a frame (the bytes are only valid during the call) and
+ *     how it is to be enlarged (0 smooth, 1 sharp, 2 OmniScale: web/omniscale.js)
  *   presentCanvas(canvas, width, height, read): optional; a frame drawn on the GPU, on `canvas`
  *     (WebGL, to be drawn from during the call); `read()` gives its pixels (RGBA8). Without it
  *     such frames come to `present`, read back.
@@ -123,7 +124,9 @@ export async function run({ runtime, code, fs, present, presentCanvas, pointer, 
       log_js: (p, n) => log(str(p, n)),
       exit_js: waits((c) => { exit(c); return new Promise(() => {}); }),
       frame_js: waits(() => frame()),
-      present_js: (p, w, h) => present(u8().subarray(p, p + w * h * 4), w, h),
+      // The picture's scaling (0 smooth, 1 sharp, 2 OmniScale) with each frame, as the game's
+      // options page may change it.
+      present_js: (p, w, h) => present(u8().subarray(p, p + w * h * 4), w, h, ex.rc_scale ? ex.rc_scale() : 0),
       present_gl_js: (w, h) => {
         const read = () => gl.readPresent(w, h);
         if (presentCanvas) presentCanvas(gl.canvas(), w, h, read);

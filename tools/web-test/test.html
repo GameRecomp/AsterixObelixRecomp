@@ -9,6 +9,7 @@
 <meta charset="utf-8"><canvas id="c" width="640" height="480"></canvas>
 <script type="module">
 import { run } from '/player.js';
+import { createOmniScale } from '/omniscale.js';
 const post = (path, body) => fetch(path, { method: 'POST', body });
 const log = (t) => { console.log(t); post('/log', String(t)); };
 window.onerror = (m, s, l, c, e) => log(`error: ${m} ${e && e.stack}`);
@@ -115,12 +116,26 @@ function shown(read, w, h) {
   }
   if (frames % 100 === 0) { const t = performance.now(); log(`frame ${frames}: ${(100000 / (t - tl)).toFixed(1)} frames/s`); tl = t; }
 }
+let omni = null;
+let omniFrames = 0;
+const omniSize = params.get('omni') ? params.get('omni').split('x').map(Number) : null;
 const postHashes = () => hashes && post('/hashes', hashes.join('\n') + '\n');
 const player = await run({
   runtime: await (await fetch(`/repo/${params.get('runtime') || 'target/wasm32-unknown-unknown/release/asterix_web.wasm'}`)).arrayBuffer(),
   code: await (await fetch('/webgame/code.wasm')).arrayBuffer(),
   fs, env, log,
-  present(rgba, w, h) { shown(() => rgba, w, h); },
+  // omni=WxH: a frame to be scaled by OmniScale is drawn by web/omniscale.js at that size, and
+  // the shots are of its picture.
+  present(rgba, w, h, scale) {
+    if (scale === 2 && omniSize) {
+      omni = omni || createOmniScale();
+      omni.draw(rgba, w, h, omniSize[0], omniSize[1]);
+      omniFrames += 1;
+      shown(() => omni.read(), omniSize[0], omniSize[1]);
+      return;
+    }
+    shown(() => rgba, w, h);
+  },
   presentCanvas(_canvas, w, h, read) { onGpu += 1; shown(read, w, h); },
   frame: () => new Promise((r) => setTimeout(r, 0)),
   // pointer=1: the game's pointer as the player page shows it (a canvas of its own).
@@ -135,7 +150,7 @@ const player = await run({
       pointers += 1;
     };
   })() : undefined,
-  exit: async (c) => { await postHashes(); log(`exit ${c} after ${frames} frames (${onGpu} drawn on the GPU, ${pointers} pointers), ${((performance.now() - t0) / 1000).toFixed(0)} s`); },
+  exit: async (c) => { await postHashes(); log(`exit ${c} after ${frames} frames (${onGpu} drawn on the GPU, ${omniFrames} by OmniScale, ${pointers} pointers), ${((performance.now() - t0) / 1000).toFixed(0)} s`); },
 });
 // output=WxH: the size the page shows the picture in (native resolution follows it).
 if (params.get('output')) player.output(...params.get('output').split('x').map(Number));

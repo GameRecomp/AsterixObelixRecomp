@@ -123,11 +123,25 @@ impl Pads {
     }
 }
 
+/// The exit the game's thread asked for (`exit_from_guest`): its code, or none yet.
+static EXIT: std::sync::Mutex<Option<i32>> = std::sync::Mutex::new(None);
+
+/// End the program from the game's thread: the window's thread leaves its loop (it may be inside
+/// the graphics driver now, which the process's exit handlers tear down) and ends the process;
+/// this thread waits for that.
+pub fn exit_from_guest(code: i32) -> ! {
+    *EXIT.lock().expect("exit") = Some(code);
+    loop {
+        std::thread::park();
+    }
+}
+
 /// Open the window and run the game: `guest` on a thread of its own, the event loop here.
-/// Returns when the window is closed or the guest ends (the process exits then).
+/// Returns when the window is closed or the guest ends (the process exits then, from this
+/// thread, after the window and its renderer are gone).
 pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
     match window_loop(title, guest) {
-        Ok(()) => std::process::exit(0),
+        Ok(code) => std::process::exit(code),
         Err(e) => {
             eprintln!("SDL: {e}");
             std::process::exit(2);
@@ -135,7 +149,7 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
     }
 }
 
-fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(), String> {
+fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32, String> {
     let e = |x: &dyn std::fmt::Display| x.to_string();
     sdl3::hint::set("SDL_RENDER_VSYNC", "1");
     let sdl = sdl3::init().map_err(|x| e(&x))?;
@@ -175,7 +189,7 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
         .stack_size(64 << 20)
         .spawn(move || {
             guest();
-            std::process::exit(0);
+            exit_from_guest(0);
         })
         .map_err(|x| e(&x))?;
 
@@ -183,7 +197,9 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
     let mut tex_size = (0, 0);
     let mut shown = 0u64;
     let mut fullscreen = false;
-    let mut sharp = render::sharp();
+    let mut scale = render::scale();
+    // The game's frame size (the texture's may be larger: OmniScale), for the pointer.
+    let mut frame_size = (0, 0);
     let mut alt = false;
     loop {
         // Events: a short wait so a frame is shown as soon as it comes.
@@ -193,7 +209,7 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
             .chain(events.poll_iter().collect::<Vec<_>>())
         {
             match ev {
-                Event::Quit { .. } => return Ok(()),
+                Event::Quit { .. } => return Ok(0),
                 Event::KeyDown {
                     scancode: Some(sc),
                     repeat,
@@ -239,7 +255,7 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
                         dx: xrel as i32,
                         dy: yrel as i32,
                     });
-                    if let Some(p) = to_frame(&canvas, tex_size, x, y) {
+                    if let Some(p) = to_frame(&canvas, frame_size, x, y) {
                         input(Input::Cursor { x: p.0, y: p.1 });
                     }
                 }
@@ -278,6 +294,10 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
             }
         }
         pads.report();
+        // The game ended: leave the loop (the renderer and the window are dropped on the way).
+        if let Some(code) = *EXIT.lock().expect("exit") {
+            return Ok(code);
+        }
 
         let mut want = render::take_fullscreen_request().unwrap_or(fullscreen);
         if render::take_fullscreen_toggle() {
@@ -289,8 +309,8 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
             shown = 0;
         }
         // The picture's scaling changed (the options page): the texture made again.
-        if render::sharp() != sharp {
-            sharp = render::sharp();
+        if render::scale() != scale {
+            scale = render::scale();
             texture = None;
             shown = 0;
         }
@@ -301,27 +321,36 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
             continue;
         }
         shown = n;
-        crate::with_latest_frame(|f| -> Result<(), String> {
-            if f.width == 0 || f.height == 0 {
-                return Ok(());
-            }
-            if tex_size != (f.width, f.height) || texture.is_none() {
-                let mut t = creator
-                    .create_texture_streaming(PixelFormat::RGBA32, f.width, f.height)
-                    .map_err(|x| e(&x))?;
-                t.set_scale_mode(if render::sharp() {
-                    ScaleMode::Nearest
-                } else {
-                    ScaleMode::Linear
-                });
-                texture = Some(t);
-                tex_size = (f.width, f.height);
-            }
-            let t = texture.as_mut().expect("texture");
-            t.update(None, &f.rgba, f.width as usize * 4)
+        // The frame copied out (the game goes on meanwhile), enlarged by OmniScale for the
+        // window's size when that is the scaling.
+        let (rgba, fw, fh) = crate::with_latest_frame(|f| (f.rgba.clone(), f.width, f.height));
+        if fw == 0 || fh == 0 {
+            continue;
+        }
+        frame_size = (fw, fh);
+        let (pixels, w, h) = if scale == render::Scale::OmniScale {
+            let output = canvas.output_size().map_err(|x| e(&x))?;
+            crate::omniscale::frame(&rgba, fw, fh, output)
+        } else {
+            (rgba, fw, fh)
+        };
+        if tex_size != (w, h) || texture.is_none() {
+            let mut t = creator
+                .create_texture_streaming(PixelFormat::RGBA32, w, h)
                 .map_err(|x| e(&x))?;
-            Ok(())
-        })?;
+            t.set_scale_mode(if scale == render::Scale::Sharp {
+                ScaleMode::Nearest
+            } else {
+                ScaleMode::Linear
+            });
+            texture = Some(t);
+            tex_size = (w, h);
+        }
+        texture
+            .as_mut()
+            .expect("texture")
+            .update(None, &pixels, w as usize * 4)
+            .map_err(|x| e(&x))?;
         let Some(t) = &texture else { continue };
         let (ow, oh) = canvas.output_size().map_err(|x| e(&x))?;
         let (x, y, w, h) = letterbox(tex_size.0, tex_size.1, ow, oh);

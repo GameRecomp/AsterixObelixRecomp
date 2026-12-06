@@ -14,6 +14,7 @@
 use std::sync::Condvar;
 use std::sync::{Mutex, OnceLock};
 
+pub mod omniscale;
 pub mod overlay;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod sdl_app;
@@ -115,7 +116,6 @@ pub mod render {
     static WIDESCREEN: AtomicBool = AtomicBool::new(false);
     static SHOW_FPS: AtomicU8 = AtomicU8::new(0);
     static FRAME_LIMIT: AtomicU8 = AtomicU8::new(0);
-    static SHARP: AtomicBool = AtomicBool::new(false);
     /// Full screen asked for (0: nothing asked, 1: a window, 2: full screen).
     static FULLSCREEN_WANT: AtomicU8 = AtomicU8::new(0);
 
@@ -188,13 +188,30 @@ pub mod render {
             .filter(|&f| f > 0)
     }
 
-    /// Sharp pixels (nearest neighbour) instead of a smooth scale.
-    pub fn set_sharp(on: bool) {
-        SHARP.store(on, Ordering::Relaxed);
+    /// How the picture is enlarged to the window.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    pub enum Scale {
+        /// Smoothly (bilinear).
+        #[default]
+        Smooth,
+        /// Every pixel a square (nearest neighbour).
+        Sharp,
+        /// OmniScale (`crate::omniscale`): pixel art redrawn at the window's size.
+        OmniScale,
     }
 
-    pub fn sharp() -> bool {
-        SHARP.load(Ordering::Relaxed)
+    static SCALE: AtomicU8 = AtomicU8::new(0);
+
+    pub fn set_scale(s: Scale) {
+        SCALE.store(s as u8, Ordering::Relaxed);
+    }
+
+    pub fn scale() -> Scale {
+        match SCALE.load(Ordering::Relaxed) {
+            1 => Scale::Sharp,
+            2 => Scale::OmniScale,
+            _ => Scale::Smooth,
+        }
     }
 }
 
