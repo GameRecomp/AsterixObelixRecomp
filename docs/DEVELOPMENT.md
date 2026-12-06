@@ -77,8 +77,8 @@ start): `language` (`system` or `en`, `fr`, `de`, …), `fullscreen` (`yes`/`no`
 else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`, where there is neither on the
 CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser by WebGL2
 (`web/omniscale.js`)),
-`widescreen` (`off`, `16:9`, `21:9` or `window`: in a level the view wider than the original's 320 × 200, the
-level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (30, 60, 90, 120, 0 for no limit), `show_fps` (`yes`/`no`: the frame rate in the window's top right
+`widescreen` (`window`, the default, `16:9`, `21:9` or `off`: in a level the view wider than the original's
+320 × 200, the level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (30, 60, 90, 120, 0 for no limit), `show_fps` (`yes`/`no`: the frame rate in the window's top right
 corner, drawn by the window over the scaled picture, `platform/src/hud.rs`; in the browser by the page), `music_volume` and `effects_volume` (0–100),
 `fast_forward` (`yes`: four times as fast while Tab or a gamepad's right trigger is held; `rc_platform::controls`,
 guest time faster in `rc_runtime::clock`), `rewind` (`no`: with `yes`, Backspace or the left trigger goes back

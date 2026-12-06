@@ -185,7 +185,8 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [x] Widescreen (`widescreen = off | 16:9 | 21:9 | window`, on the OPTIONS page too), as the Wario Land
       projects' wider views: in a level the scene drawn again with the camera moved left and right, the game's
       data and buffer put back after (the original picture in the middle pixel for pixel the same), kept
-      within the level, menus at their proportions; natively and in the browser (the same frames)
+      within the level, menus at their proportions; natively and in the browser (the same frames); as wide
+      as the window by default
 - [x] Widescreen: objects made as far beyond the wide view as beyond the original picture (the spawner's
       strips moved out; none made in sight, probed at 16:9, 21:9 and 3.1:1, the widest), sides of at most 150
       pixels; the background planes' rows meet the picture's (parallax); the pause menu and OPTIONS in the
@@ -372,6 +373,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | A function called through a table makes its entries functions | Watcom's state handlers: called, and also reached by a jump through the same table |
 | 2026-12-06 | OPTIONS in the pause menu, drawn by the game's own routines in its font and language | the maintainer's request; it looks and works as the game's menus; the hook replaces the menu routine and calls the game's drawing, input and music routines |
 | 2026-12-06 | Portuguese "AJUSTES" for options | the font has no Õ for "OPÇÕES" |
+| 2026-12-06 | Widescreen as wide as the window by default | the maintainer's choice (the original's view one setting away) |
 | 2026-12-06 | Widescreen by drawing the scene again beside the original, the game's state put back | as the Wario Land projects: the original picture unchanged, the game's state only read; the game's own drawing routines draw the sides (its planes, tiles and objects as they are), where making it draw a wider buffer would mean changing every routine that assumes 320 or 336; off by default, the original's look first |
 | 2026-12-06 | Android with SDL's own `SDLActivity`, compiled from SDL's source by `tools/build-android` | as WarioLand3Recomp: no Java in the repository, the same SDL the other systems use; the data unpacked from the APK's assets into the app's storage (TechnoMageRecomp's index, `files.txt`), as the game reads files with the file system |
 | 2026-12-06 | Rewind by the guest's memory at one point of the level's loop | the host's call stack holds the lifted functions' frames, so a state is only taken and put back where the game always arrives through the same calls (the frame's showing from the level's loop); pictures left out and drawn again; within one level |

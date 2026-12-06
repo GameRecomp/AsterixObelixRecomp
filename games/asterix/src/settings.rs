@@ -20,11 +20,11 @@ pub const FILE: &str = "AsterixObelixRecomp.cfg";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Widescreen {
     /// The original's 320 × 200.
-    #[default]
     Off,
     Wide16x9,
     Wide21x9,
-    /// As wide as the window.
+    /// As wide as the window (the default).
+    #[default]
     Window,
 }
 
@@ -92,7 +92,7 @@ impl Default for Settings {
             language: None,
             fullscreen: false,
             scale: Scale::Smooth,
-            widescreen: Widescreen::Off,
+            widescreen: Widescreen::Window,
             frame_limit: 2,
             show_fps: false,
             music_volume: 1.0,
@@ -127,8 +127,8 @@ fullscreen = {}
 # redrawn at the window's size, its edges smooth).
 scale = {}
 
-# The view in a level: off (the original's 320 x 200), 16:9, 21:9, or window (as wide as the
-# window). The level goes on beside the original picture; menus keep their proportions.
+# The view in a level: window (as wide as the window), 16:9, 21:9, or off (the original's
+# 320 x 200). The level goes on beside the original picture; menus keep their proportions.
 widescreen = {}
 
 # Frames a second at most: 30, 60, 90, 120, or 0 for as many as the game draws.
@@ -364,6 +364,7 @@ mod tests {
         assert!(parse("show_fps = yes").show_fps && !s.show_fps);
         assert_eq!(parse("widescreen = WINDOW").widescreen, Widescreen::Window);
         assert_eq!(parse("widescreen = 16:9").widescreen, Widescreen::Wide16x9);
-        assert_eq!(s.widescreen, Widescreen::Off);
+        assert_eq!(s.widescreen, Widescreen::Window);
+        assert_eq!(parse("widescreen = off").widescreen, Widescreen::Off);
     }
 }

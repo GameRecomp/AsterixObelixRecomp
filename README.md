@@ -56,7 +56,8 @@ The game logic is the original's; around it the program adds options of its own:
   registry.
 - **Widescreen**: in a level the view 16:9, 21:9 or as wide as the window, the level going on beside the original
   picture (which stays as it was; near a level's ends, where the view cannot reach as far on one side, the
-  status bar and the background keep to the view's middle); menus keep their proportions. Off by default.
+  status bar and the background keep to the view's middle); menus keep their proportions. As wide as the window by default (off on the
+  OPTIONS page for the original's 320 × 200).
 - **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
 - **Gamepads** as the game's joystick (South jumps, East punches, West runs), with **rumble** when the player
   is hit or loses a life.

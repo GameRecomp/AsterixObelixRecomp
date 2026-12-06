@@ -978,6 +978,8 @@ mod tests {
         assert_eq!(value(&v, Entry::Picture, 0), "OMNISCALE");
         change(&mut v, Entry::Picture, 1);
         assert_eq!(value(&v, Entry::Picture, 1), "SMOOTH");
+        assert_eq!(value(&v, Entry::Widescreen, 2), "FENSTER");
+        v.settings.widescreen = Widescreen::Off;
         change(&mut v, Entry::Widescreen, -1);
         assert_eq!(value(&v, Entry::Widescreen, 2), "FENSTER");
         change(&mut v, Entry::Widescreen, 1);
