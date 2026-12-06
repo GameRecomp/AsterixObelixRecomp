@@ -104,6 +104,7 @@ static SHIFT: AtomicI32 = AtomicI32::new(0);
 static SIDE: AtomicBool = AtomicBool::new(false);
 
 /// What a frame's sides are made of, kept from [`upload`] to [`frame`].
+#[derive(Clone)]
 struct Sides {
     /// The original picture's palette entries (8-bit, row by row), for the colours.
     centre: Vec<u8>,
@@ -120,6 +121,7 @@ struct Sides {
 
 /// The status bar as drawn over the original picture (its palette entries where it drew, and
 /// what lay beneath), and the wide view's column it is moved to.
+#[derive(Clone)]
 struct Hud {
     bar: Vec<Option<u8>>,
     under: Vec<u8>,
@@ -129,6 +131,9 @@ struct Hud {
 static HUD: Mutex<Option<Hud>> = Mutex::new(None);
 
 static SIDES: Mutex<Option<Sides>> = Mutex::new(None);
+
+/// The last drawn frame's sides and layout, for a frame the game uploads again unchanged.
+static DRAWN_SIDES: Mutex<Option<(Layout, Sides)>> = Mutex::new(None);
 
 /// The farthest a side reaches: the game keeps an object from 300 pixels left of the camera to
 /// 620 right (`0x4184ac`, 300 beyond the picture), and makes objects up to 150 beyond what is
@@ -256,9 +261,27 @@ fn side(c: &mut Cpu, camera: i32, w: u32, shift: i32) -> Vec<u8> {
 /// A frame handed to DirectDraw: in a level with a wide view, its sides drawn first.
 fn upload(c: &mut Cpu) {
     let drawn = DRAWN.swap(false, Ordering::Relaxed);
-    let l = layout(c.mem()).filter(|_| drawn);
-    LAST.store(l.map_or(0, |l| (l.left << 16) | l.right), Ordering::Relaxed);
-    *SIDES.lock().expect("sides") = l.map(|l| sides(c, l));
+    let l = layout(c.mem());
+    let s = if drawn {
+        let s = l.map(|l| (l, sides(c, l)));
+        DRAWN_SIDES.lock().expect("sides").clone_from(&s);
+        s
+    } else {
+        // The game uploads its picture again without drawing the scene (often, where it runs
+        // behind: a slow phone): the same picture as last drawn takes that frame's sides, else
+        // every such frame would be the original's width between wide ones (a flicker).
+        let m = c.mem();
+        DRAWN_SIDES
+            .lock()
+            .expect("sides")
+            .clone()
+            .filter(|(last, s)| Some(*last) == l && s.centre == view_columns(m, 0, W))
+    };
+    LAST.store(
+        s.as_ref().map_or(0, |(l, _)| (l.left << 16) | l.right),
+        Ordering::Relaxed,
+    );
+    *SIDES.lock().expect("sides") = s.map(|(_, s)| s);
     call_original(c, UPLOAD);
 }
 
