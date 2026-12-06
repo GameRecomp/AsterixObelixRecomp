@@ -431,7 +431,7 @@ struct Emitter<'a> {
     depth: usize,
     unwind_range: (u32, u32),
     continuations: Vec<u32>,
-    /// Flag settings nothing reads, by instruction and statement (`rc_emit_wasm::flags`).
+    /// Flag settings nothing reads, by instruction and statement (`rc_ir::flags`).
     dead: Vec<Vec<bool>>,
 }
 
@@ -870,7 +870,7 @@ pub fn function(p: &dyn Program, f: &Function, opts: Options) -> String {
         depth: 0,
         unwind_range: unwind_range(f),
         continuations: f.continuations.clone(),
-        dead: rc_emit_wasm::flags::dead_settings(f, |a| p.is_entry(a), opts.flags_at_return),
+        dead: rc_ir::flags::dead_settings(f, |a| p.is_entry(a), opts.flags_at_return),
     };
     e.function();
     e.out

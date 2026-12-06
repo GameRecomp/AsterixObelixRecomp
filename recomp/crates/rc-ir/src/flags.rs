@@ -16,14 +16,20 @@
 
 use std::collections::BTreeMap;
 
-use rc_ir::{Expr as E, Flag, Function, Stmt as S, Term};
+use crate::{Expr as E, Flag, Function, Stmt as S, Term};
 
 /// The six arithmetic flags as bits (`flag_index` order).
 type Set = u8;
 const ALL: Set = 0x3f;
 
+/// A flag's place among the six arithmetic flags (cf, pf, af, zf, sf, of: the order of
+/// `rc_cpu`'s bytes); `None` for the direction flag.
+pub fn flag_index(f: Flag) -> Option<usize> {
+    Flag::ARITH.iter().position(|&x| x == f)
+}
+
 fn bit(f: Flag) -> Set {
-    crate::flag_index(f).map_or(0, |k| 1 << k)
+    flag_index(f).map_or(0, |k| 1 << k)
 }
 
 fn expr(e: &E) -> Set {
@@ -54,7 +60,7 @@ fn reads(body: &[S]) -> Set {
             S::Store(a, v) => expr(a) | expr(v),
             S::If(c, b) => expr(c) | reads(b),
             S::Loop(b) => reads(b),
-            S::Fpu(op) => crate::fpu_encode(op).1.map_or(0, expr),
+            S::Fpu(op) => op.operand().map_or(0, expr),
             S::Helper(_) => 0,
             // Both store the flags into `c`.
             S::Point(_) | S::Trap(_) => ALL,
@@ -162,7 +168,7 @@ pub fn dead_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rc_ir::{Insn, Reg, W};
+    use crate::{Insn, Reg, W};
 
     fn insn(addr: u32, stmts: Vec<S>, term: Term) -> Insn {
         Insn {

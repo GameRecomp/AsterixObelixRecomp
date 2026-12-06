@@ -940,7 +940,6 @@ dependencies = [
 name = "rc-emit-rust"
 version = "1.0.0"
 dependencies = [
- "rc-emit-wasm",
  "rc-ir",
 ]
 
