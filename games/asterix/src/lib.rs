@@ -256,6 +256,19 @@ fn crash_log() {
     }));
 }
 
+/// The window's icon: `tools/icons/asterix.svg` drawn at 64 pixels by the build script (RGBA).
+const ICON: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/icon64.rgba"));
+
+/// The window's title: the game's name, this program's version and the commit it was built
+/// from.
+fn title() -> String {
+    format!(
+        "Astérix & Obélix – AsterixObelixRecomp {} ({})",
+        env!("CARGO_PKG_VERSION"),
+        env!("RC_COMMIT")
+    )
+}
+
 /// The program: the game in a window (or headless, see [`Args`]).
 pub fn main() -> ExitCode {
     crash_log();
@@ -268,7 +281,15 @@ pub fn main() -> ExitCode {
     if !a.headless && !a.check {
         // The game's end comes to the window's thread, which ends the process.
         rc_runtime::host::set_exit_hook(rc_platform::sdl_app::exit_from_guest);
-        rc_platform::sdl_app::run("Astérix & Obélix", move || {
+        let title = title();
+        let app = rc_platform::sdl_app::App {
+            title: &title,
+            id: APP_ID,
+            version: env!("CARGO_PKG_VERSION"),
+            icon: ICON,
+            icon_size: 64,
+        };
+        rc_platform::sdl_app::run(&app, move || {
             if let Err(e) = run(&a) {
                 eprintln!("asterix: {e}");
                 std::process::exit(2);

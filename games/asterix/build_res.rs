@@ -50,6 +50,28 @@ fn windows_resources(svg: &[u8], info: &FileInfo, out: &std::path::Path) {
     println!("cargo:rustc-link-arg-bins={}", out.display());
 }
 
+/// The icon at `px` × `px` as RGBA bytes (not premultiplied), row by row: the window's icon.
+fn icon_rgba(svg: &[u8], px: u32) -> Vec<u8> {
+    use resvg::{tiny_skia, usvg};
+    let tree = usvg::Tree::from_data(svg, &usvg::Options::default()).expect("the icon");
+    let size = tree.size();
+    let mut pixmap = tiny_skia::Pixmap::new(px, px).expect("pixmap");
+    let scale = px as f32 / size.width().max(size.height());
+    resvg::render(
+        &tree,
+        tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    let mut out = Vec::with_capacity((px * px * 4) as usize);
+    for y in 0..px {
+        for x in 0..px {
+            let c = pixmap.pixel(x, y).expect("pixel").demultiply();
+            out.extend_from_slice(&[c.red(), c.green(), c.blue(), c.alpha()]);
+        }
+    }
+    out
+}
+
 /// One icon image: PNG at 256 pixels, below a 32-bit bitmap with its (unused) mask, as Windows
 /// draws small icons from.
 fn icon_image(svg: &[u8], px: u32) -> Vec<u8> {

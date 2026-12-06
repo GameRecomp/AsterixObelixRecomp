@@ -9,13 +9,17 @@ include!("build_res.rs");
 
 fn main() {
     build_info(&["src"]);
+    let svg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/icons/asterix.svg");
+    println!("cargo:rerun-if-changed={}", svg.display());
+    let svg = std::fs::read(&svg).expect("tools/icons/asterix.svg");
+    // The window's icon (64 pixels, RGBA), on every system.
+    let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    std::fs::write(out_dir.join("icon64.rgba"), icon_rgba(&svg, 64)).expect("icon");
     // Windows: the program's icon and file information.
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
-        let svg = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/icons/asterix.svg");
-        println!("cargo:rerun-if-changed={}", svg.display());
-        let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("resources.o");
+        let out = out_dir.join("resources.o");
         windows_resources(
-            &std::fs::read(&svg).expect("tools/icons/asterix.svg"),
+            &svg,
             &FileInfo {
                 version: env!("CARGO_PKG_VERSION"),
                 description: "Astérix & Obélix",

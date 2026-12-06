@@ -135,11 +135,22 @@ pub fn exit_from_guest(code: i32) -> ! {
     }
 }
 
+/// What the window shows of the program: its title, its application id (reverse DNS: Wayland's
+/// app id and X11's `WM_CLASS`, which the desktop entry's `StartupWMClass` names) and its icon
+/// (RGBA, `icon_size` square; the task bar's and the window's).
+pub struct App<'a> {
+    pub title: &'a str,
+    pub id: &'a str,
+    pub version: &'a str,
+    pub icon: &'a [u8],
+    pub icon_size: u32,
+}
+
 /// Open the window and run the game: `guest` on a thread of its own, the event loop here.
 /// Returns when the window is closed or the guest ends (the process exits then, from this
 /// thread, after the window and its renderer are gone).
-pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
-    match window_loop(title, guest) {
+pub fn run(app: &App, guest: impl FnOnce() + Send + 'static) -> ! {
+    match window_loop(app, guest) {
         Ok(code) => std::process::exit(code),
         Err(e) => {
             eprintln!("SDL: {e}");
@@ -148,13 +159,51 @@ pub fn run(title: &str, guest: impl FnOnce() + Send + 'static) -> ! {
     }
 }
 
-fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32, String> {
+/// The program's name, version and id for SDL (before it starts): the id becomes the window's
+/// app id (Wayland) and class (X11).
+fn set_metadata(app: &App) {
+    use std::ffi::CString;
+    sdl3::hint::set("SDL_APP_ID", app.id);
+    let (Ok(name), Ok(version), Ok(id)) = (
+        CString::new(app.title),
+        CString::new(app.version),
+        CString::new(app.id),
+    ) else {
+        return;
+    };
+    // SAFETY: three valid C strings, copied by SDL.
+    unsafe {
+        sdl3::sys::init::SDL_SetAppMetadata(name.as_ptr(), version.as_ptr(), id.as_ptr());
+    }
+}
+
+/// The icon on the window (its title bar and the task bar).
+fn set_icon(window: &sdl3::video::Window, app: &App) {
+    let n = app.icon_size;
+    if n == 0 || app.icon.len() != (n * n * 4) as usize {
+        return;
+    }
+    let mut px = app.icon.to_vec();
+    let Ok(surface) =
+        sdl3::surface::Surface::from_data(&mut px, n, n, n * 4, sdl3::pixels::PixelFormat::RGBA32)
+    else {
+        return;
+    };
+    // SAFETY: the window and the surface are alive; SDL copies the pixels.
+    unsafe {
+        sdl3::sys::video::SDL_SetWindowIcon(window.raw(), surface.raw());
+    }
+}
+
+fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, String> {
     let e = |x: &dyn std::fmt::Display| x.to_string();
     sdl3::hint::set("SDL_RENDER_VSYNC", "1");
+    set_metadata(app);
     let sdl = sdl3::init().map_err(|x| e(&x))?;
     let video = sdl.video().map_err(|x| e(&x))?;
     // The window and its renderer: GPU (Vulkan, Metal), OpenGL or SDL's usual (`screen`).
-    let mut screen = Screen::open(&video, title, (1280, 960))?;
+    let mut screen = Screen::open(&video, app.title, (1280, 960))?;
+    set_icon(screen.window(), app);
 
     // The sound: silent when there is no device.
     let audio_sub = sdl.audio().map_err(|x| e(&x))?;
