@@ -90,9 +90,9 @@ pub struct Settings {
     pub developer: bool,
 }
 
-/// The picture's scaling at the first start: OmniScale; on the Nintendo Switch (Horizon) sharp,
-/// every pixel a square.
-const DEFAULT_SCALE: Scale = if cfg!(target_os = "horizon") {
+/// The picture's scaling at the first start: OmniScale; on the handhelds (the Nintendo Switch's
+/// Horizon, the PlayStation Vita) sharp, every pixel a square.
+const DEFAULT_SCALE: Scale = if cfg!(any(target_os = "horizon", target_os = "vita")) {
     Scale::Sharp
 } else {
     Scale::OmniScale
@@ -230,8 +230,9 @@ pub fn parse(text: &str) -> Settings {
             "fullscreen" => s.fullscreen = yes,
             "scale" => {
                 s.scale = match v.as_str() {
-                    "sharp" => Scale::Sharp,
-                    "omniscale" => Scale::OmniScale,
+                    "omniscale" if rc_platform::render::OMNISCALE => Scale::OmniScale,
+                    // Where there is no OmniScale (the Vita), its pixels are squares.
+                    "sharp" | "omniscale" => Scale::Sharp,
                     _ => Scale::Smooth,
                 }
             }

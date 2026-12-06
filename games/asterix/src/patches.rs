@@ -589,10 +589,14 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
         Entry::Effects => s.effects_volume = step(s.effects_volume),
         Entry::FullScreen => s.fullscreen = !s.fullscreen,
         Entry::Picture => {
-            // Smooth, sharp, OmniScale, round in either direction.
-            let all = [Scale::Smooth, Scale::Sharp, Scale::OmniScale];
+            // Smooth, sharp, OmniScale, round in either direction (the Vita: no OmniScale).
+            let all: &[Scale] = if rc_platform::render::OMNISCALE {
+                &[Scale::Smooth, Scale::Sharp, Scale::OmniScale]
+            } else {
+                &[Scale::Smooth, Scale::Sharp]
+            };
             let i = all.iter().position(|&x| x == s.scale).unwrap_or(0) as u32;
-            s.scale = all[round(i, 3) as usize];
+            s.scale = all[round(i, all.len() as u32) as usize];
         }
         Entry::Fps => {
             // Vsync, 30, 60, 90, 120, no limit, round in either direction.
