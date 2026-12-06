@@ -282,7 +282,7 @@ pub struct Loaded {
 }
 
 /// Load a blob of native code: map it executable and add its functions to the dispatcher.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "horizon")))]
 pub fn load(b: &[u8]) -> Result<Loaded, String> {
     if b.len() < 48 {
         return Err("not native code from recomp".into());
@@ -306,10 +306,17 @@ pub fn load(b: &[u8]) -> Result<Loaded, String> {
     Ok(loaded)
 }
 
+/// The Switch gives homebrew no memory it may make executable: code comes only from the
+/// program's own section ([`load_in_place`]).
+#[cfg(target_os = "horizon")]
+pub fn load(_b: &[u8]) -> Result<Loaded, String> {
+    Err("no executable memory on this system: the code must be inside the program".into())
+}
+
 /// The blob of program `exe` (its lower-case file name) in a section of the program that the
-/// converter wrote the game's code into (iOS, `load_in_place`): `RCCODES\0`, the number of
-/// blobs (u32), an entry for each (the name, 64 bytes padded with zeros; the blob's offset in the
-/// section and its length, u32 each), the blobs. `None` while the section is empty (a shell
+/// converter wrote the game's code into (iOS, the Switch; `load_in_place`): `RCCODES\0`, the
+/// number of blobs (u32), an entry for each (the name, 64 bytes padded with zeros; the blob's
+/// offset in the section and its length, u32 each), the blobs. `None` while the section is empty (a shell
 /// without the game) or holds no such program.
 pub fn section_blob(section: &'static [u8], exe: &str) -> Option<&'static [u8]> {
     if section.len() < 12 || &section[..8] != SECTION_MAGIC {
@@ -335,8 +342,10 @@ pub const SECTION_ENTRY: usize = 72;
 
 /// A blob that is already in executable memory, for good: run in place, nothing copied or
 /// mapped. iOS runs no code the program was not signed with, so there the converter writes the
-/// blob into a section of the program (`__TEXT,__rcode`, which a sideloading tool signs with it).
-/// The blob's code is position independent (`rc-emit-native`).
+/// blob into a section of the program (`__TEXT,__rcode`, which a sideloading tool signs with it);
+/// the Switch gives homebrew no executable memory, so there it goes into the program's text
+/// segment (`.text.rcode`, mapped executable with the rest of it). The blob's code is position
+/// independent (`rc-emit-native`).
 #[cfg(not(target_family = "wasm"))]
 pub fn load_in_place(b: &'static [u8]) -> Result<Loaded, String> {
     if b.len() < 48 {
@@ -356,7 +365,7 @@ pub fn load_in_place(b: &'static [u8]) -> Result<Loaded, String> {
 
 /// Make freshly written code visible to instruction fetch. Windows on ARM64 asks for it
 /// explicitly; Linux does it when the pages become executable, and x86 keeps the caches coherent.
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_family = "wasm", target_os = "horizon")))]
 fn flush_instruction_cache(base: *const u8, len: usize) {
     #[cfg(all(windows, target_arch = "aarch64"))]
     {

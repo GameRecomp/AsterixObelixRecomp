@@ -525,8 +525,12 @@ enum Entry {
 fn entries(developer: bool) -> Vec<Entry> {
     use Entry::*;
     let mut v = vec![Language, Music, Effects];
-    // Android and iOS: always the whole screen.
-    if !cfg!(any(target_os = "android", target_os = "ios")) {
+    // Android, iOS and the Switch: always the whole screen.
+    if !cfg!(any(
+        target_os = "android",
+        target_os = "ios",
+        target_os = "horizon"
+    )) {
         v.push(FullScreen);
     }
     v.extend([

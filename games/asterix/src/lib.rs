@@ -94,10 +94,13 @@ fn lifted() -> &'static [&'static rc_runtime::lifted::GeneratedBinary] {
 }
 
 /// A converter package's `data/`: beside this program, or (Windows: one `.exe`) appended to it
-/// and unpacked on the first start, or (Android) unpacked from the app's assets.
+/// and unpacked on the first start, or (Android) unpacked from the app's assets, or (the
+/// Switch) the program's RomFS.
 fn data_dir() -> Option<PathBuf> {
     #[cfg(all(target_os = "android", feature = "window"))]
     return rc_platform::android::bundled_data();
+    #[cfg(target_os = "horizon")]
+    return Some(PathBuf::from(rc_platform::horizon::PACKAGE_DIR));
     #[allow(unreachable_code)]
     let exe = std::env::current_exe().ok()?;
     if let Some(d) = unpacked(&exe) {
@@ -149,7 +152,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
             b.table.len()
         ),
         None if code_in_program(EXE).is_some() => {
-            // An iOS package: the code in the program itself.
+            // An iOS or Switch package: the code in the program itself.
             let blob = code_in_program(EXE).expect("checked");
             let l = rc_runtime::native::load_in_place(blob)
                 .map_err(|e| format!("the program's code: {e}"))?;
@@ -269,7 +272,48 @@ struct CodeSection([u8; 8 << 20]);
 #[link_section = "__TEXT,__rcode,regular,pure_instructions"]
 static CODE_SECTION: CodeSection = CodeSection([0; 8 << 20]);
 
-/// The game's code the converter put into the program (iOS), if any.
+/// The Switch gives homebrew no memory it may make executable (no JIT): the converter writes the
+/// game's code into this section of the program's text segment (`rc_convert::nro`), which the
+/// homebrew loader maps executable with the rest of it. 8 MiB, page aligned; the first bytes
+/// mark it for the converter (`RCSPACE\0` and the size, `rc_convert::nro::SPACE_MAGIC`), zeros
+/// else.
+#[cfg(target_os = "horizon")]
+const SWITCH_CODE: usize = 8 << 20;
+
+#[cfg(target_os = "horizon")]
+#[repr(C, align(4096))]
+struct SwitchCode {
+    mark: [u8; 16],
+    rest: [u8; SWITCH_CODE - 16],
+}
+
+#[cfg(target_os = "horizon")]
+#[used]
+#[link_section = ".text.rcode"]
+static CODE_SECTION: SwitchCode = SwitchCode {
+    mark: switch_mark(),
+    rest: [0; SWITCH_CODE - 16],
+};
+
+/// `RCSPACE\0`, the section's size (u32, little-endian), zeros.
+#[cfg(target_os = "horizon")]
+const fn switch_mark() -> [u8; 16] {
+    let mut m = [0u8; 16];
+    let magic = *b"RCSPACE\0";
+    let size = (SWITCH_CODE as u32).to_le_bytes();
+    let mut i = 0;
+    while i < 8 {
+        m[i] = magic[i];
+        i += 1;
+    }
+    while i < 12 {
+        m[i] = size[i - 8];
+        i += 1;
+    }
+    m
+}
+
+/// The game's code the converter put into the program (iOS, the Switch), if any.
 fn code_in_program(exe: &str) -> Option<&'static [u8]> {
     #[cfg(target_os = "ios")]
     {
@@ -282,7 +326,18 @@ fn code_in_program(exe: &str) -> Option<&'static [u8]> {
         };
         rc_runtime::native::section_blob(section, exe)
     }
-    #[cfg(not(target_os = "ios"))]
+    #[cfg(target_os = "horizon")]
+    {
+        // As on iOS: the program file holds the converter's code where the compiler sees the
+        // empty section.
+        let section: &'static [u8] = {
+            let p = std::ptr::addr_of!(CODE_SECTION).cast::<u8>();
+            // SAFETY: the static lives for the program and is SWITCH_CODE bytes; only read.
+            unsafe { std::slice::from_raw_parts(std::ptr::read_volatile(&p), SWITCH_CODE) }
+        };
+        rc_runtime::native::section_blob(section, exe)
+    }
+    #[cfg(not(any(target_os = "ios", target_os = "horizon")))]
     {
         let _ = exe;
         None
@@ -291,8 +346,20 @@ fn code_in_program(exe: &str) -> Option<&'static [u8]> {
 
 /// Where the game's settings and saves go: `$XDG_DATA_HOME/asterixobelixrecomp` or the
 /// platform's equivalent (Android: the app's own storage; iOS: the app's Documents, which the
-/// Files app shows); `RC_USER_DIR` overrides it.
+/// Files app shows; the Switch: `sdmc:/switch/AsterixObelixRecomp` on the SD card);
+/// `RC_USER_DIR` overrides it.
 fn user_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "horizon")]
+    let d = rc_platform::horizon::user_dir();
+    #[cfg(not(target_os = "horizon"))]
+    let d = system_user_dir()?.join("asterixobelixrecomp");
+    std::fs::create_dir_all(&d).ok()?;
+    Some(d)
+}
+
+/// The system's directory for programs' data (or `RC_USER_DIR`), where [`user_dir`] is.
+#[cfg(not(target_os = "horizon"))]
+fn system_user_dir() -> Option<PathBuf> {
     #[cfg(all(target_os = "android", feature = "window"))]
     let app = rc_platform::android::internal_dir();
     #[cfg(not(all(target_os = "android", feature = "window")))]
@@ -302,7 +369,7 @@ fn user_dir() -> Option<PathBuf> {
             .then(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Documents")))
             .flatten()
     });
-    let base = std::env::var_os("RC_USER_DIR")
+    std::env::var_os("RC_USER_DIR")
         .map(PathBuf::from)
         .or(app)
         .or_else(|| {
@@ -318,10 +385,7 @@ fn user_dir() -> Option<PathBuf> {
                         std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share"))
                     })
             }
-        })?;
-    let d = base.join("asterixobelixrecomp");
-    std::fs::create_dir_all(&d).ok()?;
-    Some(d)
+        })
 }
 
 /// A panic (on any thread) also goes to `crash.log` in the user directory, with a backtrace:
@@ -373,6 +437,18 @@ pub extern "C" fn SDL_main(
     rc_platform::android::log_to_file();
     let _ = main();
     0
+}
+
+/// The Switch: libnx's start calls `main` of the program linked from this library
+/// (`tools/build-switch`).
+#[cfg(target_os = "horizon")]
+#[export_name = "main"]
+pub extern "C" fn switch_main(
+    _argc: std::ffi::c_int,
+    _argv: *mut *mut std::ffi::c_char,
+) -> std::ffi::c_int {
+    rc_platform::horizon::start();
+    i32::from(main() != ExitCode::SUCCESS)
 }
 
 /// The program: the game in a window (or headless, see [`Args`]).

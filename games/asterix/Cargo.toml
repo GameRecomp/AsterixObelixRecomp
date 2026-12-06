@@ -15,6 +15,9 @@ window = ["rc-platform/sdl"]
 # SDL3 built from source by the `sdl3` crate and linked statically (nothing to install). Without
 # it (`--no-default-features --features window`) the system's SDL3 is linked.
 sdl-static = ["window", "rc-platform/sdl-static"]
+# The Switch program's icon (the SVG as a 256 × 256 JPEG for tools/build-switch); nothing on other
+# systems.
+nro-info = ["dep:jpeg-encoder"]
 
 [lib]
 name = "asterix"
@@ -39,6 +42,8 @@ asterix-shard-03 = { path = "lifted/shard03" }
 rc-manifest.workspace = true
 # The Windows program's icon, drawn from the SVG (build_res.rs).
 resvg = { version = "0.50", default-features = false }
+# Only for nro-info: the Switch program's icon as JPEG.
+jpeg-encoder = { version = "0.6", optional = true }
 
 # The generated dispatch tables declare the shards' functions in unsafe extern blocks.
 [lints.rust]

@@ -46,6 +46,16 @@ struct Pads {
 
 impl Pads {
     fn button(&mut self, b: Button, down: bool) {
+        // The Switch has no keyboard: its + is Esc too, the pause menu (the game takes no button
+        // for it).
+        if cfg!(target_os = "horizon") && b == Button::Start {
+            input(Input::Key {
+                scan: 0x01,
+                vk: 0x1b,
+                down,
+                repeat: false,
+            });
+        }
         let bit = match b {
             Button::South => pad::SOUTH,
             Button::East => pad::EAST,
@@ -166,7 +176,12 @@ pub fn run(app: &App, guest: impl FnOnce() + Send + 'static) -> ! {
 fn use_system_charset() {
     #[cfg(all(
         unix,
-        not(any(target_os = "macos", target_os = "ios", target_os = "android"))
+        not(any(
+            target_os = "macos",
+            target_os = "ios",
+            target_os = "android",
+            target_os = "horizon"
+        ))
     ))]
     {
         use sdl3::libc::{setlocale, LC_CTYPE};
@@ -277,7 +292,7 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
 
     let mut shown = 0u64;
     let mut rumbled = crate::rumble::latest().0;
-    // Android and iOS: opened as the whole screen and kept so (`screen::MOBILE`).
+    // Android, iOS and the Switch: opened as the whole screen and kept so (`screen::MOBILE`).
     let mut fullscreen = crate::screen::MOBILE;
     let mut scale = render::scale();
     // The game's frame size (the texture's may be larger: OmniScale), for the pointer.
@@ -437,7 +452,7 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         if render::take_fullscreen_toggle() {
             want = !want;
         }
-        // Android and iOS: the settings' and F11's requests ignored.
+        // Android, iOS and the Switch: the settings' and F11's requests ignored.
         if crate::screen::MOBILE {
             want = true;
         }

@@ -19,5 +19,7 @@ unsafe_op_in_unsafe_fn = "deny"
 [lints.clippy]
 undocumented_unsafe_blocks = "warn"
 
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
+# Executable memory for the converter's native code (the Switch has none for homebrew: its code
+# runs from the program's own section).
+[target.'cfg(not(any(target_family = "wasm", target_os = "horizon")))'.dependencies]
 memmap2 = "0.9"

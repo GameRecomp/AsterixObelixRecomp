@@ -24,6 +24,8 @@ pub const OMNISCALE_GLSL: &str = include_str!("../shaders/omniscale.glsl");
 pub mod android;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod gpu;
+#[cfg(target_os = "horizon")]
+pub mod horizon;
 #[cfg(all(feature = "sdl", target_os = "ios"))]
 pub mod ios;
 pub mod overlay;

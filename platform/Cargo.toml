@@ -23,6 +23,10 @@ sdl3 = { version = "0.23", optional = true }
 # OpenGL for OmniScale's shader where SDL's GPU renderer has no Vulkan or Metal (`screen`).
 glow = { version = "0.17", optional = true }
 
+# The Switch: SDL3 is built with devkitPro's toolchain and linked by tools/build-switch.
+[target.'cfg(target_os = "horizon")'.dependencies]
+sdl3-sys = { version = "0.7", features = ["no-link"] }
+
 [build-dependencies]
 naga = { version = "30", optional = true, features = ["glsl-in", "spv-out", "msl-out"] }
 

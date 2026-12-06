@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Includes the lifted code when `generated/asterix/set.rs` exists (`recomp lift`), so the shell
 //! also builds without it (CI, a fresh clone). On iOS and macOS clang's runtime library for SDL3
-//! ([`apple_runtime`]).
+//! ([`apple_runtime`]); for the Switch with the feature `nro-info` the icon of the `.nro`
+//! ([`nro_icon`]).
 
 use std::path::PathBuf;
 
@@ -17,6 +18,11 @@ fn main() {
     // The window's icon (64 pixels, RGBA), on every system.
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     std::fs::write(out_dir.join("icon64.rgba"), icon_rgba(&svg, 64)).expect("icon");
+    // The Switch (feature nro-info): the icon tools/build-switch puts into the .nro.
+    #[cfg(feature = "nro-info")]
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "horizon") {
+        std::fs::write(out_dir.join("icon.jpg"), nro_icon(&svg)).expect("icon.jpg");
+    }
     // Windows: the program's icon and file information.
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
         let out = out_dir.join("resources.o");
@@ -82,6 +88,26 @@ fn apple_runtime() {
         Some(file) => println!("cargo::rustc-link-arg-bins={}", file.display()),
         None => println!("cargo::warning=lib{lib}.a not found beside clang: SDL3 may not link"),
     }
+}
+
+/// The Switch program's icon (feature `nro-info`): the SVG at 256 × 256 on white as a JPEG, as
+/// the homebrew menu shows it; `tools/build-switch` takes it from the build script's output
+/// folder for elf2nro.
+#[cfg(feature = "nro-info")]
+fn nro_icon(svg: &[u8]) -> Vec<u8> {
+    const SIZE: u32 = 256;
+    let rgb: Vec<u8> = icon_rgba(svg, SIZE)
+        .chunks_exact(4)
+        .flat_map(|p| {
+            let a = u32::from(p[3]);
+            [0, 1, 2].map(|i| ((u32::from(p[i]) * a + 255 * (255 - a)) / 255) as u8)
+        })
+        .collect();
+    let mut out = Vec::new();
+    jpeg_encoder::Encoder::new(&mut out, 92)
+        .encode(&rgb, SIZE as u16, SIZE as u16, jpeg_encoder::ColorType::Rgb)
+        .expect("the icon as JPEG");
+    out
 }
 
 fn check_lift(root: &std::path::Path) {
