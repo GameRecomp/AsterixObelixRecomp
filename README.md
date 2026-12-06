@@ -124,5 +124,6 @@ slang-shaders (MIT licence, [LICENSES/Super-xBR.txt](LICENSES/Super-xBR.txt)), M
 [LICENSES/CRT-Lottes.txt](LICENSES/CRT-Lottes.txt)); the music's SoundFont is cut from GeneralUser GS
 ([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt)); the Switch program holds devkitPro's system libraries
 and SDL3's Switch backend ([LICENSES/Switch.txt](LICENSES/Switch.txt)), the Vita program VitaSDK's libraries and SDL3
-([LICENSES/Vita.txt](LICENSES/Vita.txt)); each package carries the licences that apply to it. The game is the
+([LICENSES/Vita.txt](LICENSES/Vita.txt)); each package carries them in `LICENSES.txt`
+beside the game's files (the converter writes it), the Switch's and the Vita's their system libraries' too. The game is the
 property of its rights holders.

@@ -17,6 +17,28 @@ pub const REGISTRY_FILE: &str = "registry-install.txt";
 /// The file that names the release (its variant id: "cd-de", "pl"), for the runtime's language
 /// and code page.
 pub const VARIANT_FILE: &str = "recomp-variant.txt";
+/// The licences every package carries beside the game's files: the program's and those of what
+/// it holds (the music's instruments, the picture's scalers). The Switch's and the Vita's
+/// packages carry their system libraries' besides (`LICENSES/Switch.txt`, `LICENSES/Vita.txt`).
+pub const LICENSES_FILE: &str = "LICENSES.txt";
+pub const LICENSES: &str = concat!(
+    "The program (AsterixObelixRecomp, https://github.com/GameRecomp/AsterixObelixRecomp) is under\n",
+    "the MIT licence below; it holds the instruments and the picture's scalers whose licences\n",
+    "follow. The game's files are the property of their rights holders.\n\n",
+    "AsterixObelixRecomp\n-------------------\n\n",
+    include_str!("../../../../LICENSE"),
+    "\n\nThe music's instruments: a subset of GeneralUser GS\n",
+    "--------------------------------------------------\n\n",
+    include_str!("../../../../LICENSES/GeneralUser-GS.txt"),
+    "\n\nOmniScale\n---------\n\n",
+    include_str!("../../../../LICENSES/OmniScale.txt"),
+    "\n\nSuper-xBR\n---------\n\n",
+    include_str!("../../../../LICENSES/Super-xBR.txt"),
+    "\n\nMMPX\n----\n\n",
+    include_str!("../../../../LICENSES/MMPX.txt"),
+    "\n\nCRT-Lottes\n----------\n\n",
+    include_str!("../../../../LICENSES/CRT-Lottes.txt"),
+);
 
 pub struct Install {
     pub installer: Box<dyn Archive>,
@@ -289,6 +311,7 @@ impl Install {
             files.push((REGISTRY_FILE.into(), self.registry.len() as u64));
         }
         files.push((VARIANT_FILE.into(), self.variant.len() as u64));
+        files.push((LICENSES_FILE.into(), LICENSES.len() as u64));
         (dirs, files)
     }
 
@@ -329,8 +352,8 @@ impl Install {
     }
 
     /// The game's files into `sink`: the directories, the installer's files, then the registry
-    /// entries the runtime reads (`registry-install.txt`) and the release's name
-    /// (`recomp-variant.txt`).
+    /// entries the runtime reads (`registry-install.txt`), the release's name
+    /// (`recomp-variant.txt`) and the licences ([`LICENSES`]).
     pub fn files(&mut self, sink: &mut dyn Sink) -> Result<(), Error> {
         let err = |e: rc_media::Error| e.to_string();
         for d in self.dirs() {
@@ -370,6 +393,10 @@ impl Install {
         sink.begin(VARIANT_FILE, self.variant.len() as u64)
             .map_err(err)?;
         sink.write(self.variant.as_bytes()).map_err(err)?;
+        sink.end().map_err(err)?;
+        sink.begin(LICENSES_FILE, LICENSES.len() as u64)
+            .map_err(err)?;
+        sink.write(LICENSES.as_bytes()).map_err(err)?;
         sink.end().map_err(err)?;
         Ok(())
     }
