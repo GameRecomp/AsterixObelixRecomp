@@ -28,6 +28,8 @@ pub mod device_haptic;
 pub mod gpu;
 #[cfg(target_os = "horizon")]
 pub mod horizon;
+#[cfg(all(feature = "sdl", target_os = "horizon"))]
+pub mod horizon_hid;
 #[cfg(all(feature = "sdl", target_os = "ios"))]
 pub mod ios;
 pub mod overlay;

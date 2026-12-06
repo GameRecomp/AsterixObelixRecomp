@@ -252,8 +252,11 @@ libc patch as WarioLand3Recomp's RESEARCH.md describes them):
   the runtime copies it into the user directory first: an empty copy made the game read garbage offsets and
   fault in its first frames. `rc_runtime::host::copy` falls back to the bytes.
 - **sdl3-switch's pad**: the Switch's A is SDL's south button (A jumps, as South does elsewhere), B east
-  (punch), X west (run); the game takes no button for its pause menu, so + also sends Esc (as Start does on every system). No rumble, no
-  touch.
+  (punch), X west (run); the game takes no button for its pause menu, so + also sends Esc in a level (as
+  Start does on every system). The backend has no rumble and no touch: both come from libnx's HID service
+  (`platform/src/horizon_hid.rs`: `hidInitializeVibrationDevices`/`hidSendVibrationValues` for the
+  Joy-Cons, attached or held, and a Pro Controller; `hidGetTouchScreenStates` for the touch screen's fingers,
+  1280 × 720, in handheld mode).
 - **Drawing**: Mesa's OpenGL ES 3.2 over nouveau; `screen.rs` asks for ES 3.0 there, so OmniScale's shader
   runs on the GPU when it is chosen (SDL's GPU renderer has no Switch driver; `sharp` is the default there).
 - **(open)** The real console: the frame rate with OmniScale's shader at 1280 × 720 or 1920 × 1080 (docked),

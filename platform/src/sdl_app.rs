@@ -292,6 +292,12 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
     let mut rumbled = crate::rumble::latest().0;
     // The device's own vibration, for a player who plays by touch (opened when first wanted).
     let mut device: Option<Option<crate::device_haptic::Device>> = None;
+    // The Switch: its controllers' rumble and its touch screen, through libnx (SDL's Switch
+    // backend has neither).
+    #[cfg(target_os = "horizon")]
+    let mut switch_rumble = crate::horizon_hid::Rumble::default();
+    #[cfg(target_os = "horizon")]
+    let mut switch_touch = crate::horizon_hid::Touch::default();
     // Android, iOS and the Switch: opened as the whole screen and kept so (`screen::MOBILE`).
     let mut fullscreen = crate::screen::MOBILE;
     let mut scale = render::scale();
@@ -319,6 +325,11 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                 } => {
                     if matches!(sc, Scancode::LAlt | Scancode::RAlt) {
                         alt = true;
+                    }
+                    // A keyboard in use (auto: the on-screen controls hide); not Android's back
+                    // button, which comes as a key.
+                    if !repeat && sc != Scancode::AcBack && crate::touch::shown() {
+                        crate::touch::set_used(false);
                     }
                     if sc == Scancode::F11 || (alt && sc == Scancode::Return) {
                         if !repeat {
@@ -411,9 +422,20 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                     pads.open.remove(&which);
                     pad::set_connected(!pads.open.is_empty());
                 }
-                Event::GamepadButtonDown { button, .. } => pads.button(button, true),
+                Event::GamepadButtonDown { button, .. } => {
+                    // A gamepad in use (auto: the on-screen controls hide).
+                    if crate::touch::shown() {
+                        crate::touch::set_used(false);
+                    }
+                    pads.button(button, true)
+                }
                 Event::GamepadButtonUp { button, .. } => pads.button(button, false),
-                Event::GamepadAxisMotion { axis, value, .. } => pads.axis(axis, value),
+                Event::GamepadAxisMotion { axis, value, .. } => {
+                    if value.unsigned_abs() > 16_000 && crate::touch::shown() {
+                        crate::touch::set_used(false);
+                    }
+                    pads.axis(axis, value)
+                }
                 Event::Window {
                     win_event: WindowEvent::PixelSizeChanged(..),
                     ..
@@ -449,6 +471,16 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                 for g in pads.open.values_mut() {
                     let _ = g.set_rumble(s, s, ms);
                 }
+                #[cfg(target_os = "horizon")]
+                switch_rumble.start(strength, ms);
+            }
+        }
+        #[cfg(target_os = "horizon")]
+        {
+            switch_rumble.tick();
+            let (ow, oh) = screen.output_size();
+            for (id, phase, x, y) in switch_touch.poll((ow, oh)) {
+                crate::touch::finger(id, phase, x, y);
             }
         }
         // The game ended: leave the loop (the renderer and the window are dropped on the way).

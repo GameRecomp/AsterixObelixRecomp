@@ -92,7 +92,8 @@ frame by frame in a level; `games/asterix/src/frame.rs` keeps the game's state e
 is hit or loses a life, and lightly when a punch lands or an enemy is beaten, `games/asterix/src/haptics.rs`;
 played by touch, the device itself vibrates instead: Android's motor, iOS's Taptic Engine, `navigator.vibrate`
 in a phone's browser; `platform/src/device_haptic.rs`; `RC_TRACE=rumble`, `RC_TRACE=sounds`), `touch` (`auto`, `on`, `off`: the on-screen controls, `platform/src/touch.rs`, laid out on the whole window or page:
-in the bars beside or below the picture where there are some) and
+in the bars beside or below the picture where there are some; `auto` shows them once the screen is touched and
+hides them when the mouse, a key or a gamepad is used) and
 `developer` (`no`: with `yes` the OPTIONS page's LEVEL, LIVES, INVINCIBLE, MOVE WITH TAB, SHOW COLLISION, SHOW
 ENEMY TYPES and AUTO BONUS LEVEL, the game's debug menu's switches; the menu itself, F1, is not shown;
 `games/asterix/src/developer.rs`). `--language` and `RC_LANGUAGE` take precedence. The pause

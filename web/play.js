@@ -463,6 +463,8 @@ function pollPads() {
   const axis = (v) => Math.round(Math.max(-1, Math.min(1, v)) * 32767);
   const now = `${buttons} ${axis(x)} ${axis(y)}`;
   if (now !== lastPad) {
+    // A gamepad in use (a button, the stick well off its centre): the on-screen controls hide.
+    if (buttons || Math.abs(x) > 0.5 || Math.abs(y) > 0.5) player.touchUsed(false);
     lastPad = now;
     player.pad(buttons, axis(x), axis(y));
   }
@@ -506,6 +508,8 @@ function hookInput(canvas) {
     if (!k || !player) return;
     e.preventDefault();
     if (down && e.repeat) return;
+    // A keyboard in use: the on-screen controls hide (auto).
+    if (down) player.touchUsed(false);
     if (down) held.set(e.code, k);
     else held.delete(e.code);
     player.key(k[0], k[1], down);
