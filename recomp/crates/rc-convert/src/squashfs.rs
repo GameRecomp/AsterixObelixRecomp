@@ -20,7 +20,8 @@ use std::io::{self, Write};
 const BLOCK: u64 = 1 << 17;
 const BLOCK_LOG: u16 = 17;
 const META: usize = 8192;
-/// Inodes, data, fragments, xattrs and ids uncompressed; no fragments, no xattrs.
+/// Inodes, data, fragments, xattrs and ids uncompressed; no fragments (an empty table), no
+/// xattrs.
 const FLAGS: u16 = 0x0001 | 0x0002 | 0x0008 | 0x0010 | 0x0100 | 0x0200 | 0x0800;
 const NONE: u64 = u64::MAX;
 /// A data block's size word: stored uncompressed.
@@ -289,7 +290,10 @@ impl<W: Write> SquashWriter<W> {
         sb.extend_from_slice(&NONE.to_le_bytes()); // xattrs
         sb.extend_from_slice(&inode_start.to_le_bytes());
         sb.extend_from_slice(&dir_start.to_le_bytes());
-        sb.extend_from_slice(&NONE.to_le_bytes()); // fragments
+        // No fragments: an empty fragment table where mksquashfs puts one, after the directory
+        // table, where the id table starts (unsquashfs 4.5, Ubuntu 22.04's, refuses any other
+        // start, "not present" too).
+        sb.extend_from_slice(&(dir_start + t.dirs.len() as u64).to_le_bytes()); // fragments
         sb.extend_from_slice(&NONE.to_le_bytes()); // export
         out.write_all(&sb)?;
         Ok(SquashWriter {
@@ -442,6 +446,13 @@ mod tests {
         let (img, len) = w.finish().unwrap();
         assert_eq!(img.len() as u64, len);
         assert_eq!(len % 4096, 0);
+        // The superblock's tables in the order unsquashfs checks them: the directory table, the
+        // (empty) fragment table, the ids, within the bytes used; xattrs and exports absent.
+        let at = |o: usize| u64::from_le_bytes(img[o..o + 8].try_into().unwrap());
+        let (used, ids, xattrs, dirs, fragments, exports) =
+            (at(40), at(48), at(56), at(72), at(80), at(88));
+        assert!(dirs <= fragments && fragments <= ids && ids < used);
+        assert_eq!((xattrs, exports), (NONE, NONE));
         let dir = std::env::temp_dir().join(format!("rc-squashfs-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
