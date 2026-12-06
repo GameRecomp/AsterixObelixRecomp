@@ -8,12 +8,14 @@
 //! - [`package`]: the template's files, `data/code-<target>-<exe>.bin` for each program and target,
 //!   and the game's files under `data/game/`: a zip, an APK (Android) or an AppImage (Linux, one
 //!   file holding everything: the AppImage runtime, then a SquashFS image of the program, the
-//!   code and the game's files) or an IPA (iOS: the code in the program itself, [`macho`]).
+//!   code and the game's files), an IPA (iOS: the code in the program itself, [`macho`]) or,
+//!   for Windows, one `.exe` with everything appended ([`bundle`]).
 //!
 //! Nothing here touches the file system: the caller reads and writes, so the crate can run in a
 //! browser later as TropicoRecomp's does.
 
 pub mod apk;
+pub mod bundle;
 pub mod install;
 pub mod lift;
 pub mod macho;
@@ -387,6 +389,8 @@ pub struct Template<'a> {
     pub appimage: bool,
     /// An iOS template: the package is an IPA, the code goes into the program (`macho`).
     pub ios: bool,
+    /// A Windows template: the package is its program with the rest appended ([`bundle`]).
+    pub exe: bool,
 }
 
 /// A target by its name in a template's `targets`.
@@ -415,6 +419,7 @@ pub fn template(bytes: &[u8]) -> Result<Template<'_>, Error> {
     let apk = entries.iter().any(|e| e.name == "AndroidManifest.xml");
     let appimage = entries.iter().any(|e| e.name == APPIMAGE_RUNTIME);
     let ios = data.starts_with("Payload/") && data.ends_with(".app/data/");
+    let exe = !apk && !appimage && !ios && exe_program(&entries, &data).is_some();
     Ok(Template {
         entries,
         data,
@@ -422,6 +427,21 @@ pub fn template(bytes: &[u8]) -> Result<Template<'_>, Error> {
         apk,
         appimage,
         ios,
+        exe,
+    })
+}
+
+/// A template's Windows program: the `.exe` beside its `data/`.
+fn exe_program<'t, 'a>(
+    entries: &'t [zip::StoredEntry<'a>],
+    data: &str,
+) -> Option<&'t zip::StoredEntry<'a>> {
+    let root = data.strip_suffix("data/")?;
+    entries.iter().find(|e| {
+        !e.is_dir
+            && e.name
+                .strip_prefix(root)
+                .is_some_and(|n| !n.contains('/') && n.to_ascii_lowercase().ends_with(".exe"))
     })
 }
 
@@ -450,6 +470,9 @@ pub fn package<W: Write>(
     if tpl.appimage {
         let plan = plan.ok_or("an AppImage needs the game's files listed first")?;
         return appimage(out, tpl, blobs, plan, game, progress);
+    }
+    if tpl.exe {
+        return exe(out, tpl, blobs, game, progress);
     }
     if !tpl.apk {
         let mut z = zip::ZipWriter::new(out);
@@ -521,6 +544,63 @@ impl<W: Write> rc_media::Sink for ZipSink<'_, '_, W> {
         (self.progress)(self.data.len() as u64);
         Ok(())
     }
+}
+
+/// One Windows program: the template's `.exe` with its other files, the code and the game's
+/// files appended ([`bundle`]), named by their paths beside the program (`data/targets` left
+/// out; `data/code-<target>-<exe>.bin`, `data/game/…`). It unpacks them on its first start.
+fn exe<W: Write>(
+    out: W,
+    tpl: &Template<'_>,
+    blobs: &[(Target, String, Vec<u8>)],
+    game: &mut dyn FnMut(&mut dyn rc_media::Sink) -> Result<(), Error>,
+    progress: &mut dyn FnMut(u64),
+) -> Result<W, Error> {
+    let io = |e: std::io::Error| e.to_string();
+    let program = exe_program(&tpl.entries, &tpl.data).ok_or("Windows template: no program")?;
+    let root = tpl.data.strip_suffix("data/").unwrap_or_default();
+    let targets = format!("{}targets", tpl.data);
+    let mut w = bundle::Writer::new(out, &program.data).map_err(io)?;
+    for e in &tpl.entries {
+        if e.is_dir || e.name == targets || e.name == program.name {
+            continue;
+        }
+        w.file(e.name.strip_prefix(root).unwrap_or(&e.name), &e.data)
+            .map_err(io)?;
+    }
+    for (t, exe, blob) in blobs {
+        w.file(&format!("data/code-{}-{exe}.bin", t.name()), blob)
+            .map_err(io)?;
+    }
+    struct Sink<'w, 'p, W: Write> {
+        w: &'w mut bundle::Writer<W>,
+        size: u64,
+        progress: &'p mut dyn FnMut(u64),
+    }
+    impl<W: Write> rc_media::Sink for Sink<'_, '_, W> {
+        fn dir(&mut self, _path: &str) -> rc_media::Result<()> {
+            Ok(())
+        }
+        fn begin(&mut self, path: &str, size: u64) -> rc_media::Result<()> {
+            self.size = size;
+            self.w
+                .begin(&format!("data/game/{path}"))
+                .map_err(media_err)
+        }
+        fn write(&mut self, data: &[u8]) -> rc_media::Result<()> {
+            self.w.write(data).map_err(media_err)
+        }
+        fn end(&mut self) -> rc_media::Result<()> {
+            (self.progress)(self.size);
+            Ok(())
+        }
+    }
+    game(&mut Sink {
+        w: &mut w,
+        size: 0,
+        progress,
+    })?;
+    w.finish().map_err(io)
 }
 
 /// The template's entries, the code and the game's files; returns the APK's index.
@@ -790,6 +870,43 @@ pub fn folder_files(root: &std::path::Path, sink: &mut dyn rc_media::Sink) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_windows_package_is_one_program() {
+        let zip =
+            make_template("asterix", "windows", "asterix.exe", b"MZ shell", None, &[]).unwrap();
+        let t = template(&zip).unwrap();
+        assert!(t.exe && !t.apk && !t.appimage && !t.ios);
+        let blobs = vec![(t.targets[0], "obelixw.exe".to_string(), vec![7u8; 100])];
+        let out = package(
+            Vec::new(),
+            &t,
+            &blobs,
+            None,
+            &mut |sink| {
+                let err = |e: rc_media::Error| e.to_string();
+                sink.dir("cd").map_err(err)?;
+                sink.begin("cd/obelix.bmp", 4).map_err(err)?;
+                sink.write(b"BM").map_err(err)?;
+                sink.write(b"..").map_err(err)?;
+                sink.end().map_err(err)
+            },
+            None,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(out.starts_with(b"MZ shell"));
+        let files = bundle::read(&out).unwrap();
+        let names: Vec<&str> = files.iter().map(|f| f.0.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "data/code-x86_64-windows-obelixw.exe.bin",
+                "data/game/cd/obelix.bmp"
+            ]
+        );
+        assert_eq!(files[1].1, b"BM..");
+    }
 
     #[test]
     fn an_ios_package_has_the_code_in_its_program() {

@@ -226,10 +226,12 @@ pub fn package(
     Ok(ExitCode::SUCCESS)
 }
 
-/// A package's file extension: an APK, an AppImage, an IPA or a zip.
+/// A package's file extension: an APK, an AppImage, an IPA, a Windows program or a zip.
 fn extension(tpl: &rc_convert::Template<'_>) -> &'static str {
     if tpl.ios {
         "ipa"
+    } else if tpl.exe {
+        "exe"
     } else if tpl.apk {
         "apk"
     } else if tpl.appimage {

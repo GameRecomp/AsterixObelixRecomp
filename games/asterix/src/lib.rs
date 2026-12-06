@@ -90,12 +90,36 @@ fn lifted() -> &'static [&'static rc_runtime::lifted::GeneratedBinary] {
     &[]
 }
 
-/// A converter package's `data/`, beside this program.
+/// A converter package's `data/`: beside this program, or (Windows: one `.exe`) appended to it
+/// and unpacked on the first start.
 fn data_dir() -> Option<PathBuf> {
-    std::env::current_exe()
-        .ok()?
-        .parent()
-        .map(|d| d.join("data"))
+    let exe = std::env::current_exe().ok()?;
+    if let Some(d) = unpacked(&exe) {
+        return Some(d.join("data"));
+    }
+    exe.parent().map(|d| d.join("data"))
+}
+
+/// The files appended to this program, unpacked once into the user's local data (Windows:
+/// `%LOCALAPPDATA%\asterixobelixrecomp`, else the user directory); none when it carries none.
+fn unpacked(exe: &Path) -> Option<PathBuf> {
+    static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
+    DIR.get_or_init(|| {
+        rc_runtime::bundle::files_in(exe)?;
+        let base = std::env::var_os("LOCALAPPDATA")
+            .filter(|_| cfg!(windows))
+            .map(|d| PathBuf::from(d).join("asterixobelixrecomp"))
+            .or_else(user_dir)?;
+        eprintln!("asterix: the game's files in {}", base.display());
+        match rc_runtime::bundle::unpack(exe, &base) {
+            Ok(d) => d,
+            Err(e) => {
+                eprintln!("asterix: unpacking the game's files: {e}");
+                None
+            }
+        }
+    })
+    .clone()
 }
 
 fn run(a: &Args) -> Result<ExitCode, String> {

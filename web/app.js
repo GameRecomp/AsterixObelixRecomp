@@ -26,7 +26,13 @@ function systems() {
   const g = game;
   const app = g.stem;
   return {
-    windows: { label: 'Windows', after: `Unzip it and start asterix.exe in the ${app} folder.` },
+    windows: {
+      label: 'Windows',
+      ext: 'exe',
+      type: { description: 'Windows program', accept: { 'application/vnd.microsoft.portable-executable': ['.exe'] } },
+      after: 'The program holds the whole game. Start it; on its first start it unpacks the game\'s files once, '
+        + 'which takes a few seconds. It is not signed: if Windows warns, choose More info, then Run anyway.',
+    },
     linux: {
       label: 'Linux',
       ext: 'AppImage',

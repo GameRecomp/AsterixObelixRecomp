@@ -9,6 +9,7 @@
 //!   the reserved import addresses), traps that name the address, unwinding.
 //! - [`handles`]: kernel objects (files, searches, synchronisation objects).
 //! - [`imports`]: reserved addresses for imported functions, the HLE registry.
+//! - [`bundle`]: files appended to the program (Windows: one `.exe`), unpacked once.
 //! - [`native`]: native code from the converter (Cranelift blobs) in executable memory.
 //! - [`process`]: the PE loader (packed executables restored first), stack, TIB and PEB.
 //! - [`threads`]: cooperative guest threads (one host thread each, a baton).
@@ -23,6 +24,8 @@
 //!
 //! See docs/ARCHITECTURE.md.
 
+#[cfg(not(target_family = "wasm"))]
+pub mod bundle;
 pub mod clock;
 pub mod dispatch;
 pub mod handles;
