@@ -352,6 +352,15 @@ pub fn version_of(m: Mem, obj: u32) -> u32 {
     surface(com::id_of(m, obj)).map_or(0, |s| s.version)
 }
 
+/// The guest memory of every surface's pixels (address, bytes): pictures, not the game's state
+/// (rewind leaves them out).
+pub fn surface_memory() -> Vec<(u32, u32)> {
+    st().surfaces
+        .values()
+        .map(|x| (x.buf, (x.pitch * x.height).max(4)))
+        .collect()
+}
+
 /// The display mode the game set.
 pub fn display_mode() -> (u32, u32, u32) {
     st().mode

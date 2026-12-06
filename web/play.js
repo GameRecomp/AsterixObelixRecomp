@@ -352,10 +352,11 @@ function startAudio() {
   ctx.resume().catch(() => {});
 }
 
-/* The browser's gamepads (the standard mapping) as one PlayStation pad, sent when it changes:
- * the buttons in rc_platform::pad's order (square, triangle, cross, circle, L2, L1, R2, R1,
- * select, start, L3, R3), the direction from the directional buttons or the left stick. */
-const PAD_BUTTONS = [2, 3, 0, 1, 6, 4, 7, 5, 8, 9, 10, 11];
+/* The browser's gamepads (the standard mapping) as one pad, sent when it changes: the buttons
+ * in rc_platform::pad's order (south, east, west, north, back, start, left and right shoulder,
+ * left and right trigger: the standard mapping's 0, 1, 2, 3, 8, 9, 4, 5, 6, 7), the direction
+ * from the directional buttons or the left stick. */
+const PAD_BUTTONS = [0, 1, 2, 3, 8, 9, 4, 5, 6, 7];
 let lastPad = '';
 
 /* Whose buttons the gamepad has, from its id (the browser's: the name, often with the USB vendor

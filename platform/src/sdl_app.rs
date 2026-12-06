@@ -235,6 +235,7 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         .map_err(|x| e(&x))?;
 
     let mut shown = 0u64;
+    let mut rumbled = crate::rumble::latest().0;
     let mut fullscreen = false;
     let mut scale = render::scale();
     // The game's frame size (the texture's may be larger: OmniScale), for the pointer.
@@ -332,10 +333,24 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                     win_event: WindowEvent::PixelSizeChanged(..),
                     ..
                 } => shown = 0, // drawn again at the new size
+                // Fast forward and rewind let go: their release goes to another window.
+                Event::Window {
+                    win_event: WindowEvent::FocusLost,
+                    ..
+                } => crate::controls::release_all(),
                 _ => {}
             }
         }
         pads.report();
+        // The game's rumble on every gamepad.
+        let (seq, strength, ms) = crate::rumble::latest();
+        if seq != rumbled {
+            rumbled = seq;
+            let s = (strength * 65_535 / 1000) as u16;
+            for g in pads.open.values_mut() {
+                let _ = g.set_rumble(s, s, ms);
+            }
+        }
         // The game ended: leave the loop (the renderer and the window are dropped on the way).
         if let Some(code) = *EXIT.lock().expect("exit") {
             return Ok(code);

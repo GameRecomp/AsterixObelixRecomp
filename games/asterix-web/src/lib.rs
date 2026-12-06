@@ -25,8 +25,10 @@
 //!
 //! | `rc_output(w, h)` | the size the page shows the picture at |
 //!
+//! | `rc_rumble() -> n` | the gamepads' rumble now, 0 to 1000 |
+//!
 //! The player's other exports (`rc_finger`, `rc_touch_used`, `rc_pad_style`,
-//! `rc_rumble`, `rc_hardware_cursor`) belong to TechnoMage's options and do nothing here.
+//! `rc_hardware_cursor`) belong to TechnoMage's options and do nothing here.
 
 /// The game project's changes and the program's settings, as in the native shell.
 #[cfg(target_family = "wasm")]
@@ -255,7 +257,7 @@ mod web {
         rc_platform::render::set_output_size(width, height);
     }
 
-    // TechnoMage's options the player still calls: nothing to do here.
+    // Options of TechnoMage's the player still calls: nothing to do here.
 
     #[no_mangle]
     pub extern "C" fn rc_finger(_id: u32, _phase: u32, _x: i32, _y: i32) -> u32 {
@@ -268,9 +270,23 @@ mod web {
     #[no_mangle]
     pub extern "C" fn rc_pad_style(_style: u32) {}
 
+    /// The gamepads' rumble now (0 to 1000): the game's latest request while it lasts.
     #[no_mangle]
     pub extern "C" fn rc_rumble() -> u32 {
-        0
+        use std::sync::Mutex;
+        // The request played and when it ends (host nanoseconds).
+        static PLAYING: Mutex<(u64, u32, u64)> = Mutex::new((0, 0, 0));
+        let (seq, strength, ms) = rc_platform::rumble::latest();
+        let now = host::monotonic_ns();
+        let mut p = PLAYING.lock().expect("rumble");
+        if seq != p.0 {
+            *p = (seq, strength, now + u64::from(ms) * 1_000_000);
+        }
+        if now < p.2 {
+            p.1
+        } else {
+            0
+        }
     }
 
     #[no_mangle]

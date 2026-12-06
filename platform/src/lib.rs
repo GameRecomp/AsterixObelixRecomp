@@ -80,6 +80,131 @@ pub mod pad {
     }
 }
 
+/// Fast forward and rewind: held by their keys (Tab, Backspace), a gamepad's triggers (right,
+/// left), the on-screen buttons or a script, and switched on or off by the settings.
+pub mod controls {
+    use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+
+    /// How many times as fast the game runs while fast forward is held.
+    pub const FAST_FORWARD_SPEED: u32 = 4;
+
+    /// What holds a control: bits for the key, the gamepad, a finger and a script.
+    pub const KEY: u8 = 1;
+    pub const PAD: u8 = 2;
+    pub const TOUCH: u8 = 4;
+    pub const SCRIPT: u8 = 8;
+
+    /// The keys' scan codes (set 1).
+    pub const FAST_FORWARD_SCAN: u8 = 0x0f; // Tab
+    pub const REWIND_SCAN: u8 = 0x0e; // Backspace
+
+    static FF_ON: AtomicBool = AtomicBool::new(true);
+    static REWIND_ON: AtomicBool = AtomicBool::new(false);
+    static FF: AtomicU8 = AtomicU8::new(0);
+    static REWIND: AtomicU8 = AtomicU8::new(0);
+
+    fn hold(c: &AtomicU8, by: u8, down: bool) {
+        if down {
+            c.fetch_or(by, Ordering::Relaxed);
+        } else {
+            c.fetch_and(!by, Ordering::Relaxed);
+        }
+    }
+
+    /// The settings: fast forward and rewind allowed.
+    pub fn set_enabled(fast_forward: bool, rewind: bool) {
+        FF_ON.store(fast_forward, Ordering::Relaxed);
+        REWIND_ON.store(rewind, Ordering::Relaxed);
+    }
+
+    pub fn rewind_enabled() -> bool {
+        REWIND_ON.load(Ordering::Relaxed)
+    }
+
+    /// A key pressed or released (its scan code).
+    pub fn key(scan: u8, down: bool) {
+        match scan {
+            FAST_FORWARD_SCAN => hold(&FF, KEY, down),
+            REWIND_SCAN => hold(&REWIND, KEY, down),
+            _ => {}
+        }
+    }
+
+    /// The gamepads' buttons held ([`super::pad`]'s bits).
+    pub fn pad(buttons: u16) {
+        hold(&FF, PAD, buttons & super::pad::RIGHT_TRIGGER != 0);
+        hold(&REWIND, PAD, buttons & super::pad::LEFT_TRIGGER != 0);
+    }
+
+    /// Fast forward held (or let go) by `by` ([`TOUCH`], [`SCRIPT`]).
+    pub fn hold_fast_forward(by: u8, down: bool) {
+        hold(&FF, by, down);
+    }
+
+    /// Rewind held (or let go) by `by`.
+    pub fn hold_rewind(by: u8, down: bool) {
+        hold(&REWIND, by, down);
+    }
+
+    /// Fast forward is on: allowed and held (rewinding wins).
+    pub fn fast_forward() -> bool {
+        FF_ON.load(Ordering::Relaxed) && FF.load(Ordering::Relaxed) != 0 && !rewinding()
+    }
+
+    /// Rewind is on: allowed and held.
+    pub fn rewinding() -> bool {
+        REWIND_ON.load(Ordering::Relaxed) && REWIND.load(Ordering::Relaxed) != 0
+    }
+
+    /// Everything let go (the window lost the focus).
+    pub fn release_all() {
+        FF.store(0, Ordering::Relaxed);
+        REWIND.store(0, Ordering::Relaxed);
+    }
+}
+
+/// A gamepad's rumble: the game asks for it ([`rumble::start`]), the backend plays it on the
+/// gamepads (the window natively, the page's `vibrationActuator` in the browser).
+pub mod rumble {
+    use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+
+    static ENABLED: AtomicBool = AtomicBool::new(true);
+    /// The latest request: its number, its strength (thousandths) and length (ms).
+    static SEQ: AtomicU64 = AtomicU64::new(0);
+    static STRENGTH: AtomicU32 = AtomicU32::new(0);
+    static LENGTH: AtomicU32 = AtomicU32::new(0);
+
+    /// The setting `rumble`.
+    pub fn set_enabled(on: bool) {
+        ENABLED.store(on, Ordering::Relaxed);
+    }
+
+    pub fn enabled() -> bool {
+        ENABLED.load(Ordering::Relaxed)
+    }
+
+    /// Rumble at `strength` (0 to 1000) for `ms` milliseconds (when allowed).
+    pub fn start(strength: u32, ms: u32) {
+        if !enabled() {
+            return;
+        }
+        STRENGTH.store(strength.min(1000), Ordering::Relaxed);
+        LENGTH.store(ms, Ordering::Relaxed);
+        SEQ.fetch_add(1, Ordering::Release);
+    }
+
+    /// The latest request (number, strength, length): a backend plays it when the number is
+    /// new.
+    pub fn latest() -> (u64, u32, u32) {
+        let seq = SEQ.load(Ordering::Acquire);
+        (
+            seq,
+            STRENGTH.load(Ordering::Relaxed),
+            LENGTH.load(Ordering::Relaxed),
+        )
+    }
+}
+
 static INPUT_SINK: OnceLock<fn(Input)> = OnceLock::new();
 
 /// Where input goes (the HLE layer registers it).
@@ -291,7 +416,9 @@ pub fn pace() {
     use std::time::{Duration, Instant};
     static DUE: Mutex<Option<Instant>> = Mutex::new(None);
     let mut due = DUE.lock().expect("pace");
-    let Some(fps) = render::frame_rate_cap() else {
+    // Fast forward: as many frames as the game makes.
+    let cap = render::frame_rate_cap().filter(|_| !controls::fast_forward());
+    let Some(fps) = cap else {
         *due = None;
         return;
     };

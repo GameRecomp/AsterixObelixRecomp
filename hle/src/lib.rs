@@ -46,6 +46,7 @@ pub fn pad_state() -> (u16, i16, i16) {
 }
 
 fn key_message(scan: u8, vk: u32, down: bool, repeat: bool) {
+    rc_platform::controls::key(scan, down);
     let lp = (u32::from(scan) << 16)
         | 1
         | if down {
@@ -101,7 +102,10 @@ fn on_input(i: rc_platform::Input) {
             wparam: 0,
             lparam: ((y as u32) << 16) | (x as u32 & 0xffff),
         }),
-        Input::Pad { buttons, x, y } => *PAD.lock().expect("pad") = (buttons, x, y),
+        Input::Pad { buttons, x, y } => {
+            rc_platform::controls::pad(buttons);
+            *PAD.lock().expect("pad") = (buttons, x, y);
+        }
     }
 }
 
@@ -178,6 +182,12 @@ fn measure_fps() {
 }
 
 pub(crate) fn frame_done(c: &mut Cpu) {
+    // Fast forward: guest time runs faster (and the frames are not held to the limit).
+    rc_runtime::clock::set_speed(if rc_platform::controls::fast_forward() {
+        rc_platform::controls::FAST_FORWARD_SPEED
+    } else {
+        1
+    });
     if rc_runtime::clock::is_virtual() {
         rc_runtime::clock::advance_ms(16);
     }
@@ -261,7 +271,8 @@ fn audio_dump() {
 /// frames, a key pressed for two frames (`a-b:key` held between, `a-b:key+` with the system's
 /// repeats), the left button clicked at a position of the game's screen, or a button of the
 /// gamepad (`pad-south` … `pad-start`, a direction `pad-left` …) held for four frames;
-/// `fullscreen` switches the window (F11).
+/// `fullscreen` switches the window (F11); `a-b:ff` and `a-b:rewind` hold fast forward and
+/// rewind from frame `a` to `b`.
 fn scripted_input(frame: u64) {
     static RELEASE: Mutex<Vec<(u64, u8, u32)>> = Mutex::new(Vec::new());
     static PAD_RELEASE: Mutex<Option<u64>> = Mutex::new(None);
@@ -327,6 +338,19 @@ fn scripted_input(frame: u64) {
                 Some(w) => (w, true),
                 None => (what, false),
             };
+            match what {
+                "ff" => {
+                    let c = rc_platform::controls::SCRIPT;
+                    rc_platform::controls::hold_fast_forward(c, frame < b);
+                    continue;
+                }
+                "rewind" => {
+                    let c = rc_platform::controls::SCRIPT;
+                    rc_platform::controls::hold_rewind(c, frame < b);
+                    continue;
+                }
+                _ => {}
+            }
             let Some((scan, vk)) = scripted_key(what) else {
                 continue;
             };
@@ -407,6 +431,7 @@ fn scripted_key(what: &str) -> Option<(u8, u32)> {
         "left" => (0x4b, 0x25),
         "right" => (0x4d, 0x27),
         "tab" => (0x0f, 0x09),
+        "backspace" => (0x0e, 0x08),
         "f11" => (0x57, 0x7a),
         "f12" => (0x58, 0x7b),
         "alt" => (0x38, 0x12),
