@@ -62,6 +62,10 @@ hooks = [
   0x40d354, # a background plane's rows: in a wide view's sides moved as the picture's
   0x40906a, # a frame shown: in a level's loop, rewind's states and the rumble (frame.rs)
   0x40fc0e, # the cheat codes typed at the logos, without the PC speaker (developer.rs)
+  0x413e50, # after the steps, the sprites listed: smooth motion's places put in (smooth.rs)
+]
+points = [
+  0x40e628, # the level loop's step: the last step's camera and places kept (smooth.rs)
 ]
 
 [[binary]]

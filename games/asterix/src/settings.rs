@@ -67,8 +67,11 @@ pub struct Settings {
     pub scale: Scale,
     /// The view in a level: the original's, or wider.
     pub widescreen: Widescreen,
-    /// Index into `rc_platform::render::FRAME_LIMITS` (0: no limit).
+    /// Index into `rc_platform::render::FRAME_LIMITS` (0: no limit), or
+    /// `rc_platform::render::VSYNC` (the default: the display's refresh).
     pub frame_limit: u8,
+    /// Smooth motion: a level drawn between the logic's steps (`smooth`).
+    pub interpolate: bool,
     /// The frame rate shown in the window's top right corner.
     pub show_fps: bool,
     pub music_volume: f32,
@@ -93,7 +96,8 @@ impl Default for Settings {
             fullscreen: false,
             scale: Scale::Smooth,
             widescreen: Widescreen::Window,
-            frame_limit: 2,
+            frame_limit: rc_platform::render::VSYNC,
+            interpolate: true,
             show_fps: false,
             music_volume: 1.0,
             effects_volume: 1.0,
@@ -131,8 +135,13 @@ scale = {}
 # 320 x 200). The level goes on beside the original picture; menus keep their proportions.
 widescreen = {}
 
-# Frames a second at most: 30, 60, 90, 120, or 0 for as many as the game draws.
+# Frames a second at most: vsync (the display's refresh), 30, 60, 90, 120, or 0 for as many as
+# the game draws.
 fps = {}
+
+# Smooth motion: scrolling and figures drawn between the game's steps (yes), or at its steps,
+# as the original (no).
+interpolate = {}
 
 # The frame rate shown in the window's top right corner: yes or no.
 show_fps = {}
@@ -167,7 +176,8 @@ developer = {}
             Scale::OmniScale => "omniscale",
         },
         s.widescreen.name(),
-        rc_platform::render::FRAME_LIMITS[usize::from(s.frame_limit)],
+        fps_name(s.frame_limit),
+        yes(s.interpolate),
         yes(s.show_fps),
         percent(s.music_volume),
         percent(s.effects_volume),
@@ -226,8 +236,9 @@ pub fn parse(text: &str) -> Settings {
                 s.frame_limit = rc_platform::render::FRAME_LIMITS
                     .iter()
                     .position(|f| f.to_string() == v)
-                    .map_or(2, |i| i as u8)
+                    .map_or(rc_platform::render::VSYNC, |i| i as u8)
             }
+            "interpolate" => s.interpolate = yes,
             "show_fps" => s.show_fps = yes,
             "music_volume" => s.music_volume = volume(&v),
             "effects_volume" => s.effects_volume = volume(&v),
@@ -246,6 +257,13 @@ pub fn parse(text: &str) -> Settings {
         }
     }
     s
+}
+
+/// The file's name for a frame limit: `vsync` or frames a second.
+pub fn fps_name(limit: u8) -> String {
+    rc_platform::render::FRAME_LIMITS
+        .get(usize::from(limit))
+        .map_or_else(|| "vsync".to_string(), u32::to_string)
 }
 
 /// The settings in use and the file they are kept in.
@@ -289,6 +307,7 @@ pub fn apply(s: &Settings) {
     }
     rc_platform::render::set_scale(s.scale);
     crate::wide::set_aspect(s.widescreen.aspect());
+    crate::smooth::set_enabled(s.interpolate);
     rc_platform::render::set_show_fps(u8::from(s.show_fps));
     rc_platform::render::set_fullscreen(s.fullscreen);
     rc_platform::controls::set_enabled(s.fast_forward, s.rewind);
@@ -339,6 +358,7 @@ mod tests {
             scale: Scale::OmniScale,
             widescreen: Widescreen::Wide21x9,
             frame_limit: 0,
+            interpolate: false,
             show_fps: true,
             music_volume: 0.3,
             effects_volume: 0.7,
@@ -361,6 +381,9 @@ mod tests {
         assert_eq!(s.music_volume, 0.5);
         assert_eq!(s.effects_volume, 1.0);
         assert_eq!(parse("fps = 120").frame_limit, 4);
+        assert_eq!(parse("fps = vsync").frame_limit, rc_platform::render::VSYNC);
+        assert_eq!(Settings::default().frame_limit, rc_platform::render::VSYNC);
+        assert!(Settings::default().interpolate && !parse("interpolate = no").interpolate);
         assert!(parse("show_fps = yes").show_fps && !s.show_fps);
         assert_eq!(parse("widescreen = WINDOW").widescreen, Widescreen::Window);
         assert_eq!(parse("widescreen = 16:9").widescreen, Widescreen::Wide16x9);

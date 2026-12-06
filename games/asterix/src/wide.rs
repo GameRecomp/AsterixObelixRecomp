@@ -49,7 +49,7 @@ const PALETTE: u32 = 0x0044_8c30;
 const BACKGROUND: u32 = 0x0040_d354;
 const BACKGROUND_ROWS: u32 = 26;
 /// Makes the level's objects near the camera (each step), in strips chosen by the low two bits
-/// of `SCROLL` (the way the camera moves).
+/// of `SCROLL` (a count of the level's drawn frames: the strips are scanned in turn).
 const SPAWNER: u32 = 0x0041_78f0;
 const SCROLL: u32 = 0x0043_1c48;
 /// The level's list of objects (22 bytes each, made ones marked 0x8000).
@@ -206,7 +206,7 @@ fn layout(m: Mem) -> Option<Layout> {
     if wide <= W || !fits {
         return None;
     }
-    let camera = m.ld32(CAMERA_X) as i32;
+    let camera = frame_camera(m);
     let level_w = (m.ld32(LEVEL_CELLS) * 8) as i32;
     let (black_left, left, right, black_right) = reach(wide - W, camera, level_w);
     Some(Layout {
@@ -282,7 +282,11 @@ fn upload(c: &mut Cpu) {
             .lock()
             .expect("sides")
             .clone()
-            .filter(|(last, s)| Some(*last) == l && s.centre == view_columns(m, 0, W))
+            // The same picture (and view's width); not the whole layout: with smooth motion
+            // the drawn frame's was the blended camera's, a frame shown again sees the game's.
+            .filter(|(last, s)| {
+                l.is_some_and(|l| l.wide == last.wide) && s.centre == view_columns(m, 0, W)
+            })
     };
     LAST.store(
         s.as_ref().map_or(0, |(l, _)| (l.left << 16) | l.right),
@@ -298,6 +302,8 @@ fn upload(c: &mut Cpu) {
             .collect();
         s
     });
+    // Smooth motion's frame is made: its camera served the sides.
+    crate::smooth::frame_done();
     call_original(c, UPLOAD);
 }
 
@@ -307,7 +313,7 @@ static LAST: AtomicU32 = AtomicU32::new(0);
 /// The sides of the frame in the buffer as `l` lays them out; the game's state as before.
 fn sides(c: &mut Cpu, l: Layout) -> Sides {
     let m = c.mem();
-    let camera = m.ld32(CAMERA_X) as i32;
+    let camera = frame_camera(m);
     let centre = view_columns(m, 0, W);
     let mut s = Sides {
         centre,
@@ -357,7 +363,7 @@ fn sides(c: &mut Cpu, l: Layout) -> Sides {
 }
 
 /// The game's spawner: each step it makes the level's objects within strips beyond two of the
-/// picture's edges, as the low two bits of `SCROLL` (the way the camera moves) choose: 0 left
+/// picture's edges, as the low two bits of `SCROLL` (counted up each drawn frame) choose: 0 left
 /// (x -150 to -64), 1 right (384 to 470), 2 above, 3 below (x -150 to 470), and the next one
 /// round; 64 to 150 pixels out of sight. An object so made is marked, none is made twice.
 ///
@@ -582,13 +588,21 @@ fn wide_indices(s: &Sides, hud: &Hud, wide: u32) -> Vec<Option<u8>> {
 
 /// The scene drawn: the game's frame (not a side drawing's) is a level's.
 fn draw_scene(c: &mut Cpu) {
-    if !SIDE.load(Ordering::Relaxed) {
-        DRAWN.store(true, Ordering::Relaxed);
-        let shift = layout(c.mem()).map_or(0, |l| l.shift());
-        SHIFT.store(shift, Ordering::Relaxed);
-        *HUD.lock().expect("hud") = None;
+    if SIDE.load(Ordering::Relaxed) {
+        return call_original(c, DRAW_SCENE);
     }
+    DRAWN.store(true, Ordering::Relaxed);
+    let shift = layout(c.mem()).map_or(0, |l| l.shift());
+    SHIFT.store(shift, Ordering::Relaxed);
+    *HUD.lock().expect("hud") = None;
     call_original(c, DRAW_SCENE);
+    // Smooth motion drew it between the logic's steps: the true places back.
+    crate::smooth::drawn(c.mem());
+}
+
+/// The camera of the frame being made: the smooth motion's, or the game's.
+fn frame_camera(m: Mem) -> i32 {
+    crate::smooth::frame_camera().unwrap_or(m.ld32(CAMERA_X) as i32)
 }
 
 /// The status bar is being drawn to find where it draws.

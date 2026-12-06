@@ -167,6 +167,14 @@ const WIDESCREEN: Texts = [
 const WINDOW: Texts = [
     "FENETRE", "WINDOW", "FENSTER", "VENTANA", "JANELA", "FINESTRA",
 ];
+const SMOOTH_MOTION: Texts = [
+    "MOUVEMENT FLUIDE",
+    "SMOOTH MOTION",
+    "FLÜSSIGE BEWEGUNG",
+    "MOVIMIENTO SUAVE",
+    "MOVIMENTO SUAVE",
+    "MOVIMENTO FLUIDO",
+];
 const SHOW_FPS: Texts = [
     "AFFICHER LES IPS",
     "SHOW FRAME RATE",
@@ -378,8 +386,10 @@ fn pause_menu(c: &mut Cpu) {
     // The buttons held when the menu opens (Enter, a jump) do not choose anything.
     let mut controls = Controls { held: 0xffff };
     let mut chosen = 0u32;
-    // In a wide view the menu is in its middle, drawn over the side pictures too.
+    // In a wide view the menu is in its middle, drawn over the side pictures too; the level
+    // behind it as it stands (no smooth motion).
     wide::set_menu(Some(draw_menu));
+    crate::smooth::set_menu(true);
     let exit = loop {
         let (pressed, esc) = controls.read(c);
         if esc {
@@ -412,6 +422,7 @@ fn pause_menu(c: &mut Cpu) {
     };
     *MENU.lock().expect("menu") = Menu::None;
     wide::set_menu(None);
+    crate::smooth::set_menu(false);
     let m = c.mem();
     m.st32(FRAMES, 0);
     m.st32(PAUSED, 0);
@@ -438,6 +449,7 @@ enum Entry {
     FullScreen,
     Picture,
     Widescreen,
+    Smooth,
     Fps,
     ShowFps,
     FastForward,
@@ -465,6 +477,7 @@ fn entries(developer: bool) -> Vec<Entry> {
     v.extend([
         Picture,
         Widescreen,
+        Smooth,
         Fps,
         ShowFps,
         FastForward,
@@ -518,9 +531,12 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
             s.scale = all[round(i, 3) as usize];
         }
         Entry::Fps => {
-            let n = rc_platform::render::FRAME_LIMITS.len() as u32;
-            s.frame_limit = round(u32::from(s.frame_limit), n) as u8;
+            // Vsync, 30, 60, 90, 120, no limit, round in either direction.
+            let all = [rc_platform::render::VSYNC, 1, 2, 3, 4, 0];
+            let i = all.iter().position(|&x| x == s.frame_limit).unwrap_or(0) as u32;
+            s.frame_limit = all[round(i, all.len() as u32) as usize];
         }
+        Entry::Smooth => s.interpolate = !s.interpolate,
         Entry::Widescreen => {
             let all = Widescreen::ALL;
             let i = all.iter().position(|&x| x == s.widescreen).unwrap_or(0) as u32;
@@ -560,10 +576,12 @@ fn value(v: &Values, e: Entry, lang: usize) -> String {
             Scale::Sharp => SHARP[lang].to_string(),
             Scale::OmniScale => "OMNISCALE".to_string(),
         },
-        Entry::Fps => match rc_platform::render::FRAME_LIMITS[usize::from(s.frame_limit)] {
-            0 => NO_LIMIT[lang].to_string(),
-            f => f.to_string(),
+        Entry::Fps => match rc_platform::render::FRAME_LIMITS.get(usize::from(s.frame_limit)) {
+            None => "VSYNC".to_string(),
+            Some(0) => NO_LIMIT[lang].to_string(),
+            Some(f) => f.to_string(),
         },
+        Entry::Smooth => on_off(s.interpolate),
         Entry::Widescreen => match s.widescreen {
             Widescreen::Off => OFF[lang].to_string(),
             Widescreen::Window => WINDOW[lang].to_string(),
@@ -594,6 +612,7 @@ fn label(e: Entry, lang: usize) -> &'static str {
         Entry::Picture => PICTURE[lang],
         Entry::Widescreen => WIDESCREEN[lang],
         Entry::Fps => FPS[lang],
+        Entry::Smooth => SMOOTH_MOTION[lang],
         Entry::ShowFps => SHOW_FPS[lang],
         Entry::FastForward => FAST_FORWARD[lang],
         Entry::Rewind => REWIND[lang],
@@ -906,6 +925,7 @@ mod tests {
             OFF,
             BACK,
             SHOW_FPS,
+            SMOOTH_MOTION,
             WIDESCREEN,
             WINDOW,
             DIFFICULTY_TEXT,
@@ -963,15 +983,19 @@ mod tests {
             change(&mut v, Entry::Music, 1);
         }
         assert_eq!(v.settings.music_volume, 1.0);
+        // Vsync by default; back: no limit, then 120; forward again: vsync, 30.
+        assert_eq!(value(&v, Entry::Fps, 1), "VSYNC");
         change(&mut v, Entry::Fps, -1);
-        assert_eq!(v.settings.frame_limit, 1);
-        v.settings.frame_limit = 0;
+        assert_eq!(value(&v, Entry::Fps, 1), "NO LIMIT");
         change(&mut v, Entry::Fps, -1);
-        assert_eq!(
-            usize::from(v.settings.frame_limit),
-            rc_platform::render::FRAME_LIMITS.len() - 1
-        );
         assert_eq!(value(&v, Entry::Fps, 1), "120");
+        change(&mut v, Entry::Fps, 1);
+        change(&mut v, Entry::Fps, 1);
+        change(&mut v, Entry::Fps, 1);
+        assert_eq!(value(&v, Entry::Fps, 1), "30");
+        assert_eq!(value(&v, Entry::Smooth, 2), "AN");
+        change(&mut v, Entry::Smooth, 1);
+        assert_eq!(value(&v, Entry::Smooth, 1), "OFF");
         change(&mut v, Entry::FullScreen, 1);
         assert_eq!(value(&v, Entry::FullScreen, 2), "AN");
         change(&mut v, Entry::Picture, -1);

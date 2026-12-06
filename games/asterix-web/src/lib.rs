@@ -53,6 +53,10 @@ mod frame;
 mod developer;
 
 #[cfg(target_family = "wasm")]
+#[path = "../../asterix/src/smooth.rs"]
+mod smooth;
+
+#[cfg(target_family = "wasm")]
 mod web {
     use rc_platform::Input;
     use rc_runtime::host;
@@ -144,6 +148,7 @@ mod web {
         crate::frame::register();
         crate::developer::register();
         crate::patches::set_code_kind("WEBASSEMBLY");
+        crate::smooth::register();
         rc_platform::set_present_hook(present);
         if host::env("RC_TRACE").is_some_and(|v| v.contains("imports")) {
             rc_runtime::imports::set_trace(true);
