@@ -21,9 +21,27 @@ and its sister projects at [GameRecomp](https://github.com/GameRecomp).
 
 ## State
 
-**In development, not playable yet.** The CD image is read by the project's own code, the game's code is found
-and recompiled to Rust, and the program builds; the next step is the replacement of the remaining Windows
-functions so the game starts. See [docs/PLAN.md](docs/PLAN.md).
+**Playable, in development.** The game starts, its menus, levels, sound effects and music work, and levels are
+played through (by scripted input so far); a playthrough by hand and the window, the sound and a gamepad tried
+by hand are open. Windows, Linux, macOS and Android packages and the browser are made by the converter (the
+Android app built and checked, not yet run on a device); iOS is prepared (its shell compiles) but not yet
+built or tried. See [docs/PLAN.md](docs/PLAN.md).
+
+## Keys
+
+| Key | In the game |
+|-----|-------------|
+| Arrows | move |
+| C, V, B | run, jump, punch |
+| Enter | choose (menus) |
+| Esc | the pause menu (CONTINUE, OPTIONS, EXIT) |
+| Tab (held) | fast forward |
+| Backspace (held) | rewind (with the setting on) |
+| F1 | the game's own debug menu in a level (with the developer setting on) |
+| F11, Alt+Enter | full screen |
+
+A gamepad: the stick or the directional buttons move, South jumps, East punches, West runs; the right trigger
+fast forwards, the left trigger rewinds. On a touch screen the controls appear on the picture.
 
 ## Improvements over the original
 
@@ -37,10 +55,24 @@ The game logic is the original's; around it the program adds options of its own:
   dialog). They are kept in `AsterixObelixRecomp.cfg` in the user directory, the difficulty in the game's
   registry.
 - **Widescreen**: in a level the view 16:9, 21:9 or as wide as the window, the level going on beside the original
-  picture (which stays as it was, the status bar in it); menus keep their proportions. Off by default.
+  picture (which stays as it was; near a level's ends, where the view cannot reach as far on one side, the
+  status bar and the background keep to the view's middle); menus keep their proportions. Off by default.
 - **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
-- **Gamepads** as the game's joystick (South jumps, East punches, West runs).
+- **Gamepads** as the game's joystick (South jumps, East punches, West runs), with **rumble** when the player
+  is hit or loses a life.
+- **Touch controls** on the picture (a pad, jump, punch, run, OK, the menu; rewind and fast forward): shown
+  once the screen is touched (`touch = auto`), or always, or never.
+- **Fast forward** (four times as fast) while Tab or the right trigger is held, and **rewind** (off by
+  default) while Backspace or the left trigger is held: back frame by frame through some minutes of the
+  level.
+- **The developer's tools** (off by default): the game's own **debug menu** (F1 in a level: the level to go
+  to, immortality, collision boxes and more, which the original unlocks with a code at its logos), and on the
+  OPTIONS page the level to go to, the lives and invincibility. An INFORMATION page tells the program's
+  version, commit, build time, system and code.
 - **The music** played by a SoundFont's instruments (as Windows' General MIDI synthesizer played it).
+- **Packages**: Windows as one program, Linux as an AppImage (with its desktop entry and AppStream
+  metadata in the game's six languages), macOS as an app with its icon, Android as an app (touch controls,
+  gamepads, the back button for the pause menu), iOS as an app (unsigned, for sideloading); and the browser.
 
 ## For developers
 

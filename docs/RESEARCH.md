@@ -50,7 +50,14 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   reach 157 targets, each a relocated pointer and so an entry of the lifted code.
 - The binary contains code shared with the DOS version (`int 0x10`, `0x16`, `0x21`, `0x31`; port I/O such as
   `in al,0x61` / `out 0x61,al` for the PC speaker): DPMI and BIOS calls. `WinMain` (`0x40119f`, called by the
-  runtime through a pointer) statically reaches some of it. The strings name "VERSION DOS ET WINDOWS 95". Whether any of it is reachable on Windows: **(open)**.
+  runtime through a pointer) statically reaches some of it. The strings name "VERSION DOS ET WINDOWS 95". On
+  Windows the PC speaker's ports are reached once: the beeps when the debug menu's code is typed (below), which
+  `games/asterix/src/developer.rs` replaces. Whether anything else is reachable on Windows: **(open)**.
+- A switch indexed by negative numbers: an animation script's commands -1 to -3 (`0x420d4e`: `inc eax;
+  mov eax,[eax*4+0x44368c]; jmp eax`) read the table three entries below its displacement (from `0x443684`:
+  `0x420c93`, `0x420ce8`, `0x420d5b`, then `0x420d6a` twice). Analysis bounds it from the displacement
+  upwards; without the manifest's `jump_tables` hint the first command a level's end ran (its score screen's
+  animation, from `0x41fde3`) stopped the game.
 - Imports (109 called): kernel32 (two import descriptors, `KERNEL32.dll` and `KERNEL32.DLL`), user32 (also
   twice), gdi32, advapi32 (`RegCreateKeyExA`, `RegOpenKeyA`, `RegQueryValueExA`, `RegSetValueExA`), winmm
   (`joyGetDevCapsA`, `joyGetPos`, `joySetCapture`, `joyReleaseCapture`, `mciSendStringA`,
@@ -143,6 +150,40 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
 - **Scripted runs in the browser** drift from native ones after a few thousand frames under some input (with
   or without the wide view: equal at frame 3000, apart at 3400 in a run of running, jumping and punching)
   **(open)**.
+
+## The level's loop, the debug menu and the passwords
+
+- **A level's loop** (`0x40e5f4` on, from the game's start `0x40e380`): the logic steps the step counter
+  (`0x42ab7e`, 14 ms each) has moved since the last frame (at most four a frame, the rest dropped), then the
+  scene (`0x40d136`), the debug menu (`0x40f8fa`) and the frame shown (`0x40906a`, returning to `0x40e801`), then
+  the pause menu (`0x40eafb`). The level ends when the countdown at `0x431c50` reaches 0, by how
+  `0x443a10` says (0 completed, 2 as the debug menu goes elsewhere, 8 a life lost to the timer, 9 game over);
+  then the next level, `0x42c77c` (`0x42c770` the one played, `0x42c778` the one before), is loaded.
+  `games/asterix/src/frame.rs` keeps rewind's states at the frame's showing from there: always the same calls.
+- **The players**: records of 0xb4 bytes at `0x4330ac` and `0x433160` (`-1` when not playing): lives at +0x54,
+  energy at +0x58 (the status bar's segments are 8 each), the score at +0x5c. The level's timer at `0x431c24`
+  takes a life when it runs out.
+- **The levels**: 21, 0 to 20 (the village, the crossing, the countryside, London, the rugby, the Swiss
+  frontier, the lake, the mountains, the bank, Piraeus, the countryside, Olympia, the games, the desert, the
+  Nile, the desert camp, the palace, the pirate ship, the Pyrenees, the Roman camp, the bullfight); the bonus
+  levels from 0x1d (a table at `0x432008` by level). Their names by language: a table of 21 pointers per
+  language at `0x4322d0`, in the font's letters.
+- **The debug menu** (`0x40f8fa`, shared with the DOS version): with its switch at `0x4320fe` on, F1 held in a
+  level (the key state of scan code 0x3b, `0x42abd1`) shows LEVEL (the level to go to: it sets `0x42c770` and
+  `0x42c77c`, `0x443a10` = 2 and `0x431c50` = 1), IMMORTALITY (`0x432102`, the status bar's face then
+  flashes), MOVE WITH TAB (`0x432106`), SHOW COLLISION (`0x43210a`), SHOW ENEMY TYPES (`0x43210e`) and AUTO
+  BONUS LEVEL (`0x432112`), over a copy of the picture, until RETURN.
+- **The cheat codes** (`0x40fc0e`, called each frame of the two logos, `0x416a53` and `0x416adb`): a key held
+  alone (taken from the key states) goes on with the code typed so far (`0x43212c`) in the scan codes at
+  `0x432130`: K E V D O S, then `0xff`: the debug menu's switch on, and the PC speaker's ports beep three
+  times (`in`/`out 0x61`, `0x42`: stopped the recompiled game); after it R U L E S O K, then `0xfe`: a hidden
+  screen of its own (`0x411778`). A wrong key starts again.
+- **The passwords**: four faces, each one of six (`PassFace.Spr`). The password screen (`0x416233`, from the
+  title's PASSWORD) keeps them at `0x43454e`, `0x43455e`, `0x43456e`, `0x43457e` (records of 16 bytes); after
+  it `0x415f64` compares them with a table per language (`[0x443aa8 + 4 × language]`, from its second entry:
+  25 pointers to the four faces and a name) and puts the matching entry's stage (2 to 26) in `0x42c780`, which
+  the game's start (`0x40e380`) takes as the level to begin with. After a level `0x420fb1` shows the next
+  level's password from the same table.
 
 ## The pause menu and the font
 

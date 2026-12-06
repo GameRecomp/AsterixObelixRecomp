@@ -192,6 +192,17 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       view's middle, drawn over the sides too; checked in level 1 and the sea level
 - [ ] Browser and native scripted runs drift apart after a few thousand frames under some input (open)
 - [ ] The game's other settings (its property sheet: keys, joystick buttons) offered too
+- [x] Fast forward (Tab, a gamepad's right trigger; four times as fast, `fast_forward`) and rewind (Backspace,
+      the left trigger; `rewind`, off by default: the level's state kept every frame, about 2 KiB, 64 MiB at
+      most, the frame drawn again from it), natively and in the browser; checked by scripted runs
+- [x] Rumble (`rumble`): a gamepad rumbles when a player is hit or loses a life (natively SDL's, in the browser
+      `vibrationActuator`)
+- [x] Touch controls (`touch = auto | on | off`): a pad, jump, punch, run, OK, the menu, rewind and fast
+      forward, drawn over the frame, the game's own keys pressed; natively and in the browser
+- [x] The developer's tools (`developer`): the game's own debug menu (F1), its unlocking code at the logos no
+      longer stopping the game (PC speaker ports); on OPTIONS the level to go to, the lives, invincibility
+- [x] INFORMATION on the OPTIONS page: version, commit, build time, system, code
+- [x] The browser's gamepad buttons in the platform's order (they were TechnoMage's PlayStation order)
 - [ ] Further improvements decided one by one (decision log), each an option with the original as one choice
 
 ### M6 – Sound and music
@@ -216,6 +227,8 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [x] A new game starts and the first level plays with the keyboard (arrows, C run, V jump, B punch); a scripted
       run of running and jumping completes level 1 and plays level 2
 - [x] The same with a gamepad (scripted: moving, jumping, punching)
+- [x] A level's end stopped the game (a switch indexed by negative numbers in its score screen's animation): a
+      `jump_tables` hint
 - [ ] Scripted soak: an hour of input in the first levels without a trap (so far: 60 000 frames, about a quarter
       of an hour, of random keys in the first level, and 31 000 frames of running, jumping and punching: level 1
       completed, level 2, game over and back to the title four times, without a trap; under the virtual
@@ -249,11 +262,21 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       `build_res.rs`)
 - [ ] Linux x86-64 and ARM64: an AppImage with the desktop entry and AppStream metadata, built on the oldest
       Ubuntu runner
+- [x] The AppStream metadata and the desktop entry in the game's six languages (`appstreamcli validate
+      --pedantic`, `desktop-file-validate`)
 - [ ] macOS: an app bundle with a universal shell (Apple silicon and Intel)
-- [ ] Android: the shell as a native library in an APK with SDL3's Android support (its Java glue is SDL's own,
-      decision before starting), the data unpacked on the first start, touch controls (an on-screen pad and
-      buttons) and gamepads
-- [ ] iOS: the code in the program (`__TEXT,__rcode`), an IPA for sideloading, touch controls
+- [x] macOS: the app's icon (`.icns` in Contents/Resources, `CFBundleIconFile`)
+- [x] Windows: the package one program (the code and the game's files appended, unpacked once on the first
+      start into `%LOCALAPPDATA%`; checked with a Linux program so packed)
+- [x] The window's title (the version and commit), its application id (Wayland, X11) and its icon
+- [x] Android: the shell as `libmain.so` in an APK with SDL3's own `SDLActivity` (built from SDL's Java source by
+      `tools/build-android`: no Java here), the data unpacked from the assets on the first start, touch controls,
+      gamepads, the back button as Esc, the whole screen; the APK built and the converter's package verified
+      (apksigner)
+- [ ] Android: run on a device
+- [x] iOS: the code in the program (`__TEXT,__rcode`), started by `SDL_RunApp`, settings in Documents, the IPA's
+      icons; CI job (`templates.yml`); the shell checks for `aarch64-apple-ios`
+- [ ] iOS: built on a Mac and run (platforms.json keeps it off until then)
 - [ ] Every system checked by hand (the maintainer)
 
 ### M9 – Release v1.0
@@ -311,7 +334,7 @@ How the recompiled game fits into it:
 | MIDI through MCI | music silent or wrong | a MIDI player and `rustysynth` with a free General MIDI SoundFont, compared with Windows' synthesizer by ear |
 | 8-bit palette effects | wrong colours, missing fades | the palette applied at every flip and on `SetEntries` of the primary's palette; screenshots compared with a capture from Windows (by hand) |
 | The game's timing (vertical blank, `GetTickCount`) | runs too fast or uneven | the original rate measured on Windows; the frame limit as a setting |
-| SDL3 on Android and iOS (its Java glue on Android) | a dependency beyond Rust | decided before M8 starts (decision log) |
+| SDL3 on Android and iOS (its Java glue on Android) | a dependency beyond Rust | SDL's own `SDLActivity`, compiled from its source at build time (decision log) |
 | archive.org item changes or vanishes | download fails | the pinned SHA-256 refuses a changed file; a local copy keeps working |
 
 ## Research questions
@@ -350,6 +373,9 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | OPTIONS in the pause menu, drawn by the game's own routines in its font and language | the maintainer's request; it looks and works as the game's menus; the hook replaces the menu routine and calls the game's drawing, input and music routines |
 | 2026-12-06 | Portuguese "AJUSTES" for options | the font has no Õ for "OPÇÕES" |
 | 2026-12-06 | Widescreen by drawing the scene again beside the original, the game's state put back | as the Wario Land projects: the original picture unchanged, the game's state only read; the game's own drawing routines draw the sides (its planes, tiles and objects as they are), where making it draw a wider buffer would mean changing every routine that assumes 320 or 336; off by default, the original's look first |
+| 2026-12-06 | Android with SDL's own `SDLActivity`, compiled from SDL's source by `tools/build-android` | as WarioLand3Recomp: no Java in the repository, the same SDL the other systems use; the data unpacked from the APK's assets into the app's storage (TechnoMageRecomp's index, `files.txt`), as the game reads files with the file system |
+| 2026-12-06 | Rewind by the guest's memory at one point of the level's loop | the host's call stack holds the lifted functions' frames, so a state is only taken and put back where the game always arrives through the same calls (the frame's showing from the level's loop); pictures left out and drawn again; within one level |
+| 2026-12-06 | The developer's tools are the game's own debug menu | it exists in the binary (shared with DOS), unlocked by a code; the shell only checks that code without the PC speaker and adds the level, the lives and invincibility to OPTIONS |
 | 2026-12-06 | OpenGL (3.3 core, ES 3.0) for OmniScale's shader where SDL's GPU renderer has no Vulkan or Metal | the maintainer's request; SDL's own OpenGL renderer takes no custom shaders, so with OpenGL the window is drawn by our code (glow, pure Rust bindings), the shader's GLSL used as it is; chosen before the window opens (`SDL_GPUSupportsShaderFormats`), as an OpenGL window must be made as one |
 | 2026-12-06 | OmniScale as one shader on every GPU (SDL's GPU renderer natively, WebGL2 in the browser), the CPU where there is no Vulkan or Metal | the maintainer's choice; SDL 3.4 runs custom shaders only on its GPU renderer; naga (pure Rust) translates GLSL to SPIR-V and MSL, Direct3D's DXIL would need Microsoft's compiler, so the renderer asks SDL for Vulkan or Metal (Windows gets Vulkan); exact window size on the CPU too, cheaper than the whole-factor version thanks to decisions cached per half row of texels |
 | 2026-12-06 | (superseded by the line above) OmniScale on the CPU natively, as a WebGL2 shader in the browser | the maintainer's request for every system; CPU code runs on all of SDL's (Android, the Switch included) without a shader per graphics API; the browser's player has one thread, too few for the CPU version, and SameBoy's OmniScale is a GLSL shader in the first place |

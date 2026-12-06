@@ -79,9 +79,20 @@ CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser 
 (`web/omniscale.js`)),
 `widescreen` (`off`, `16:9`, `21:9` or `window`: in a level the view wider than the original's 320 × 200, the
 level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (30, 60, 90, 120, 0 for no limit), `show_fps` (`yes`/`no`: the frame rate in the window's top right
-corner, drawn by the window over the scaled picture, `platform/src/hud.rs`; in the browser by the page), `music_volume` and `effects_volume` (0–100). `--language` and
-`RC_LANGUAGE` take precedence. The pause menu's OPTIONS page (Esc in a level) changes all but the language
-and writes the file at once (`games/asterix/src/patches.rs`).
+corner, drawn by the window over the scaled picture, `platform/src/hud.rs`; in the browser by the page), `music_volume` and `effects_volume` (0–100),
+`fast_forward` (`yes`: four times as fast while Tab or a gamepad's right trigger is held; `rc_platform::controls`,
+guest time faster in `rc_runtime::clock`), `rewind` (`no`: with `yes`, Backspace or the left trigger goes back
+frame by frame in a level; `games/asterix/src/frame.rs` keeps the game's state each frame with
+`rc_runtime::rewind`, about 2 KiB a frame, 64 MiB at most), `rumble` (`yes`: a gamepad rumbles when a player
+is hit or loses a life), `touch` (`auto`, `on`, `off`: the on-screen controls, `platform/src/touch.rs`) and
+`developer` (`no`: with `yes` the game's own debug menu, F1 in a level, and the OPTIONS page's LEVEL, LIVES
+and INVINCIBLE; `games/asterix/src/developer.rs`). `--language` and `RC_LANGUAGE` take precedence. The pause
+menu's OPTIONS page (Esc in a level) changes all but the language and writes the file at once
+(`games/asterix/src/patches.rs`); its INFORMATION page shows the version, commit, build time, system and code.
+
+Keys the program adds: Tab (held) fast forward, Backspace (held) rewind, F11 and Alt+Enter full screen; the
+gamepads' triggers fast forward (right) and rewind (left). The game's debug menu: F1 in a level once
+unlocked (the setting, or the game's own code typed at its logos, docs/RESEARCH.md).
 The game's own settings (controls, sound, difficulty) stay in its registry, `registry.txt` beside it; the
 OPTIONS page's DIFFICULTY is the game's, written there (the key made if the game never wrote it).
 
@@ -92,11 +103,11 @@ OPTIONS page's DIFFICULTY is the game's, written there (the key made if the game
 | `RC_GAME_DIR` | the install, as `--game-dir` |
 | `RC_USER_DIR` | where settings and saves go (default `$XDG_DATA_HOME/asterixobelixrecomp`, `%APPDATA%\asterixobelixrecomp`) |
 | `RC_HEADLESS` | no window, as `--headless` |
-| `RC_TRACE` | comma-separated: `imports` (every import call), `files`, `debug` (`OutputDebugString`), `fps`, `profile`, `mci` (the music's commands), `windows` (window sizes) |
+| `RC_TRACE` | comma-separated: `imports` (every import call), `files`, `debug` (`OutputDebugString`), `fps`, `profile`, `mci` (the music's commands), `windows` (window sizes), `rewind` (the states kept, every 600 frames) |
 | `RC_PROFILE` | the profile's CSV file (`RC_TRACE=profile`) |
 | `RC_CLOCK=virtual` | a virtual clock that moves one frame per flip (repeatable scripted runs); the frame limit is off, so such a run goes as fast as it can |
 | `RC_FRAMES=n` | end after `n` frames |
-| `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, arrows, `f1`…`f4`, `f11`, `f12`) |
+| `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, `backspace`, arrows, `f1`…`f4`, `f11`, `f12`; `a-b:key` held from `a` to `b`, `a-b:key+` with the system's repeats; `fullscreen`; `a-b:ff` and `a-b:rewind` hold fast forward and rewind; `a-b:finger@x,y` a finger on the on-screen controls at (x, y) of the frame) |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture |
 | `RC_WINDOW_SHOT=n:file.bmp` | the window's picture as drawn (scaled, OmniScale included) from frame `n` |
 | `RC_WIDE_SPAWN=original` | the game's own spawning in a wide view (its middle then equals the original's frames: how the side drawings are checked) |
@@ -105,6 +116,41 @@ OPTIONS page's DIFFICULTY is the game's, written there (the key made if the game
 | `RC_AUDIO_DUMP=file.wav` | headless: the mixer's output (effects and music) recorded as a WAV file |
 | `RC_LANGUAGE=de` | the language (as `--language`): `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, `sv`, … |
 | `RC_SOUNDFONT=file.sf2` | another SoundFont for the music |
+
+## Packages
+
+`recomp template` and `recomp package` (or the converter page) make the packages players run:
+
+- **Windows**: one program, `Asterix-Windows.exe`: the shell with the code and the game's files appended
+  (`rc_convert::bundle`); on its first start it unpacks them once into
+  `%LOCALAPPDATA%\asterixobelixrecomp\package-<…>` (`rc_runtime::bundle`) and runs from there.
+- **Linux**: an AppImage (with `--runtime` and `--icon`), with the desktop entry and the AppStream metadata of
+  `games/asterix/linux/` (below).
+- **macOS**: an app; `--icon` gives it its `.icns` (16 to 512 points at 1x and 2x).
+- **Android**: `tools/build-android OUT.apk` builds the shell APK (SDL3 from the sdl3-src crate's source as
+  `libSDL3.so` with the NDK, the shell without lifted code as `libmain.so` for arm64-v8a and x86_64, SDL's own
+  `SDLActivity` from its Java source, `android/AndroidManifest.xml`, the launcher icon drawn by
+  `recomp icon`); `recomp template --system android --shell OUT.apk` makes the template, whose packages are
+  signed APKs with the code and the game's files as assets, unpacked into the app's storage on the first start
+  (`platform/src/android.rs`; its log in `files/log.txt`). Needs the Android SDK (`ANDROID_HOME`, default
+  `~/Android/Sdk`), the NDK, a JDK, CMake and zip. Check a package with `apksigner verify` and
+  `aapt2 dump badging`.
+- **iOS**: `cargo build --profile dist -p asterix --target aarch64-apple-ios` on a Mac, then
+  `recomp template --system ios --icon tools/icons/asterix.svg --shell …/asterix`: the converter writes the
+  code into the program's `__TEXT,__rcode` section; the IPA is unsigned (a sideloading tool signs it).
+
+### Linux: AppStream and the desktop entry
+
+`games/asterix/linux/` has the AppStream metadata and the desktop entry, named by the application id
+`io.github.gamerecomp.asterixobelixrecomp` (the window gives it to the desktop: Wayland's app id, X11's class),
+in the game's six languages (English, German, French, Spanish, Italian, Brazilian Portuguese). A new version:
+its `<release>` at the top of `<releases>` (a test in `rc-cli` checks the newest is the workspace's version).
+Check both after a change:
+
+```sh
+appstreamcli validate --pedantic games/asterix/linux/*.metainfo.xml
+desktop-file-validate games/asterix/linux/*.desktop
+```
 
 ## Tests and checks
 

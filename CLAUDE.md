@@ -7,16 +7,20 @@ Static recompilation of Infogrames' *Astérix & Obélix* (Windows, 1999; develop
 runtime, the HLE layer, the converter and the conventions; WarioLand3Recomp for the SDL3 platform. Start here,
 then read `docs/PLAN.md` (milestones, decision log), `docs/RESEARCH.md` and `docs/TARGETS.md`.
 
-## State (2026-12-05)
+## State (2026-12-06)
 
 M0–M4 and M2 done, M5–M8 far along (docs/PLAN.md). The game plays: the title, the menus, level 1 completed
 and level 2 by scripted input (arrows, C run, V jump, B punch; the gamepad: South jump, East punch, West run),
 with the DirectSound effects and the MIDI music (`rustysynth`, a GeneralUser GS subset built in). Discovery
 classifies 99.82 % (the rest unreferenced). The converter makes a Linux package from the ISO in seconds
 (Cranelift), and the page converts the ISO and plays the game in the browser (checked in headless Firefox).
-CI, pages and release workflows written (not yet run on GitHub). Open: the game's settings dialog (a property
-sheet, answered as cancelled: how to offer it is the maintainer's decision), Android and iOS shells, a
-playthrough by hand, the window, the sound and a gamepad tried by hand.
+Added around the game: widescreen, OmniScale, fast forward (Tab), rewind (Backspace, `frame.rs`), rumble,
+touch controls (`platform/src/touch.rs`), the game's own debug menu and developer entries (`developer.rs`), an
+INFORMATION page. Packages: Windows one `.exe`, Linux AppImage (AppStream in six languages), macOS app with
+icon, Android APK (`tools/build-android`, SDL's own SDLActivity; built, not yet run on a device), iOS (CI job,
+off in platforms.json until tried on a Mac). CI, pages and release workflows written (not yet run on GitHub).
+Open: the game's settings dialog (a property sheet, answered as cancelled: how to offer it is the
+maintainer's decision), a playthrough by hand, the window, the sound and a gamepad tried by hand.
 
 ```sh
 cargo run -p rc-cli --release -- extract orig/Asterix.iso     # orig/asterix/cd-multi/
