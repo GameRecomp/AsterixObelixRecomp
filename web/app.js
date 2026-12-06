@@ -143,10 +143,17 @@ async function showStored() {
 }
 
 async function removeStored() {
-  if (!window.confirm('Remove the game from this browser? Saved games and settings are kept.')) return;
+  if (!window.confirm('Remove the game and its download from this browser? Saved games and settings are kept.')) return;
   try {
     const root = await navigator.storage.getDirectory();
     await root.removeEntry(game.id, { recursive: true });
+    // Its downloads too (the files of its releases, by their checksums).
+    const dir = await downloads(true);
+    for (const lang of game.languages) {
+      for (const item of [lang, ...besides(lang)]) {
+        try { await dir.removeEntry(item.sha256); } catch (_) { /* not kept */ }
+      }
+    }
   } catch (err) {
     showError(`Cannot remove it: ${err}`);
   }
@@ -263,6 +270,48 @@ async function download(item, shown, signal) {
   return new File([blob], item.file);
 }
 
+/* Checked downloads kept in this browser (the origin's private file system, downloads/), each
+ * named by its SHA-256: a later conversion (another system, converting again) takes them from
+ * there instead of archive.org. Keeping them is optional: where the browser cannot, they are
+ * downloaded each time. */
+async function downloads(create) {
+  const root = await navigator.storage.getDirectory();
+  return root.getDirectoryHandle('downloads', { create });
+}
+
+async function keptDownload(item) {
+  try {
+    const f = await (await (await downloads(false)).getFileHandle(item.sha256)).getFile();
+    return f.size === item.size ? new File([f], item.file) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+async function keepDownload(item, file) {
+  try {
+    const h = await (await downloads(true)).getFileHandle(item.sha256, { create: true });
+    const w = await h.createWritable();
+    await w.write(file);
+    await w.close();
+  } catch (err) {
+    console.warn(`the page: ${item.file} not kept in this browser: ${err}`);
+  }
+}
+
+/* An archived file: the copy kept in this browser, else downloaded, checked and kept; `kept`:
+ * it was in the browser. */
+async function obtain(item, shown, signal) {
+  const kept = await keptDownload(item);
+  if (kept) {
+    $('download-note').textContent = `${shown}: taken from this browser (downloaded before).`;
+    return { file: kept, kept: true };
+  }
+  const f = await download(item, shown, signal);
+  await keepDownload(item, f);
+  return { file: f, kept: false };
+}
+
 /* Download the release of `lang` and what it needs beside it, check them, and convert. */
 async function fetchRelease(lang) {
   if (running || downloading) return;
@@ -275,10 +324,13 @@ async function fetchRelease(lang) {
   let current = lang;
   try {
     const files = [];
+    let fromBrowser = true;
     for (const [k, item] of items.entries()) {
       current = item;
       const shown = items.length > 1 ? `${lang.title} (${k + 1} of ${items.length}, ${item.file})` : lang.title;
-      files.push(await download(item, shown, downloading.signal));
+      const got = await obtain(item, shown, downloading.signal);
+      fromBrowser &&= got.kept;
+      files.push(got.file);
     }
     const nparts = (lang.parts || []).length;
     file = joined(files[0], files.slice(1, 1 + nparts));
@@ -289,7 +341,7 @@ async function fetchRelease(lang) {
     // allows only right after a click (not minutes later, at the end of a download).
     const web = document.querySelector('input[name=system]:checked')?.value === 'web';
     const total = items.reduce((n, i) => n + i.size, 0);
-    note.textContent = `${lang.title}: downloaded and checked (${mib(total)}).`
+    note.textContent = `${lang.title}: ${fromBrowser ? 'taken from this browser' : 'downloaded and checked, kept in this browser'} (${mib(total)}).`
       + (web ? '' : ' Press Convert to make the zip.');
     if (web) start();
   } catch (err) {
@@ -541,6 +593,8 @@ async function start() {
     running = false;
     $('start').disabled = !file;
     $('choose').disabled = false;
+    // The releases can be downloaded again (they are disabled while converting).
+    for (const b of document.querySelectorAll('#languages button')) b.disabled = !!downloading;
     if (!ok) {
       showError(text);
       return;
