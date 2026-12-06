@@ -205,7 +205,14 @@ pub(crate) fn frame_done(c: &mut Cpu) {
         1
     });
     if rc_runtime::clock::is_virtual() {
-        rc_runtime::clock::advance_ms(16);
+        // `RC_FRAME_MS`: the guest time a frame takes (16; more plays a slow device's frames).
+        static STEP: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+        let step = *STEP.get_or_init(|| {
+            rc_runtime::host::env("RC_FRAME_MS")
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(16)
+        });
+        rc_runtime::clock::advance_ms(step);
     }
     audio_dump();
     music::poll_clock();

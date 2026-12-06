@@ -118,6 +118,7 @@ level: the game loads its font in levels only, so the label is shown from the fi
 | `RC_TRACE` | comma-separated: `imports` (every import call), `files`, `debug` (`OutputDebugString`), `fps`, `profile`, `mci` (the music's commands), `windows` (window sizes), `rewind` (the states kept, every 600 frames) |
 | `RC_PROFILE` | the profile's CSV file (`RC_TRACE=profile`) |
 | `RC_CLOCK=virtual` | a virtual clock that moves one frame per flip (repeatable scripted runs); the frame limit is off, so such a run goes as fast as it can |
+| `RC_FRAME_MS=n` | with the virtual clock: the guest time a frame takes (16 ms; more plays a slow device's frames, the game's logic taking several steps a frame) |
 | `RC_FRAMES=n` | end after `n` frames |
 | `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, `backspace`, arrows, `f1`…`f4`, `f11`, `f12`; `a-b:key` held from `a` to `b`, `a-b:key+` with the system's repeats; `fullscreen`; `a-b:ff` and `a-b:rewind` hold fast forward and rewind; `a-b:finger@x,y` a finger on the on-screen controls at (x, y) of the screen they are laid out on: 640 × 400 without a window) |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture; with `RC_SCREENSHOT_COUNT=k` the `k` frames from `n` (`file-0.ppm`, …) |
