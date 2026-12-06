@@ -52,6 +52,14 @@ function systems() {
       after: `${app}.ipa is not signed: install it with a sideloading tool such as AltStore or Sideloadly, `
         + 'which signs it with your Apple ID. A finger is the mouse: tap to click, a second finger is the right button.',
     },
+    switch: {
+      label: 'Nintendo Switch',
+      file: `${app}.nro`,
+      type: { description: 'Switch homebrew', accept: { 'application/octet-stream': ['.nro'] } },
+      after: `${app}.nro holds the whole game. On a Switch that runs homebrew, copy it to /switch/ on the SD `
+        + 'card and start it from the homebrew menu (opened over a game, holding R, for the most memory). '
+        + 'A jumps, B punches, X runs, + opens the menu.',
+    },
     web: {
       label: 'Browser',
       web: true,
@@ -733,7 +741,7 @@ fetch('platforms.json', { cache: 'no-cache' })
   .then((r) => (r.ok ? r.json() : {}))
   .catch(() => ({}))
   .then((on) => {
-    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'web']) {
+    for (const system of ['windows', 'linux', 'macos', 'android', 'ios', 'switch', 'web']) {
       if (on[system] === false) offAlways.set(system, 'disabled on this site for now');
     }
     // ARM64 builds of Windows and Linux (windows-arm64, linux-arm64).

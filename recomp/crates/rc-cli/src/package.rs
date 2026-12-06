@@ -8,10 +8,15 @@ use std::process::ExitCode;
 
 use crate::native::{compile, programs};
 
+/// What the Switch program links besides the crates: the Switch's system libraries (devkitPro)
+/// and SDL3 with its Switch backend.
+const SWITCH_LICENSES: &str = include_str!("../../../../LICENSES/Switch.txt");
+
 /// `recomp template --game ID --system SYSTEM --shell PROGRAM [--runtime R --icon I.svg] -o
 /// OUT.zip`: with the AppImage runtime and the icon a Linux template makes AppImages, with the
 /// game's desktop entry and AppStream metadata from `games/<game>/linux/` ([`linux_files`]);
-/// with the icon alone an iOS app gets its icons, a macOS app its `.icns`.
+/// with the icon alone an iOS app gets its icons, a macOS app its `.icns`. A Switch template
+/// carries `LICENSES/Switch.txt` for its packages.
 pub fn template(
     games: &Path,
     game: &str,
@@ -29,6 +34,12 @@ pub fn template(
             macos_icns(&read(svg)?)?,
         )],
         Some(svg) => ios_icons(&read(svg)?)?,
+        // The Switch: its icon is in the .nro (tools/build-switch); the licences of the system
+        // libraries its program holds go into the packages' RomFS.
+        None if system == "switch" => vec![(
+            "LICENSES.txt".to_string(),
+            SWITCH_LICENSES.as_bytes().to_vec(),
+        )],
         None => Vec::new(),
     };
     let name = shell
@@ -234,9 +245,12 @@ pub fn package(
     Ok(ExitCode::SUCCESS)
 }
 
-/// A package's file extension: an APK, an AppImage, an IPA, a Windows program or a zip.
+/// A package's file extension: an APK, an AppImage, an IPA, a Switch program, a Windows program
+/// or a zip.
 fn extension(tpl: &rc_convert::Template<'_>) -> &'static str {
-    if tpl.ios {
+    if tpl.nro {
+        "nro"
+    } else if tpl.ios {
         "ipa"
     } else if tpl.exe {
         "exe"
@@ -262,7 +276,7 @@ fn executable(out: &Path, tpl: &rc_convert::Template<'_>) -> Result<(), String> 
 }
 
 /// The systems a converter makes builds for.
-const SYSTEMS: [&str; 7] = [
+const SYSTEMS: [&str; 8] = [
     "windows",
     "windows-arm64",
     "linux",
@@ -270,6 +284,7 @@ const SYSTEMS: [&str; 7] = [
     "macos",
     "android",
     "ios",
+    "switch",
 ];
 
 /// The templates folder beside the running program (a converter download's).

@@ -3,20 +3,13 @@
 //! that the program was not signed with, so the shell reserves a section for it,
 //! `__TEXT,__rcode` (zeros), and the converter fills it; a sideloading tool (AltStore,
 //! Sideloadly) signs the program with the code in it when it installs the package. The section
-//! holds a directory and the blobs (`rc_runtime::native::section_blob` reads it): `RCCODES\0`,
-//! the number of blobs (u32), an entry for each (the program's name, 64 bytes padded with zeros;
-//! the blob's offset in the section and its length, u32 each), then the blobs.
+//! holds a directory and the blobs ([`crate::section`]).
 
 use crate::Error;
 
 /// The section the shell reserves for the code.
 pub const SEGMENT: &str = "__TEXT";
 pub const SECTION: &str = "__rcode";
-
-const MAGIC: &[u8; 8] = b"RCCODES\0";
-const ENTRY: usize = 72;
-/// The blobs' alignment in the section (their code is 64-aligned within them).
-const BLOB_ALIGN: usize = 64;
 
 /// A 64-bit Mach-O program's section `segment,section`: its file offset and size.
 pub fn find_section(bin: &[u8], segment: &str, section: &str) -> Option<(usize, usize)> {
@@ -58,36 +51,7 @@ pub fn find_section(bin: &[u8], segment: &str, section: &str) -> Option<(usize, 
 pub fn fill(bin: &[u8], blobs: &[(String, &[u8])]) -> Result<Vec<u8>, Error> {
     let (offset, size) = find_section(bin, SEGMENT, SECTION)
         .ok_or("the iOS shell has no code section (__TEXT,__rcode): a shell for another system?")?;
-    let mut section = Vec::with_capacity(size);
-    section.extend_from_slice(MAGIC);
-    section.extend_from_slice(&(blobs.len() as u32).to_le_bytes());
-    let mut at = (12 + blobs.len() * ENTRY).div_ceil(BLOB_ALIGN) * BLOB_ALIGN;
-    let mut places = Vec::new();
-    for (name, blob) in blobs {
-        if name.len() > 64 {
-            return Err(format!(
-                "{name}: a program's name has at most 64 bytes here"
-            ));
-        }
-        let mut entry = [0u8; ENTRY];
-        entry[..name.len()].copy_from_slice(name.as_bytes());
-        entry[64..68].copy_from_slice(&(at as u32).to_le_bytes());
-        entry[68..72].copy_from_slice(&(blob.len() as u32).to_le_bytes());
-        section.extend_from_slice(&entry);
-        places.push(at);
-        at = (at + blob.len()).div_ceil(BLOB_ALIGN) * BLOB_ALIGN;
-    }
-    if at > size {
-        return Err(format!(
-            "the game's code ({:.1} MB) does not fit the iOS shell's code section ({:.1} MB)",
-            at as f64 / 1e6,
-            size as f64 / 1e6
-        ));
-    }
-    section.resize(size, 0);
-    for ((_, blob), &place) in blobs.iter().zip(&places) {
-        section[place..place + blob.len()].copy_from_slice(blob);
-    }
+    let section = crate::section::build(size, blobs, "iOS shell")?;
     let mut out = bin.to_vec();
     out[offset..offset + size].copy_from_slice(&section);
     Ok(out)
@@ -96,6 +60,7 @@ pub fn fill(bin: &[u8], blobs: &[(String, &[u8])]) -> Result<Vec<u8>, Error> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::section::{BLOB_ALIGN, MAGIC};
 
     /// A minimal 64-bit Mach-O: one `__TEXT` segment with `__text` and `__rcode` (`size` zeros
     /// at the end of the file).
