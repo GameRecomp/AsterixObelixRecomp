@@ -857,6 +857,22 @@ static CAPTURING: AtomicBool = AtomicBool::new(false);
 /// over black and over white, the game's data and buffer put back after each), to be moved to
 /// the middle ([`frame`]), then drawn as the game draws it.
 fn status_bar(c: &mut Cpu) {
+    // Immortality (the game's debug switch, the developer's OPTIONS): the game blinks the
+    // energy bars, drawing them when bit 2 of the drawn frames' count is set, which flickers at
+    // any frame rate but its own; they are left out instead.
+    let m = c.mem();
+    if m.ld32(crate::developer::IMMORTAL) != 0 {
+        let count = m.ld32(SCROLL);
+        m.st32(SCROLL, count & !4);
+        status_bar_drawn(c);
+        c.mem().st32(SCROLL, count);
+    } else {
+        status_bar_drawn(c);
+    }
+}
+
+/// The status bar as the game draws it (see [`status_bar`]).
+fn status_bar_drawn(c: &mut Cpu) {
     if SIDE.load(Ordering::Relaxed) {
         return not_beside(c, STATUS_BAR);
     }
