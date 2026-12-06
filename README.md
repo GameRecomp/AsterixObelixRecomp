@@ -133,11 +133,11 @@ PASSWORD takes to start from that level. The program keeps nothing but its setti
 
 ## Known limitations
 
-- Checked in long scripted runs, level 1 and 2 played through by script and by hand in parts; not yet played
-  from start to end on every system. The Windows package and browsers other than Firefox have had the least
-  testing.
-- Android has been run on a phone; the Nintendo Switch and the PlayStation Vita only in emulators so far;
-  macOS and iOS not on devices (the macOS app is not notarized, the iOS app needs a sideloading tool).
+- Checked in long scripted runs and played by hand in parts; not yet played from start to end on every
+  system. The Windows package and browsers other than Firefox have had the least testing.
+- Played on an Android phone and a Nintendo Switch; the PlayStation Vita only in an emulator so far
+  (experimental); macOS and iOS not on devices (the macOS app is not notarized, the iOS app needs a
+  sideloading tool).
 - The game's own settings dialog (a Windows property sheet) is answered as cancelled: its options are on the
   OPTIONS page or in the game's menus.
 - The shaders have been compared on Vulkan, OpenGL and WebGL2, not yet on Metal or on many real GPUs.
@@ -163,8 +163,9 @@ holders.
 
 - **OmniScale**, ported from [SameBoy](https://github.com/LIJI32/SameBoy): Copyright (c) 2015-2026 Lior
   Halphon, Expat (MIT) licence ([LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)).
-- **Super-xBR** by Hyllian, from libretro's slang-shaders: MIT ([LICENSES/Super-xBR.txt](LICENSES/Super-xBR.txt)).
-- **MMPX** by Morgan McGuire and Mara Gagiu, from its paper's supplement: MIT
+- **Super-xBR** by Hyllian, from libretro's slang-shaders: Copyright (c) 2015 Hyllian, MIT
+  ([LICENSES/Super-xBR.txt](LICENSES/Super-xBR.txt)).
+- **MMPX** by Morgan McGuire and Mara Gagiu, from its paper's supplement: Copyright 2020, MIT
   ([LICENSES/MMPX.txt](LICENSES/MMPX.txt)).
 - **CRT-Lottes** by Timothy Lottes, from libretro's slang-shaders: public domain
   ([LICENSES/CRT-Lottes.txt](LICENSES/CRT-Lottes.txt)).
