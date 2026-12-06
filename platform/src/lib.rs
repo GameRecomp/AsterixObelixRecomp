@@ -16,6 +16,7 @@ use std::sync::{Mutex, OnceLock};
 
 pub mod hud;
 pub mod omniscale;
+pub mod touch;
 /// OmniScale's shader source, the body both GPU versions share (`shaders/omniscale.glsl`): the
 /// browser's player hands it to `web/omniscale.js`.
 pub const OMNISCALE_GLSL: &str = include_str!("../shaders/omniscale.glsl");
@@ -119,6 +120,10 @@ pub mod controls {
 
     pub fn rewind_enabled() -> bool {
         REWIND_ON.load(Ordering::Relaxed)
+    }
+
+    pub fn fast_forward_enabled() -> bool {
+        FF_ON.load(Ordering::Relaxed)
     }
 
     /// A key pressed or released (its scan code).

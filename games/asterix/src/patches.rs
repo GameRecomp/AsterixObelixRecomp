@@ -4,7 +4,7 @@
 //! The pause menu (Esc in a level) gets an entry in the middle, OPTIONS, which opens a page of
 //! the program's settings: the music's and the sound effects' volume, full screen, the picture
 //! smooth, sharp or by OmniScale, the wide view (`wide`), the frame rate's limit and its display,
-//! fast forward, rewind, the rumble and the developer's tools (`developer`: with them on, the
+//! fast forward, rewind, the rumble, the on-screen controls and the developer's tools (`developer`: with them on, the
 //! level to go to, the lives and immortality); the game's own difficulty; and INFORMATION, a
 //! page of what this program is (its version, commit, build time, system and code). The page is drawn by the game's own routines in its font and works as its menus
 //! do (up and down choose, left and right or a button change; a list longer than the screen
@@ -217,6 +217,15 @@ const RUMBLE: Texts = [
     "VIBRAÇÃO",
     "VIBRAZIONE",
 ];
+const TOUCH: Texts = [
+    "COMMANDES TACTILES",
+    "TOUCH CONTROLS",
+    "TOUCH-STEUERUNG",
+    "CONTROLES TÁCTILES",
+    "CONTROLES DE TOQUE",
+    "COMANDI TOUCH",
+];
+const AUTO: Texts = ["AUTO", "AUTO", "AUTO", "AUTO", "AUTO", "AUTO"];
 const DEVELOPER: Texts = [
     "DÉVELOPPEUR",
     "DEVELOPER",
@@ -434,6 +443,7 @@ enum Entry {
     FastForward,
     Rewind,
     Rumble,
+    Touch,
     Difficulty,
     Developer,
     /// The developer's: the level to go to (a button goes there), the lives, immortality.
@@ -458,6 +468,7 @@ fn entries(developer: bool) -> Vec<Entry> {
         FastForward,
         Rewind,
         Rumble,
+        Touch,
         Difficulty,
         Developer,
     ];
@@ -517,6 +528,12 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
         Entry::FastForward => s.fast_forward = !s.fast_forward,
         Entry::Rewind => s.rewind = !s.rewind,
         Entry::Rumble => s.rumble = !s.rumble,
+        Entry::Touch => {
+            use rc_platform::touch::Mode;
+            let all = [Mode::Auto, Mode::On, Mode::Off];
+            let i = all.iter().position(|&x| x == s.touch).unwrap_or(0) as u32;
+            s.touch = all[round(i, 3) as usize];
+        }
         Entry::Developer => s.developer = !s.developer,
         Entry::Difficulty => v.difficulty = round(v.difficulty.min(2), 3),
         Entry::Level => v.level = round(v.level, developer::LEVELS),
@@ -554,6 +571,11 @@ fn value(v: &Values, e: Entry, lang: usize) -> String {
         Entry::FastForward => on_off(s.fast_forward),
         Entry::Rewind => on_off(s.rewind),
         Entry::Rumble => on_off(s.rumble),
+        Entry::Touch => match s.touch {
+            rc_platform::touch::Mode::Auto => AUTO[lang].to_string(),
+            rc_platform::touch::Mode::On => ON[lang].to_string(),
+            rc_platform::touch::Mode::Off => OFF[lang].to_string(),
+        },
         Entry::Developer => on_off(s.developer),
         Entry::Difficulty => [EASY, MEDIUM, HARD][v.difficulty.min(2) as usize][lang].to_string(),
         Entry::Lives => format!("{:02}", v.lives.min(99)),
@@ -574,6 +596,7 @@ fn label(e: Entry, lang: usize) -> &'static str {
         Entry::FastForward => FAST_FORWARD[lang],
         Entry::Rewind => REWIND[lang],
         Entry::Rumble => RUMBLE[lang],
+        Entry::Touch => TOUCH[lang],
         Entry::Difficulty => DIFFICULTY_TEXT[lang],
         Entry::Developer => DEVELOPER[lang],
         Entry::Level => LEVEL[lang],
@@ -890,6 +913,8 @@ mod tests {
             FAST_FORWARD,
             REWIND,
             RUMBLE,
+            TOUCH,
+            AUTO,
             DEVELOPER,
             LEVEL,
             LIVES,
@@ -977,6 +1002,9 @@ mod tests {
         change(&mut v, Entry::Rewind, 1);
         assert_eq!(value(&v, Entry::Rewind, 2), "AN");
         assert_eq!(value(&v, Entry::FastForward, 1), "ON");
+        assert_eq!(value(&v, Entry::Touch, 1), "AUTO");
+        change(&mut v, Entry::Touch, -1);
+        assert_eq!(value(&v, Entry::Touch, 2), "AUS");
     }
 
     #[test]

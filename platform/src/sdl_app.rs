@@ -198,6 +198,10 @@ fn set_icon(window: &sdl3::video::Window, app: &App) {
 fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, String> {
     let e = |x: &dyn std::fmt::Display| x.to_string();
     sdl3::hint::set("SDL_RENDER_VSYNC", "1");
+    // Fingers are the on-screen controls', not a mouse's.
+    sdl3::hint::set("SDL_TOUCH_MOUSE_EVENTS", "0");
+    // Android: the back button as a key (Esc: the pause menu), not the end of the app.
+    sdl3::hint::set("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
     set_metadata(app);
     let sdl = sdl3::init().map_err(|x| e(&x))?;
     let video = sdl.video().map_err(|x| e(&x))?;
@@ -302,9 +306,45 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                         input(Input::Cursor { x: p.0, y: p.1 });
                     }
                 }
+                Event::FingerDown {
+                    finger_id, x, y, ..
+                }
+                | Event::FingerMotion {
+                    finger_id, x, y, ..
+                }
+                | Event::FingerUp {
+                    finger_id, x, y, ..
+                }
+                | Event::FingerCanceled {
+                    finger_id, x, y, ..
+                } => {
+                    // The on-screen controls, in the frame's pixels (SDL: 0 to 1 of the window).
+                    let phase = match ev {
+                        Event::FingerDown { .. } => 0,
+                        Event::FingerMotion { .. } => 1,
+                        _ => 2,
+                    };
+                    let (ww, wh) = screen.window().size();
+                    let at = map_point_f(
+                        frame_size,
+                        (ww, wh),
+                        screen.output_size(),
+                        x * ww as f32,
+                        y * wh as f32,
+                    );
+                    if let Some((fx, fy)) = at {
+                        crate::touch::finger(finger_id, phase, fx, fy);
+                    } else if phase == 2 {
+                        crate::touch::finger(finger_id, 2, -1.0, -1.0);
+                    }
+                }
                 Event::MouseButtonDown { mouse_btn, .. }
                 | Event::MouseButtonUp { mouse_btn, .. } => {
                     let down = matches!(ev, Event::MouseButtonDown { .. });
+                    // The mouse in use: the on-screen controls (auto) hide.
+                    if down && crate::touch::shown() {
+                        crate::touch::set_used(false);
+                    }
                     let button = match mouse_btn {
                         MouseButton::Left => 0,
                         MouseButton::Right => 1,
@@ -424,6 +464,12 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
             _ => Draw::Sharp,
         };
         screen.draw(&pixels, (w, h), dst, how)?;
+        // The on-screen controls over the picture, in the frame's pixels.
+        crate::touch::set_frame(fw, fh);
+        if let Some(over) = crate::touch::overlay(fw, fh) {
+            let (x, y, lw, lh) = letterbox(fw, fh, ow, oh);
+            screen.draw_over(&over, (fw, fh), FRect::new(x, y, lw, lh))?;
+        }
         // The frame rate in the window's top right corner (the settings' `show_fps`).
         if render::show_fps() > 0 {
             let text = crate::hud::fps_text(crate::fps::get());
@@ -462,6 +508,33 @@ fn window_shot() -> Option<(u64, String)> {
 /// A point of the window (in window coordinates) in the frame's pixels.
 fn to_frame(screen: &Screen, frame: (u32, u32), x: f32, y: f32) -> Option<(i32, i32)> {
     map_point(frame, screen.window().size(), screen.output_size(), x, y)
+}
+
+/// [`map_point`] in fractions of the frame's pixels, not held to its edges (a finger beside the
+/// picture is beside the controls).
+fn map_point_f(
+    frame: (u32, u32),
+    window: (u32, u32),
+    output: (u32, u32),
+    x: f32,
+    y: f32,
+) -> Option<(f32, f32)> {
+    if frame.0 == 0 || frame.1 == 0 {
+        return None;
+    }
+    let ((ww, wh), (pw, ph)) = (window, output);
+    let (x, y) = (
+        x * pw as f32 / ww.max(1) as f32,
+        y * ph as f32 / wh.max(1) as f32,
+    );
+    let (lx, ly, lw, lh) = letterbox(frame.0, frame.1, pw, ph);
+    if lw <= 0.0 || lh <= 0.0 {
+        return None;
+    }
+    Some((
+        (x - lx) * frame.0 as f32 / lw,
+        (y - ly) * frame.1 as f32 / lh,
+    ))
 }
 
 /// A point of a `window`-sized window (in window coordinates) in a `frame`-sized frame shown
@@ -566,6 +639,7 @@ fn key_of_usage(u: i32) -> Option<(u8, u32)> {
         228 => (0x1d, 0x11), // right Ctrl
         229 => (0x36, 0x10), // right Shift
         230 => (0x38, 0x12), // right Alt
+        270 => (0x01, 0x1b), // Android's back button (AC_BACK): Esc, the pause menu
         _ => return None,
     })
 }

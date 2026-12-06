@@ -446,8 +446,12 @@ function hookInput(canvas) {
   const fingers = new Set();
   const finger = (e, phase) => {
     if (e.pointerType !== 'touch') return false;
+    // Where on the picture, in ten-thousandths of its width and height (the canvas shows the
+    // whole frame, at its size or larger).
     const [x, y] = pos(e);
-    const taken = player.finger(e.pointerId, phase, x, y);
+    const fx = Math.round((x * 10000) / canvas.width);
+    const fy = Math.round((y * 10000) / canvas.height);
+    const taken = player.finger(e.pointerId, phase, fx, fy);
     if (taken && phase === 0) fingers.add(e.pointerId);
     if (phase === 2) fingers.delete(e.pointerId);
     return taken || (phase !== 0 && fingers.has(e.pointerId));

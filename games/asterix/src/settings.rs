@@ -77,8 +77,10 @@ pub struct Settings {
     pub fast_forward: bool,
     /// Rewind in a level while its key (Backspace) or a gamepad's left trigger is held.
     pub rewind: bool,
-    /// A gamepad's rumble when the player is hit, loses a life or punches an enemy.
+    /// A gamepad's rumble when the player is hit or loses a life.
     pub rumble: bool,
+    /// The on-screen controls: auto (once the screen is touched), on, off.
+    pub touch: rc_platform::touch::Mode,
     /// The developer's entries on the OPTIONS page (the level to go to, lives, immortality) and
     /// the game's own debug menu (F1 in a level).
     pub developer: bool,
@@ -98,6 +100,7 @@ impl Default for Settings {
             fast_forward: true,
             rewind: false,
             rumble: true,
+            touch: rc_platform::touch::Mode::Auto,
             developer: false,
         }
     }
@@ -145,8 +148,12 @@ fast_forward = {}
 # minutes: yes or no (it keeps the game's state of every frame in memory).
 rewind = {}
 
-# A gamepad's rumble when the player is hit, loses a life or knocks an enemy out: yes or no.
+# A gamepad's rumble when the player is hit (softly) or loses a life (hard): yes or no.
 rumble = {}
+
+# The on-screen controls (a pad, jump, punch, run, OK, the menu; rewind and fast forward when
+# on): auto (shown once the screen is touched, hidden when the mouse is used), on or off.
+touch = {}
 
 # The developer's entries on the OPTIONS page (go to a level, lives, immortality) and the game's
 # own debug menu (F1 in a level): yes or no.
@@ -167,8 +174,18 @@ developer = {}
         yes(s.fast_forward),
         yes(s.rewind),
         yes(s.rumble),
+        touch_name(s.touch),
         yes(s.developer),
     )
+}
+
+/// The name of a `touch` setting in the file.
+pub fn touch_name(t: rc_platform::touch::Mode) -> &'static str {
+    match t {
+        rc_platform::touch::Mode::Auto => "auto",
+        rc_platform::touch::Mode::On => "on",
+        rc_platform::touch::Mode::Off => "off",
+    }
 }
 
 /// The settings in `text`; a line it does not understand is reported and left out.
@@ -217,6 +234,13 @@ pub fn parse(text: &str) -> Settings {
             "fast_forward" => s.fast_forward = yes,
             "rewind" => s.rewind = yes,
             "rumble" => s.rumble = yes,
+            "touch" => {
+                s.touch = match v.as_str() {
+                    "on" | "yes" => rc_platform::touch::Mode::On,
+                    "off" | "no" => rc_platform::touch::Mode::Off,
+                    _ => rc_platform::touch::Mode::Auto,
+                }
+            }
             "developer" => s.developer = yes,
             _ => rc_runtime::log!("asterix: {FILE}: unknown setting {k}"),
         }
@@ -269,6 +293,7 @@ pub fn apply(s: &Settings) {
     rc_platform::render::set_fullscreen(s.fullscreen);
     rc_platform::controls::set_enabled(s.fast_forward, s.rewind);
     rc_platform::rumble::set_enabled(s.rumble);
+    rc_platform::touch::set_mode(s.touch);
     crate::developer::set_enabled(s.developer);
     if let Some(c) = CURRENT.lock().expect("settings").as_mut() {
         c.1 = s.clone();
@@ -320,6 +345,7 @@ mod tests {
             fast_forward: false,
             rewind: true,
             rumble: false,
+            touch: rc_platform::touch::Mode::On,
             developer: true,
         };
         assert_eq!(parse(&render(&t)), t);

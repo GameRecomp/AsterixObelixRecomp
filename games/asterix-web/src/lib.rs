@@ -26,9 +26,10 @@
 //! | `rc_output(w, h)` | the size the page shows the picture at |
 //!
 //! | `rc_rumble() -> n` | the gamepads' rumble now, 0 to 1000 |
+//! | `rc_finger(id, phase, x, y) -> taken`, `rc_touch_used(on)` | the on-screen controls |
 //!
-//! The player's other exports (`rc_finger`, `rc_touch_used`, `rc_pad_style`,
-//! `rc_hardware_cursor`) belong to TechnoMage's options and do nothing here.
+//! The player's other exports (`rc_pad_style`, `rc_hardware_cursor`) belong to TechnoMage's
+//! options and do nothing here.
 
 /// The game project's changes and the program's settings, as in the native shell.
 #[cfg(target_family = "wasm")]
@@ -67,6 +68,14 @@ mod web {
     }
 
     fn present(f: &rc_platform::Frame) {
+        // The on-screen controls drawn over the frame, in its pixels.
+        rc_platform::touch::set_frame(f.width, f.height);
+        if let Some(over) = rc_platform::touch::overlay(f.width, f.height) {
+            let mut rgba = f.rgba.clone();
+            rc_platform::touch::blend(&mut rgba, &over);
+            // SAFETY: the pixels are valid for the call.
+            return unsafe { present_js(rgba.as_ptr(), f.width, f.height) };
+        }
         // SAFETY: the frame's pixels are valid for the call.
         unsafe { present_js(f.rgba.as_ptr(), f.width, f.height) }
     }
@@ -270,13 +279,21 @@ mod web {
 
     // Options of TechnoMage's the player still calls: nothing to do here.
 
+    /// A finger (phase 0 down, 1 moved, 2 lifted) at (x, y) of the picture, in ten-thousandths
+    /// of its width and height: 1 when the on-screen controls took it.
     #[no_mangle]
-    pub extern "C" fn rc_finger(_id: u32, _phase: u32, _x: i32, _y: i32) -> u32 {
-        0
+    pub extern "C" fn rc_finger(id: u32, phase: u32, x: i32, y: i32) -> u32 {
+        let (fw, fh) = rc_platform::with_latest_frame(|f| (f.width.max(1), f.height.max(1)));
+        let fx = x as f32 * fw as f32 / 10_000.0;
+        let fy = y as f32 * fh as f32 / 10_000.0;
+        u32::from(rc_platform::touch::finger(u64::from(id), phase, fx, fy))
     }
 
+    /// The mouse was used (0: the on-screen controls hide, as `auto` has it).
     #[no_mangle]
-    pub extern "C" fn rc_touch_used(_on: u32) {}
+    pub extern "C" fn rc_touch_used(on: u32) {
+        rc_platform::touch::set_used(on != 0);
+    }
 
     #[no_mangle]
     pub extern "C" fn rc_pad_style(_style: u32) {}

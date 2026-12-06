@@ -272,7 +272,8 @@ fn audio_dump() {
 /// repeats), the left button clicked at a position of the game's screen, or a button of the
 /// gamepad (`pad-south` … `pad-start`, a direction `pad-left` …) held for four frames;
 /// `fullscreen` switches the window (F11); `a-b:ff` and `a-b:rewind` hold fast forward and
-/// rewind from frame `a` to `b`.
+/// rewind from frame `a` to `b`; `a-b:finger@x,y` a finger on the on-screen controls at (x, y)
+/// of the frame from `a` to `b`.
 fn scripted_input(frame: u64) {
     static RELEASE: Mutex<Vec<(u64, u8, u32)>> = Mutex::new(Vec::new());
     static PAD_RELEASE: Mutex<Option<u64>> = Mutex::new(None);
@@ -338,6 +339,18 @@ fn scripted_input(frame: u64) {
                 Some(w) => (w, true),
                 None => (what, false),
             };
+            if let Some(pos) = what.strip_prefix("finger@") {
+                let (x, y) = pos.split_once(',').unwrap_or(("0", "0"));
+                let (x, y): (f32, f32) = (x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0));
+                // One finger per position in the script.
+                let id = 1000 + u64::from(x.to_bits() ^ y.to_bits().rotate_left(16));
+                if frame == a {
+                    rc_platform::touch::finger(id, 0, x, y);
+                } else if frame == b {
+                    rc_platform::touch::finger(id, 2, x, y);
+                }
+                continue;
+            }
             match what {
                 "ff" => {
                     let c = rc_platform::controls::SCRIPT;
