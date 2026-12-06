@@ -456,6 +456,13 @@ struct Gen<'a> {
     limit: u32,
     /// Free scratch registers (bit `i`: `POOL[i]`).
     free: u8,
+    /// Temporaries whose value a free scratch register still holds (their slot holds it too),
+    /// and of those the ones read by the statement being emitted (kept until it ends).
+    cached: [Option<(u32, W)>; 4],
+    locked: u8,
+    /// Whether temporaries are read from their registers (off while a statement that needs
+    /// those registers is emitted again).
+    use_cache: bool,
     /// The statement being emitted needed more scratch registers than there are.
     overflow: bool,
     blocks: HashMap<u32, Label>,
@@ -482,6 +489,8 @@ const SLOTS: i32 = 8;
 
 struct Checkpoint {
     mark: Mark,
+    cached: [Option<(u32, W)>; 4],
+    locked: u8,
     frame_fix: usize,
     calls: usize,
     traps: usize,
@@ -498,6 +507,9 @@ impl<'a> Gen<'a> {
             entries,
             limit,
             free: ALL_FREE,
+            cached: [None; 4],
+            locked: 0,
+            use_cache: true,
             overflow: false,
             blocks: HashMap::new(),
             body,
@@ -536,11 +548,21 @@ impl<'a> Gen<'a> {
 
     // ---- registers ----
 
+    /// A free scratch register: one that holds nothing, else one whose cached temporary the
+    /// statement does not read.
     fn alloc(&mut self) -> R {
-        for (i, &r) in POOL.iter().enumerate() {
-            if self.free & (1 << i) != 0 {
-                self.free &= !(1 << i);
-                return r;
+        for pass in 0..2 {
+            for (i, &r) in POOL.iter().enumerate() {
+                let ok = self.free & (1 << i) != 0
+                    && match pass {
+                        0 => self.cached[i].is_none(),
+                        _ => self.locked & (1 << i) == 0,
+                    };
+                if ok {
+                    self.free &= !(1 << i);
+                    self.cached[i] = None;
+                    return r;
+                }
             }
         }
         self.overflow = true;
@@ -549,11 +571,18 @@ impl<'a> Gen<'a> {
 
     fn take(&mut self, r: R) {
         if let Some(i) = POOL.iter().position(|&p| p == r) {
-            if self.free & (1 << i) == 0 {
+            if self.free & (1 << i) == 0 || self.locked & (1 << i) != 0 {
                 self.overflow = true;
             }
             self.free &= !(1 << i);
+            self.cached[i] = None;
         }
+    }
+
+    /// Forget the cached temporaries (control flow joins here, or a call clobbered them).
+    fn uncache(&mut self) {
+        self.cached = [None; 4];
+        self.locked = 0;
     }
 
     fn release_r(&mut self, r: R) {
@@ -652,6 +681,7 @@ impl<'a> Gen<'a> {
             // the call first.
             self.overflow = true;
         }
+        self.uncache();
         self.a.push((1 << MEM) | (1 << C));
         let mut c_at = 4;
         if let Some((lo, hi)) = stack {
@@ -874,6 +904,16 @@ impl<'a> Gen<'a> {
                 let r = dst.unwrap_or_else(|| self.alloc());
                 self.mov_k(r, (v & w.mask()) as u32);
                 V::R(r, true)
+            }
+            E::Tmp(w, t)
+                if let Some(i) = self
+                    .cached
+                    .iter()
+                    .position(|c| self.use_cache && *c == Some((*t, *w))) =>
+            {
+                // Still in a scratch register.
+                self.locked |= 1 << i;
+                V::R(POOL[i], false)
             }
             E::Tmp(w, t) => {
                 let o = self.slot(*t, *w);
@@ -1674,6 +1714,8 @@ impl<'a> Gen<'a> {
     fn checkpoint(&self) -> Checkpoint {
         Checkpoint {
             mark: self.a.mark(),
+            cached: self.cached,
+            locked: self.locked,
             frame_fix: self.frame_fix.len(),
             calls: self.calls.len(),
             traps: self.traps.len(),
@@ -1683,6 +1725,8 @@ impl<'a> Gen<'a> {
 
     fn rollback(&mut self, c: &Checkpoint) {
         self.a.reset(c.mark);
+        self.cached = c.cached;
+        self.locked = c.locked;
         self.frame_fix.truncate(c.frame_fix);
         self.calls.truncate(c.calls);
         self.traps.truncate(c.traps);
@@ -1697,9 +1741,12 @@ impl<'a> Gen<'a> {
     }
 
     /// Emit a statement; if its expressions need more scratch registers than there are, emit
-    /// it again with a part computed first.
+    /// it again reading its temporaries from the frame, then with a part computed first.
     fn stmt_fit(&mut self, mut s: S) {
         let outer = self.overflow;
+        // Nothing of an enclosing statement is being evaluated (a body runs after its
+        // condition).
+        self.locked = 0;
         loop {
             let cp = self.checkpoint();
             self.overflow = false;
@@ -1708,6 +1755,16 @@ impl<'a> Gen<'a> {
                 break;
             }
             self.rollback(&cp);
+            if self.use_cache {
+                self.use_cache = false;
+                self.overflow = false;
+                self.stmt(&s);
+                self.use_cache = true;
+                if !self.overflow {
+                    break;
+                }
+                self.rollback(&cp);
+            }
             let Some((pre, s2)) = split(&s, &mut self.next_tmp) else {
                 panic!(
                     "function {:#010x}: a statement at {:#010x} needs more registers than there are: {s:?}",
@@ -1723,6 +1780,7 @@ impl<'a> Gen<'a> {
         self.overflow = outer;
         debug_assert_eq!(self.free, ALL_FREE, "registers left in use after {s:?}");
         self.free = ALL_FREE;
+        self.locked = 0;
     }
 
     fn stmt(&mut self, s: &S) {
@@ -1731,6 +1789,11 @@ impl<'a> Gen<'a> {
                 let w = e.width();
                 let o = self.slot(*t, w);
                 let v = self.eval(e);
+                for c in &mut self.cached {
+                    if *c == Some((*t, w)) {
+                        *c = None;
+                    }
+                }
                 match v {
                     V::P(lo, hi) => {
                         self.a.str(lo, SP, o);
@@ -1739,6 +1802,12 @@ impl<'a> Gen<'a> {
                     V::R(r, _) => self.a.str(r, SP, o),
                 }
                 self.release(v);
+                // The value stays in its register for the statements after, while it is free.
+                if let V::R(r, true) = v
+                    && let Some(i) = POOL.iter().position(|&p| p == r)
+                {
+                    self.cached[i] = Some((*t, w));
+                }
             }
             S::SetReg(r, e) => {
                 let g = guest(r.n);
@@ -1781,16 +1850,19 @@ impl<'a> Gen<'a> {
                         self.a.bind(skip);
                     }
                 }
+                self.uncache();
             }
             S::Loop(body) => {
                 let head = self.a.label();
                 let exit = self.a.label();
+                self.uncache();
                 self.a.bind(head);
                 self.loops.push(exit);
                 self.stmts(body);
                 self.loops.pop();
                 self.a.b(Cond::Al, head);
                 self.a.bind(exit);
+                self.uncache();
             }
             S::BreakIf(c) => {
                 let exit = *self.loops.last().expect("BreakIf inside a Loop");
@@ -1900,6 +1972,7 @@ impl<'a> Gen<'a> {
             self.at = ins.addr;
             self.trap_no = 0;
             self.slots.clear();
+            self.uncache();
             let mut next = 0;
             max_tmp(&ins.stmts, &mut next);
             term_max_tmp(&ins.term, &mut next);
