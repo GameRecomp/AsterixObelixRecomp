@@ -95,8 +95,21 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
 - **DirectDraw**: `DirectDrawCreate`, `SetCooperativeLevel(DDSCL_NORMAL)`, a primary surface with a clipper on
   the window, an offscreen surface in the primary's pixel format; each frame `Lock`, the picture written,
   `Unlock`, `Blt` to the primary at the window's client rectangle. No display mode is set, no `Flip`.
-- **Timing**: the main loop takes `GetTickCount` twice per frame and runs its logic in steps of 14 ms (the
-  elapsed time divided by 14), about 71 steps a second; it draws as fast as it can.
+- **Timing**: the game's clock (`0x40357d`, read once a frame while the frame is shown) counts 14 ms ticks
+  (`0x42ab7e`, from 0 when a level starts; the milliseconds past the last at `0x4290d9`). The level's loop
+  (`0x40e5f4`) runs its logic to `ticks × 3 / 2` steps (reached so far at `0x42c221`; at most 4 a frame): a step
+  is 9 1/3 ms, about 107 a second, and the ticks bring one step or two in turn. After the steps it lists the
+  players' sprites (`0x413e50`) and the objects' (`0x418548`) into the display lists (`0x42dffc`, `0x42f3fc`,
+  `0x4307fc`, counts at `0x42dff0`–`0x42dff8`, 20-byte entries: x, y, sprite, set, depth; cleared at each step)
+  and draws the scene; without a step due it shows the last picture again. Palette cycling and tile animation
+  step with each drawing (so with the frame rate). The players are at `0x4330ac` and `0x433160` (as objects:
+  x at +6, y at +0xc; the first field their state, -1 when not playing).
+- **Smooth motion** (`games/asterix/src/smooth.rs`): each step's camera and places are kept (a patch point
+  before each step), and the places and the camera blended for the game's time at its last clock reading less
+  two steps are put in before the sprites are listed, the true ones back after the scene is drawn. Over a real
+  time walk at 60 frames a second the drawn camera moves 1–3 pixels a frame (spread 0.58) where the game's
+  moves 1–5 (spread 1.14); the game's course is the same with it on or off (a scripted run's frames after
+  playing equal pixel for pixel), the browser's frames equal the native ones.
 - **Sound**: `DirectSoundCreate` (ordinal 1), `SetCooperativeLevel(DSSCL_NORMAL)`, 15 secondary buffers.
 - **Music**: MCI strings `open sequencer!"<dir>\<piece>.mid" alias <n> wait`, `play <n> from 0 notify`,
   `stop <n>`, `close <n>`; the first piece is `intro1.mid`, from the install's folder.
@@ -139,7 +152,7 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   not yet checked in a run)**.
 - **Objects**: 64 slots of 0x94 bytes at `0x435d08` (type at +0, −1 free; x at +6, y at +0xc; the level's entry
   at +0x60), made by `0x418186` (x, y, type). The spawner (`0x4178f0`) scans, each step, two strips chosen by the
-  low two bits of `0x431c48` (the way the camera moves): left x −150…−64, right 384…470, above and below
+  low two bits of `0x431c48` (counted up each drawn frame: the strips in turn): left x −150…−64, right 384…470, above and below
   y −150…−64 and 264…350 (x −150…470), and makes the level's objects (a list at `0x42c794`, 22 bytes each,
   marked 0x8000 once made) found there, with linked partners. Objects are removed 300 pixels left of the camera
   (`0x4184ac`: kept within −300…+620). Measured over a scripted run: objects are made 64–150 pixels out of sight,

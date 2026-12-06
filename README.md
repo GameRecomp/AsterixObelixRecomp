@@ -58,6 +58,8 @@ The game logic is the original's; around it the program adds options of its own:
   picture (which stays as it was; near a level's ends, where the view cannot reach as far on one side, the
   status bar and the background keep to the view's middle); menus keep their proportions. As wide as the window by default (off on the
   OPTIONS page for the original's 320 × 200).
+- **Smooth motion**: scrolling and figures drawn between the game's logic steps, at the display's refresh
+  (vsync), where the original advanced them unevenly. On by default.
 - **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
 - **Gamepads** as the game's joystick (South jumps, East punches, West runs), with **rumble** when the player
   is hit or loses a life.

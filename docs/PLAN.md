@@ -191,6 +191,14 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       strips moved out; none made in sight, probed at 16:9, 21:9 and 3.1:1, the widest), sides of at most 150
       pixels; the background planes' rows meet the picture's (parallax); the pause menu and OPTIONS in the
       view's middle, drawn over the sides too; checked in level 1 and the sea level
+- [x] Smooth motion (`interpolate`, on by default): the camera and the players' and objects' places blended
+      between the logic's steps (9 1/3 ms) for the time shown, put in before the game lists its sprites and
+      back after the scene is drawn; the drawn camera's steps half as uneven (real-time measurement), the
+      game's course unchanged, the same frames in the browser; with the wide view
+- [x] Vsync as the default frame limit (`fps = vsync`): the game hands over a frame once the window has shown
+      the last; 60 a second without a window; the browser paces by the page's refresh
+- [ ] Smooth motion beyond whole pixels (the camera's fraction at the window's scale) and for palette cycling
+      and tile animation, which step with each drawing
 - [ ] Browser and native scripted runs drift apart after a few thousand frames under some input (open)
 - [ ] The game's other settings (its property sheet: keys, joystick buttons) offered too
 - [x] Fast forward (Tab, a gamepad's right trigger; four times as fast, `fast_forward`) and rewind (Backspace,
@@ -373,6 +381,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | A function called through a table makes its entries functions | Watcom's state handlers: called, and also reached by a jump through the same table |
 | 2026-12-06 | OPTIONS in the pause menu, drawn by the game's own routines in its font and language | the maintainer's request; it looks and works as the game's menus; the hook replaces the menu routine and calls the game's drawing, input and music routines |
 | 2026-12-06 | Portuguese "AJUSTES" for options | the font has no Õ for "OPÇÕES" |
+| 2026-12-06 | Smooth motion and vsync on by default | the maintainer's request; the game's places are blended before it lists its sprites (its display lists are made once a frame from the objects, so their places, not the lists, are kept per step); drawn two steps behind the game's clock, so the time always lies between two kept steps |
 | 2026-12-06 | Widescreen as wide as the window by default | the maintainer's choice (the original's view one setting away) |
 | 2026-12-06 | Widescreen by drawing the scene again beside the original, the game's state put back | as the Wario Land projects: the original picture unchanged, the game's state only read; the game's own drawing routines draw the sides (its planes, tiles and objects as they are), where making it draw a wider buffer would mean changing every routine that assumes 320 or 336; off by default, the original's look first |
 | 2026-12-06 | Android with SDL's own `SDLActivity`, compiled from SDL's source by `tools/build-android` | as WarioLand3Recomp: no Java in the repository, the same SDL the other systems use; the data unpacked from the APK's assets into the app's storage (TechnoMageRecomp's index, `files.txt`), as the game reads files with the file system |

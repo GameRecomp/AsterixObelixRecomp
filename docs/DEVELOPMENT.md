@@ -78,7 +78,9 @@ else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`, where the
 CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser by WebGL2
 (`web/omniscale.js`)),
 `widescreen` (`window`, the default, `16:9`, `21:9` or `off`: in a level the view wider than the original's
-320 × 200, the level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (30, 60, 90, 120, 0 for no limit), `show_fps` (`yes`/`no`: the frame rate in the window's top right
+320 × 200, the level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (`vsync`, the default: a frame as the display shows one, the window telling the game when it has; 30, 60,
+90, 120, 0 for no limit), `interpolate` (`yes`, the default: smooth motion, the level drawn between the game's
+logic steps, `games/asterix/src/smooth.rs`; `no` as the original), `show_fps` (`yes`/`no`: the frame rate in the window's top right
 corner, drawn by the window over the scaled picture, `platform/src/hud.rs`; in the browser by the page), `music_volume` and `effects_volume` (0–100),
 `fast_forward` (`yes`: four times as fast while Tab or a gamepad's right trigger is held; `rc_platform::controls`,
 guest time faster in `rc_runtime::clock`), `rewind` (`no`: with `yes`, Backspace or the left trigger goes back
@@ -110,6 +112,7 @@ OPTIONS page's DIFFICULTY is the game's, written there (the key made if the game
 | `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, `backspace`, arrows, `f1`…`f4`, `f11`, `f12`; `a-b:key` held from `a` to `b`, `a-b:key+` with the system's repeats; `fullscreen`; `a-b:ff` and `a-b:rewind` hold fast forward and rewind; `a-b:finger@x,y` a finger on the on-screen controls at (x, y) of the frame) |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture |
 | `RC_WINDOW_SHOT=n:file.bmp` | the window's picture as drawn (scaled, OmniScale included) from frame `n` |
+| `RC_TRACE=smooth` | each frame's time, logic step and camera, the game's and as drawn (smooth motion) |
 | `RC_WIDE_SPAWN=original` | the game's own spawning in a wide view (its middle then equals the original's frames: how the side drawings are checked) |
 | `RC_RENDERER=gpu\|gl\|gles\|sdl` | where the search for a renderer starts: SDL's GPU renderer (Vulkan, Metal), OpenGL 3.3 (`gles`: ES 3.0), SDL's usual renderer (`SDL_RENDER_DRIVER`; OmniScale on the CPU). The program says which it took |
 | `RC_PAD=1` | a gamepad is connected from the start (for `RC_INPUT`'s `pad-…` in headless runs) |
