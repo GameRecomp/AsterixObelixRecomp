@@ -307,6 +307,13 @@ function setPointer(canvas, rgba, w, h, hx, hy, scaleMilli = 1000) {
   pointerPlace();
 }
 
+/* An error around the picture, in the console once. */
+let warned = false;
+function warnOnce(e) {
+  if (!warned) console.warn(`the page: ${e && (e.stack || e)}`);
+  warned = true;
+}
+
 /* The frame rate in the page's top right corner (the settings' show_fps), as the window has
    it; updated twice a second. */
 let fpsLabel = null;
@@ -315,7 +322,7 @@ let fpsPicture = null;
 let fpsPictureKey = 0;
 function showFps(fps) {
   // In the game's font where it draws it: a picture, enlarged as the game's pixels are.
-  const pic = fps === null ? null : player.fpsPicture();
+  const pic = fps === null || !player.fpsPicture ? null : player.fpsPicture();
   if (!fpsPicture) {
     fpsPicture = document.createElement('canvas');
     fpsPicture.className = 'fps-picture';
@@ -336,7 +343,7 @@ function showFps(fps) {
     fpsPicture.style.top = fpsPicture.style.right = `${k}px`;
   }
   // The game's font only, where the game has one: none until it is drawn.
-  if (fps === null || pic || player.fpsOwnFont()) {
+  if (fps === null || pic || (player.fpsOwnFont && player.fpsOwnFont())) {
     if (fpsLabel) fpsLabel.style.display = 'none';
     return;
   }
@@ -611,9 +618,11 @@ async function start() {
       fs,
       env,
       present(rgba, w, h, scale) {
-        showFps(player.fps());
-        showTouch();
-        fillBars(rgba, w, h);
+        // What is shown around the picture: never in the picture's way (a player module of
+        // another version, still in the browser's cache, may lack what they ask of it).
+        for (const extra of [() => showFps(player.fps()), showTouch, () => fillBars(rgba, w, h)]) {
+          try { extra(); } catch (e) { warnOnce(e); }
+        }
         // OmniScale: drawn on the GPU at the size the picture is shown in (device pixels), then
         // copied onto the page's canvas.
         if (scale === 2 && omni !== null) {
