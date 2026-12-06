@@ -204,6 +204,12 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
     sdl3::hint::set("SDL_ANDROID_TRAP_BACK_BUTTON", "1");
     set_metadata(app);
     let sdl = sdl3::init().map_err(|x| e(&x))?;
+    // The app into the background and back (Android, iOS): seen at once by a watch (the event
+    // loop is held while the app is paused, and sees them only after).
+    // SAFETY: SDL is initialised; the callback is a plain function for the program's life.
+    unsafe {
+        sdl3::sys::events::SDL_AddEventWatch(Some(app_state), std::ptr::null_mut());
+    }
     let video = sdl.video().map_err(|x| e(&x))?;
     // The window and its renderer: GPU (Vulkan, Metal), OpenGL or SDL's usual (`screen`).
     let mut screen = Screen::open(&video, app.title, (1280, 960))?;
@@ -374,6 +380,13 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                     win_event: WindowEvent::PixelSizeChanged(..),
                     ..
                 } => shown = 0, // drawn again at the new size
+                // Back in the foreground, or the window shown again: its surface may be new
+                // (Android makes one), the last frame drawn on it at once.
+                Event::AppDidEnterForeground { .. }
+                | Event::Window {
+                    win_event: WindowEvent::Exposed | WindowEvent::Restored | WindowEvent::Shown,
+                    ..
+                } => shown = 0,
                 // Fast forward and rewind let go: their release goes to another window.
                 Event::Window {
                     win_event: WindowEvent::FocusLost,
@@ -500,6 +513,22 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         }
         screen.present();
     }
+}
+
+/// SDL's event watch: the game suspended while the app is in the background.
+unsafe extern "C" fn app_state(
+    _: *mut std::ffi::c_void,
+    event: *mut sdl3::sys::events::SDL_Event,
+) -> bool {
+    use sdl3::sys::events::*;
+    // SAFETY: SDL hands a valid event; its type is shared by every kind.
+    let ty = unsafe { (*event).r#type };
+    if ty == SDL_EVENT_WILL_ENTER_BACKGROUND.0 {
+        crate::suspend::set(true);
+    } else if ty == SDL_EVENT_DID_ENTER_FOREGROUND.0 {
+        crate::suspend::set(false);
+    }
+    true
 }
 
 /// `RC_WINDOW_SHOT=N:file.bmp`: the window's picture as drawn, from the first frame numbered `N`

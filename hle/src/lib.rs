@@ -182,6 +182,11 @@ fn measure_fps() {
 }
 
 pub(crate) fn frame_done(c: &mut Cpu) {
+    // The app in the background: the game waits here, its time held where it was.
+    let ms = rc_runtime::clock::ticks_ms();
+    if rc_platform::suspend::wait() {
+        rc_runtime::clock::set_ms(ms);
+    }
     // Fast forward: guest time runs faster (and the frames are not held to the limit).
     rc_runtime::clock::set_speed(if rc_platform::controls::fast_forward() {
         rc_platform::controls::FAST_FORWARD_SPEED

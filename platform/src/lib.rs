@@ -174,6 +174,33 @@ pub mod controls {
 
 /// A gamepad's rumble: the game asks for it ([`rumble::start`]), the backend plays it on the
 /// gamepads (the window natively, the page's `vibrationActuator` in the browser).
+/// The app in the background (Android, iOS): the game waits at its next frame until it is in the
+/// foreground again, so it neither runs unseen nor finds its time jumped on return.
+pub mod suspend {
+    use std::sync::{Condvar, Mutex};
+
+    static SUSPENDED: Mutex<bool> = Mutex::new(false);
+    static RESUMED: Condvar = Condvar::new();
+
+    /// The app goes into the background (`true`) or comes back (`false`).
+    pub fn set(on: bool) {
+        *SUSPENDED.lock().expect("suspend") = on;
+        if !on {
+            RESUMED.notify_all();
+        }
+    }
+
+    /// Wait while the app is in the background; whether it waited.
+    pub fn wait() -> bool {
+        let mut s = SUSPENDED.lock().expect("suspend");
+        let waited = *s;
+        while *s {
+            s = RESUMED.wait(s).expect("suspend");
+        }
+        waited
+    }
+}
+
 pub mod rumble {
     use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
