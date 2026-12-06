@@ -264,6 +264,10 @@ pub fn finger(id: u64, phase: u32, x: f32, y: f32) -> bool {
     if phase == 0 && !s.used {
         s.used = true;
     }
+    if phase == 0 {
+        // Played by touch: the device vibrates for the game's rumble, not the gamepads.
+        crate::rumble::set_by_touch(true);
+    }
     let on_control = hit(&controls(s.frame), x, y).is_some();
     let taken = match phase {
         0 if on_control => {

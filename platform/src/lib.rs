@@ -23,6 +23,8 @@ pub const OMNISCALE_GLSL: &str = include_str!("../shaders/omniscale.glsl");
 #[cfg(all(feature = "sdl", target_os = "android"))]
 pub mod android;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
+pub mod device_haptic;
+#[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod gpu;
 #[cfg(target_os = "horizon")]
 pub mod horizon;
@@ -245,6 +247,19 @@ pub mod rumble {
         STRENGTH.store(strength.min(1000), Ordering::Relaxed);
         LENGTH.store(ms, Ordering::Relaxed);
         SEQ.fetch_add(1, Ordering::Release);
+    }
+
+    /// The player plays by touch (a finger the last control used; a gamepad's button or stick
+    /// sets it back): the device itself vibrates then (a phone's motor, `navigator.vibrate`),
+    /// else the gamepads rumble.
+    static BY_TOUCH: AtomicBool = AtomicBool::new(false);
+
+    pub fn set_by_touch(on: bool) {
+        BY_TOUCH.store(on, Ordering::Relaxed);
+    }
+
+    pub fn by_touch() -> bool {
+        BY_TOUCH.load(Ordering::Relaxed)
     }
 
     /// The latest request (number, strength, length): a backend plays it when the number is

@@ -290,6 +290,8 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
 
     let mut shown = 0u64;
     let mut rumbled = crate::rumble::latest().0;
+    // The device's own vibration, for a player who plays by touch (opened when first wanted).
+    let mut device: Option<Option<crate::device_haptic::Device>> = None;
     // Android, iOS and the Switch: opened as the whole screen and kept so (`screen::MOBILE`).
     let mut fullscreen = crate::screen::MOBILE;
     let mut scale = render::scale();
@@ -432,13 +434,21 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
             }
         }
         pads.report();
-        // The game's rumble on every gamepad.
+        // The game's rumble: the device itself when the player plays by touch (a phone), else
+        // every gamepad.
         let (seq, strength, ms) = crate::rumble::latest();
         if seq != rumbled {
             rumbled = seq;
-            let s = (strength * 65_535 / 1000) as u16;
-            for g in pads.open.values_mut() {
-                let _ = g.set_rumble(s, s, ms);
+            if crate::rumble::by_touch() {
+                let d = device.get_or_insert_with(crate::device_haptic::Device::open);
+                if let Some(d) = d {
+                    d.play(strength, ms);
+                }
+            } else {
+                let s = (strength * 65_535 / 1000) as u16;
+                for g in pads.open.values_mut() {
+                    let _ = g.set_rumble(s, s, ms);
+                }
             }
         }
         // The game ended: leave the loop (the renderer and the window are dropped on the way).

@@ -25,7 +25,7 @@
 //!
 //! | `rc_output(w, h)` | the size the page shows the picture at |
 //!
-//! | `rc_rumble() -> n` | the gamepads' rumble now, 0 to 1000 |
+//! | `rc_rumble() -> n`, `rc_rumble_by_touch() -> on` | the rumble now, 0 to 1000; whether it is the device's (played by touch) |
 //! | `rc_touch_screen(w, h)`, `rc_finger(id, phase, x, y) -> taken`, `rc_touch_used(on)` | the on-screen controls, on the page |
 //! | `rc_touch_key() -> u32`, `rc_touch_picture() -> ptr` | their layer (RGBA of the page's size) when it changed |
 //! | `rc_fps_picture_key()`, `rc_fps_picture_size()`, `rc_fps_picture()`, `rc_fps_own_font()` | the frame rate's label in the game's font (and none in the page's while it is not drawn) |
@@ -61,6 +61,10 @@ mod smooth;
 #[cfg(target_family = "wasm")]
 #[path = "../../asterix/src/label.rs"]
 mod label;
+
+#[cfg(target_family = "wasm")]
+#[path = "../../asterix/src/haptics.rs"]
+mod haptics;
 
 #[cfg(target_family = "wasm")]
 #[path = "../../asterix/src/language.rs"]
@@ -152,6 +156,7 @@ mod web {
         crate::developer::register();
         crate::language::register();
         crate::label::register();
+        crate::haptics::register();
         crate::patches::set_code_kind("WEBASSEMBLY");
         crate::smooth::register();
         rc_platform::set_present_hook(present);
@@ -376,6 +381,12 @@ mod web {
         } else {
             0
         }
+    }
+
+    /// 1: the game is played by touch, the rumble is the device's (`navigator.vibrate`).
+    #[no_mangle]
+    pub extern "C" fn rc_rumble_by_touch() -> u32 {
+        u32::from(rc_platform::rumble::by_touch())
     }
 
     #[no_mangle]

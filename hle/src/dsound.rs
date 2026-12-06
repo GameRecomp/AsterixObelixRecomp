@@ -289,6 +289,9 @@ fn b_Play(c: &mut Cpu) {
         })
     };
     if let Some((s, ch, rate, vol, pan, start)) = v {
+        if !looping {
+            played(id, &s.lock().expect("stream"));
+        }
         if looping {
             crate::mixer::play_stream(VOICE_BASE + id, s, ch, rate, vol, pan);
             crate::mixer::set(VOICE_BASE + id, |x| x.pos = start as f64);
@@ -308,6 +311,45 @@ fn b_Play(c: &mut Cpu) {
         }
     }
     ret_stdcall(c, S_OK, 4);
+}
+
+/// A sound's mark: its length and a checksum of its samples (FNV-1a), the same whatever order
+/// the game made its buffers in.
+pub fn mark(samples: &[i16]) -> (u32, u32) {
+    let mut h = 0x811c_9dc5u32;
+    for &v in samples {
+        for b in v.to_le_bytes() {
+            h = (h ^ u32::from(b)).wrapping_mul(0x0100_0193);
+        }
+    }
+    (samples.len() as u32, h)
+}
+
+/// Who hears of each sound played once: its mark ([`mark`]); a game's haptics, say.
+static LISTENER: std::sync::OnceLock<fn((u32, u32))> = std::sync::OnceLock::new();
+
+pub fn set_listener(f: fn((u32, u32))) {
+    let _ = LISTENER.set(f);
+}
+
+fn played(id: u32, samples: &[i16]) {
+    let listener = LISTENER.get();
+    let trace = rc_runtime::host::env("RC_TRACE").is_some_and(|v| v.contains("sounds"));
+    if listener.is_none() && !trace {
+        return;
+    }
+    let k = mark(samples);
+    if trace {
+        let n = rc_platform::frame_number();
+        rc_runtime::log!(
+            "[sounds] frame {n}: buffer {id}, {} samples, mark {:08x}",
+            k.0,
+            k.1
+        );
+    }
+    if let Some(f) = listener {
+        f(k);
+    }
 }
 
 /// `SetCurrentPosition(this, bytes)`: where the next `Play` starts (or the playing sound goes on).

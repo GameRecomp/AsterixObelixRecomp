@@ -443,7 +443,9 @@ function padStyle(id) {
   if (s !== lastStyle) { lastStyle = s; player.padStyle(s); }
 }
 function pollPads() {
-  if (!player || !navigator.getGamepads) return;
+  if (!player) return;
+  // Without gamepads in this browser the device may still vibrate (played by touch).
+  if (!navigator.getGamepads) { vibrate(); return; }
   let buttons = 0;
   let x = 0;
   let y = 0;
@@ -475,8 +477,15 @@ function vibrate() {
   const s = player.rumble();
   const t = performance.now();
   if (Math.abs(s - lastRumble) < 0.02 && !(s > 0 && t - rumbleAt >= 100)) return;
+  const starts = s > 0 && lastRumble === 0;
   lastRumble = s;
   rumbleAt = t;
+  // Played by touch: the device vibrates (a phone's browser; the longer, the stronger).
+  if (player.rumbleByTouch && player.rumbleByTouch()) {
+    if (starts && navigator.vibrate) navigator.vibrate(Math.round(30 + 150 * s));
+    return;
+  }
+  if (!navigator.getGamepads) return;
   for (const g of navigator.getGamepads()) {
     const v = g && g.vibrationActuator;
     if (!v) continue;

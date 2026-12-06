@@ -111,6 +111,11 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   moves 1–5 (spread 1.14); the game's course is the same with it on or off (a scripted run's frames after
   playing equal pixel for pixel), the browser's frames equal the native ones.
 - **Sound**: `DirectSoundCreate` (ordinal 1), `SetCooperativeLevel(DSSCL_NORMAL)`, 15 secondary buffers.
+  Sounds told apart by their samples (`rc_hle::dsound::mark`: their length and an FNV-1a checksum;
+  `RC_TRACE=sounds` lists them as played): in the first level 1297 samples `c5dc03d2` is every punch's swing,
+  1643 `37a8c9ba` a punch that lands (the star on the enemy), 2368 `90659f37` the player hit, 4096
+  `f7f0ede0` an enemy beaten (its coins fly), 1792 `46e4cfac` the flag screen's choice. The rumble follows
+  the blows landed by them (`haptics.rs`); whether other levels use the same samples is **(open)**.
 - **Music**: MCI strings `open sequencer!"<dir>\<piece>.mid" alias <n> wait`, `play <n> from 0 notify`,
   `stop <n>`, `close <n>`; the first piece is `intro1.mid`, from the install's folder.
 

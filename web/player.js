@@ -219,6 +219,7 @@ export async function run({ runtime, code, fs, present, presentCanvas, pointer, 
     touchUsed: (on) => ex.rc_touch_used(on ? 1 : 0),
     pad: (buttons, x, y) => ex.rc_pad(buttons, x, y),
     rumble: () => ex.rc_rumble() / 1000,
+    rumbleByTouch: () => !!(ex.rc_rumble_by_touch && ex.rc_rumble_by_touch()),
     padStyle: (s) => ex.rc_pad_style(s),
     /* The size the picture is shown at (its proportions: widescreen follows them). */
     output: (w, h) => ex.rc_output(w, h),

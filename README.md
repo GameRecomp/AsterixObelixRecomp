@@ -83,7 +83,8 @@ The game logic is the original's; around it the program adds options of its own:
   (vsync), where the original advanced them unevenly. On by default.
 - **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
 - **Gamepads** as the game's joystick (South jumps, East punches, West runs), with **rumble** when the player
-  is hit or loses a life.
+  is hit or loses a life, and lightly when a punch lands or an enemy is beaten; played by touch, the phone
+  vibrates instead.
 - **Touch controls** on the picture (a pad, jump, punch, run, OK, the menu; rewind and fast forward): shown
   once the screen is touched (`touch = auto`), or always, or never.
 - **Fast forward** (four times as fast) while Tab or the right trigger is held, and **rewind** (off by

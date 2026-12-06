@@ -104,6 +104,10 @@ fn on_input(i: rc_platform::Input) {
         }),
         Input::Pad { buttons, x, y } => {
             rc_platform::controls::pad(buttons);
+            // A gamepad in use (a button, the stick well off its centre): the rumble is its.
+            if buttons != 0 || x.unsigned_abs() > 16_000 || y.unsigned_abs() > 16_000 {
+                rc_platform::rumble::set_by_touch(false);
+            }
             let before = std::mem::replace(&mut *PAD.lock().expect("pad"), (buttons, x, y)).0;
             // Start as the key the game wants for it (rc_platform::pad::set_start_key).
             let start = rc_platform::pad::START;

@@ -89,7 +89,9 @@ them; before that in a font of its own, `platform/src/hud.rs`; in the browser by
 guest time faster in `rc_runtime::clock`), `rewind` (`no`: with `yes`, Backspace or the left trigger goes back
 frame by frame in a level; `games/asterix/src/frame.rs` keeps the game's state each frame with
 `rc_runtime::rewind`, about 2 KiB a frame, 64 MiB at most), `rumble` (`yes`: a gamepad rumbles when a player
-is hit or loses a life), `touch` (`auto`, `on`, `off`: the on-screen controls, `platform/src/touch.rs`, laid out on the whole window or page:
+is hit or loses a life, and lightly when a punch lands or an enemy is beaten, `games/asterix/src/haptics.rs`;
+played by touch, the device itself vibrates instead: Android's motor, iOS's Taptic Engine, `navigator.vibrate`
+in a phone's browser; `platform/src/device_haptic.rs`; `RC_TRACE=rumble`, `RC_TRACE=sounds`), `touch` (`auto`, `on`, `off`: the on-screen controls, `platform/src/touch.rs`, laid out on the whole window or page:
 in the bars beside or below the picture where there are some) and
 `developer` (`no`: with `yes` the OPTIONS page's LEVEL, LIVES, INVINCIBLE, MOVE WITH TAB, SHOW COLLISION, SHOW
 ENEMY TYPES and AUTO BONUS LEVEL, the game's debug menu's switches; the menu itself, F1, is not shown;

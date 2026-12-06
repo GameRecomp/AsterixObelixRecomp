@@ -7,6 +7,7 @@
 
 mod developer;
 mod frame;
+mod haptics;
 mod label;
 mod language;
 mod patches;
@@ -212,6 +213,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     developer::register();
     language::register();
     label::register();
+    haptics::register();
     smooth::register();
     if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
         rc_runtime::imports::set_trace(true);
