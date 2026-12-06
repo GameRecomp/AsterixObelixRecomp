@@ -214,6 +214,8 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
     // The window and its renderer: GPU (Vulkan, Metal), OpenGL or SDL's usual (`screen`).
     let mut screen = Screen::open(&video, app.title, (1280, 960))?;
     set_icon(screen.window(), app);
+    // It shows the frames, at the display's refresh: vsync paces the game by it.
+    render::set_window_shows_frames(true);
 
     // The sound: silent when there is no device.
     let audio_sub = sdl.audio().map_err(|x| e(&x))?;
@@ -512,6 +514,7 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
             }
         }
         screen.present();
+        render::frame_shown(n);
     }
 }
 

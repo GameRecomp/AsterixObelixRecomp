@@ -365,12 +365,47 @@ pub mod render {
 
     pub const FRAME_LIMITS: [u32; 5] = [0, 30, 60, 90, 120];
 
-    /// The frames per second the game is held to at its flip, if any.
+    /// The frame limit that holds the game to the display: a frame handed over when the window
+    /// has shown the last one (it waits for the display's refresh to show it). Without a
+    /// window, 60 a second.
+    pub const VSYNC: u8 = FRAME_LIMITS.len() as u8;
+
+    /// The frames per second the game is held to at its flip, if any (by time: not with
+    /// [`VSYNC`] when a window shows the frames).
     pub fn frame_rate_cap() -> Option<u32> {
+        if frame_limit() == VSYNC {
+            return (!window_shows_frames()).then_some(60);
+        }
         FRAME_LIMITS
             .get(usize::from(frame_limit()))
             .copied()
             .filter(|&f| f > 0)
+    }
+
+    /// Whether the game waits for the window to show each frame ([`VSYNC`] with a window).
+    pub fn waits_for_window() -> bool {
+        frame_limit() == VSYNC && window_shows_frames()
+    }
+
+    static WINDOW: AtomicBool = AtomicBool::new(false);
+    static SHOWN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    /// A window shows the frames and reports each it has shown ([`frame_shown`]).
+    pub fn set_window_shows_frames(on: bool) {
+        WINDOW.store(on, Ordering::Relaxed);
+    }
+
+    fn window_shows_frames() -> bool {
+        WINDOW.load(Ordering::Relaxed)
+    }
+
+    /// The window has shown frame `n` (presented, after the display's refresh).
+    pub fn frame_shown(n: u64) {
+        SHOWN.store(n, Ordering::Relaxed);
+    }
+
+    pub fn last_frame_shown() -> u64 {
+        SHOWN.load(Ordering::Relaxed)
     }
 
     /// How the picture is enlarged to the window.
@@ -450,6 +485,16 @@ static PRESENT: OnceLock<fn(&Frame)> = OnceLock::new();
 #[cfg(not(target_family = "wasm"))]
 pub fn pace() {
     use std::time::{Duration, Instant};
+    // Vsync: the next frame once the window has shown the last (at most 100 ms: a hidden
+    // window may show none).
+    if render::waits_for_window() {
+        let last = frame_number();
+        let start = Instant::now();
+        while render::last_frame_shown() < last && start.elapsed() < Duration::from_millis(100) {
+            std::thread::sleep(Duration::from_micros(200));
+        }
+        return;
+    }
     static DUE: Mutex<Option<Instant>> = Mutex::new(None);
     let mut due = DUE.lock().expect("pace");
     // Fast forward: as many frames as the game makes.
@@ -608,5 +653,12 @@ mod tests {
         assert_eq!(render::frame_rate_cap(), Some(60));
         render::set_frame_limit(0);
         assert_eq!(render::frame_rate_cap(), None);
+        // Vsync without a window: 60 by time; with one, by the window.
+        render::set_frame_limit(render::VSYNC);
+        assert_eq!(render::frame_rate_cap(), Some(60));
+        render::set_window_shows_frames(true);
+        assert!(render::waits_for_window() && render::frame_rate_cap().is_none());
+        render::set_window_shows_frames(false);
+        render::set_frame_limit(0);
     }
 }
