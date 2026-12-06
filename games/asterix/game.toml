@@ -54,6 +54,8 @@ hooks = [
   0x40e1a3, # palette cycling, 0x40e236 tile animation, 0x40d4e7 the status bar: not in a
   0x40e236, # wide view's side pictures (they step animations, the status bar is the
   0x40d4e7, # original picture's)
+  0x4178f0, # the spawner: its strips out to a wide view's sides
+  0x40d354, # a background plane's rows: in a wide view's sides moved as the picture's
 ]
 
 [[binary]]

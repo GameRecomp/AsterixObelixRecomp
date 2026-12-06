@@ -16,6 +16,7 @@
 //! Used by the native shell and the browser player (`asterix-web` includes this file).
 
 use crate::settings::{self, Settings, Widescreen};
+use crate::wide;
 use rc_platform::render::Scale;
 use rc_runtime::cpu::{EAX, EDX, ESI};
 use rc_runtime::dispatch::{call_guest, hook};
@@ -290,6 +291,8 @@ fn pause_menu(c: &mut Cpu) {
     // The buttons held when the menu opens (Enter, a jump) do not choose anything.
     let mut controls = Controls { held: 0xffff };
     let mut chosen = 0u32;
+    // In a wide view the menu is in its middle, drawn over the side pictures too.
+    wide::set_menu(Some(draw_menu));
     let exit = loop {
         let (pressed, esc) = controls.read(c);
         if esc {
@@ -312,35 +315,14 @@ fn pause_menu(c: &mut Cpu) {
                 _ => break true,
             }
         }
+        *MENU.lock().expect("menu") = Menu::Pause { chosen };
         call_guest(c, DRAW_SCENE, &[]);
-        let lang = language(c);
-        let w = wobble(c);
-        let m = c.mem();
-        let cont = m.ld32(CONTINUE_TEXTS + 4 * lang as u32);
-        let leave = m.ld32(EXIT_TEXTS + 4 * lang as u32);
-        // The original's places (its texts are padded to be centred there), OPTIONS between.
-        draw_at(
-            c,
-            shifted(0x80, if chosen == 0 { w } else { 0 }),
-            0x5f,
-            cont,
-        );
-        let opt = font::encode(OPTIONS[lang]);
-        draw(
-            c,
-            0,
-            shifted(centred(&opt), if chosen == 1 { w } else { 0 }),
-            0x69,
-            &opt,
-        );
-        draw_at(
-            c,
-            shifted(0x90, if chosen == 2 { w } else { 0 }),
-            0x73,
-            leave,
-        );
+        let shift = wide::menu_shift(c.mem());
+        draw_menu(c, shift);
         call_guest(c, PRESENT, &[]);
     };
+    *MENU.lock().expect("menu") = Menu::None;
+    wide::set_menu(None);
     let m = c.mem();
     m.st32(FRAMES, 0);
     m.st32(PAUSED, 0);
@@ -540,42 +522,110 @@ fn options_page(c: &mut Cpu) {
                 settings::save(&v.settings);
             }
         }
+        *MENU.lock().expect("menu") = Menu::Options {
+            values: v.clone(),
+            chosen,
+            first,
+        };
         call_guest(c, DRAW_SCENE, &[]);
-        let lang = language(c);
-        let w = wobble(c);
-        let title = font::encode(OPTIONS[lang]);
-        draw(c, 0, centred(&title), 0x2a, &title);
-        let list = ENTRIES.len() - 1;
-        let shown = (first..list.min(first + VISIBLE)).chain([list]);
-        for (row, i) in shown.enumerate() {
-            let e = ENTRIES[i];
-            let y = 0x40 + 12 * row as u32 + if e == Entry::Back { 8 } else { 0 };
-            let x = if e == Entry::Back { 0x88 } else { 0x20 };
-            let shift = if i == chosen { w } else { 0 };
-            draw(
-                c,
-                1 + 2 * row as u32,
-                shifted(x, shift),
-                y,
-                &font::encode(label(e, lang)),
-            );
-            draw(
-                c,
-                2 + 2 * row as u32,
-                0xd8,
-                y,
-                &font::encode(&value(&v, e, lang)),
-            );
-        }
-        // More entries above or below: dots at the list's edge.
-        let more = font::encode("...");
-        if first > 0 {
-            draw(c, 14, centred(&more), 0x37, &more);
-        }
-        if first + VISIBLE < list {
-            draw(c, 15, centred(&more), 0x40 + 12 * VISIBLE as u32 - 4, &more);
-        }
+        let shift = wide::menu_shift(c.mem());
+        draw_menu(c, shift);
         call_guest(c, PRESENT, &[]);
+    }
+}
+
+// --- Drawing the menus ------------------------------------------------------------------------
+
+/// The menu shown, for drawing it again over a wide view's side pictures.
+enum Menu {
+    None,
+    Pause {
+        chosen: u32,
+    },
+    Options {
+        values: Values,
+        chosen: usize,
+        first: usize,
+    },
+}
+
+static MENU: Mutex<Menu> = Mutex::new(Menu::None);
+
+/// The menu shown, its texts moved `shift` pixels right (the wide view's middle; the glyphs
+/// are clipped at the picture's edges, so a side picture draws its part).
+fn draw_menu(c: &mut Cpu, shift: i32) {
+    let menu = match &*MENU.lock().expect("menu") {
+        Menu::None => return,
+        Menu::Pause { chosen } => Menu::Pause { chosen: *chosen },
+        Menu::Options {
+            values,
+            chosen,
+            first,
+        } => Menu::Options {
+            values: values.clone(),
+            chosen: *chosen,
+            first: *first,
+        },
+    };
+    let lang = language(c);
+    let w = wobble(c);
+    let at = |x: u32, chosen: bool| shifted(x, shift + if chosen { w } else { 0 });
+    match menu {
+        Menu::None => {}
+        Menu::Pause { chosen } => {
+            let m = c.mem();
+            let cont = m.ld32(CONTINUE_TEXTS + 4 * lang as u32);
+            let leave = m.ld32(EXIT_TEXTS + 4 * lang as u32);
+            // The original's places (its texts are padded to be centred there), OPTIONS
+            // between.
+            draw_at(c, at(0x80, chosen == 0), 0x5f, cont);
+            let opt = font::encode(OPTIONS[lang]);
+            draw(c, 0, at(centred(&opt), chosen == 1), 0x69, &opt);
+            draw_at(c, at(0x90, chosen == 2), 0x73, leave);
+        }
+        Menu::Options {
+            values,
+            chosen,
+            first,
+        } => {
+            let title = font::encode(OPTIONS[lang]);
+            draw(c, 0, at(centred(&title), false), 0x2a, &title);
+            let list = ENTRIES.len() - 1;
+            let shown = (first..list.min(first + VISIBLE)).chain([list]);
+            for (row, i) in shown.enumerate() {
+                let e = ENTRIES[i];
+                let y = 0x40 + 12 * row as u32 + if e == Entry::Back { 8 } else { 0 };
+                let x = if e == Entry::Back { 0x88 } else { 0x20 };
+                draw(
+                    c,
+                    1 + 2 * row as u32,
+                    at(x, i == chosen),
+                    y,
+                    &font::encode(label(e, lang)),
+                );
+                draw(
+                    c,
+                    2 + 2 * row as u32,
+                    at(0xd8, false),
+                    y,
+                    &font::encode(&value(&values, e, lang)),
+                );
+            }
+            // More entries above or below: dots at the list's edge.
+            let more = font::encode("...");
+            if first > 0 {
+                draw(c, 14, at(centred(&more), false), 0x37, &more);
+            }
+            if first + VISIBLE < list {
+                draw(
+                    c,
+                    15,
+                    at(centred(&more), false),
+                    0x40 + 12 * VISIBLE as u32 - 4,
+                    &more,
+                );
+            }
+        }
     }
 }
 
