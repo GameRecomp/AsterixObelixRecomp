@@ -214,6 +214,16 @@
   </branding>
 
   <releases>
+    <release version="1.0.0" date="2026-12-06" type="stable">
+      <description>
+        <p>The first release: the game runs natively and in the browser, with widescreen, smooth motion, OmniScale and the program’s settings in the pause menu.</p>
+        <p xml:lang="de">Die erste Version: das Spiel läuft nativ und im Browser, mit Breitbild, flüssiger Bewegung, OmniScale und den Einstellungen des Programms im Pausenmenü.</p>
+        <p xml:lang="fr">La première version : le jeu tourne nativement et dans le navigateur, avec l’écran large, le mouvement fluide, OmniScale et les réglages du programme dans le menu de pause.</p>
+        <p xml:lang="es">La primera versión: el juego funciona de forma nativa y en el navegador, con pantalla panorámica, movimiento suave, OmniScale y los ajustes del programa en el menú de pausa.</p>
+        <p xml:lang="it">La prima versione: il gioco gira in modo nativo e nel browser, con schermo largo, movimento fluido, OmniScale e le impostazioni del programma nel menu di pausa.</p>
+        <p xml:lang="pt_BR">A primeira versão: o jogo roda de forma nativa e no navegador, com tela larga, movimento suave, OmniScale e os ajustes do programa no menu de pausa.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-12-05" type="development">
       <description>
         <p>The beginning: the CD image read, the game’s code found and recompiled.</p>

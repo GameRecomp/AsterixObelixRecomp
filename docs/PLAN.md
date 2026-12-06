@@ -290,6 +290,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 
 ### M9 – Release v1.0
 
+- [x] Version 1.0.0 set (`VERSION`, the workspace's crates, the AppStream release); the tag follows the checks
 - [ ] Played through by hand; every system checked (M8)
 - [ ] Release notes with the known issues (`docs/RELEASE-NOTES.md`); README for players
 - [ ] Tag `v1.0.0` and publish the release (the converters for Linux, Windows and macOS attached)

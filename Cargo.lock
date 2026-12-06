@@ -34,7 +34,7 @@ checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
 name = "asterix"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "asterix-shard-00",
  "asterix-shard-01",
@@ -51,35 +51,35 @@ dependencies = [
 
 [[package]]
 name = "asterix-shard-00"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "asterix-shard-01"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "asterix-shard-02"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "asterix-shard-03"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-abi",
 ]
 
 [[package]]
 name = "asterix-web"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-hle",
  "rc-platform",
@@ -870,11 +870,11 @@ checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
 
 [[package]]
 name = "rc-abi"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "rc-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-convert",
  "rc-discover",
@@ -893,7 +893,7 @@ dependencies = [
 
 [[package]]
 name = "rc-convert"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crc32fast",
  "miniz_oxide 0.8.9",
@@ -912,7 +912,7 @@ dependencies = [
 
 [[package]]
 name = "rc-discover"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "iced-x86",
  "rc-pe",
@@ -921,7 +921,7 @@ dependencies = [
 
 [[package]]
 name = "rc-emit-native"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cranelift-codegen",
  "cranelift-frontend",
@@ -930,7 +930,7 @@ dependencies = [
 
 [[package]]
 name = "rc-emit-rust"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-emit-wasm",
  "rc-ir",
@@ -938,7 +938,7 @@ dependencies = [
 
 [[package]]
 name = "rc-emit-wasm"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-ir",
  "wasm-encoder",
@@ -947,7 +947,7 @@ dependencies = [
 
 [[package]]
 name = "rc-hle"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "rc-platform",
  "rc-runtime",
@@ -956,11 +956,11 @@ dependencies = [
 
 [[package]]
 name = "rc-ir"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "rc-manifest"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "sha2",
@@ -969,7 +969,7 @@ dependencies = [
 
 [[package]]
 name = "rc-media"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -980,11 +980,11 @@ dependencies = [
 
 [[package]]
 name = "rc-pe"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "rc-platform"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "glow",
  "naga",
@@ -993,7 +993,7 @@ dependencies = [
 
 [[package]]
 name = "rc-runtime"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "memmap2",
  "rc-abi",
@@ -1003,11 +1003,11 @@ dependencies = [
 
 [[package]]
 name = "rc-unpack"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "rc-web"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "js-sys",
  "rc-convert",
@@ -1016,7 +1016,7 @@ dependencies = [
 
 [[package]]
 name = "rc-x86"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "iced-x86",
  "rc-discover",
