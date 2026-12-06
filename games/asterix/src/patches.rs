@@ -3,8 +3,10 @@
 //!
 //! The pause menu (Esc in a level) gets an entry in the middle, OPTIONS, which opens a page of
 //! the program's settings: the music's and the sound effects' volume, full screen, the picture
-//! smooth, sharp or by OmniScale, the wide view (`wide`), the frame rate's limit and its display; and the game's own
-//! difficulty. The page is drawn by the game's own routines in its font and works as its menus
+//! smooth, sharp or by OmniScale, the wide view (`wide`), the frame rate's limit and its display,
+//! fast forward, rewind, the rumble and the developer's tools (`developer`: with them on, the
+//! level to go to, the lives and immortality); the game's own difficulty; and INFORMATION, a
+//! page of what this program is (its version, commit, build time, system and code). The page is drawn by the game's own routines in its font and works as its menus
 //! do (up and down choose, left and right or a button change; a list longer than the screen
 //! scrolls); the choices apply at once and are kept: the program's in `AsterixObelixRecomp.cfg`
 //! (`settings`), the difficulty where the game keeps it, its registry. Its texts are in the
@@ -15,6 +17,7 @@
 //!
 //! Used by the native shell and the browser player (`asterix-web` includes this file).
 
+use crate::developer;
 use crate::settings::{self, Settings, Widescreen};
 use crate::wide;
 use rc_platform::render::Scale;
@@ -190,6 +193,81 @@ const HARD: Texts = [
     "DIFÍCIL",
     "DIFFICILE",
 ];
+const FAST_FORWARD: Texts = [
+    "AVANCE RAPIDE",
+    "FAST FORWARD",
+    "SCHNELLLAUF",
+    "AVANCE RÁPIDO",
+    "AVANÇO RÁPIDO",
+    "AVANTI VELOCE",
+];
+const REWIND: Texts = [
+    "RETOUR ARRIÈRE",
+    "REWIND",
+    "ZURÜCKSPULEN",
+    "REBOBINAR",
+    "RETROCEDER",
+    "RIAVVOLGI",
+];
+const RUMBLE: Texts = [
+    "VIBRATIONS",
+    "RUMBLE",
+    "VIBRATION",
+    "VIBRACIÓN",
+    "VIBRAÇÃO",
+    "VIBRAZIONE",
+];
+const DEVELOPER: Texts = [
+    "DÉVELOPPEUR",
+    "DEVELOPER",
+    "ENTWICKLER",
+    "DESARROLLADOR",
+    "DESENVOLVEDOR",
+    "SVILUPPATORE",
+];
+const LEVEL: Texts = ["NIVEAU", "LEVEL", "LEVEL", "NIVEL", "FASE", "LIVELLO"];
+const LIVES: Texts = ["VIES", "LIVES", "LEBEN", "VIDAS", "VIDAS", "VITE"];
+const IMMORTAL: Texts = [
+    "INVINCIBLE",
+    "INVINCIBLE",
+    "UNVERWUNDBAR",
+    "INVENCIBLE",
+    "INVENCÍVEL",
+    "INVINCIBILE",
+];
+const INFORMATION: Texts = [
+    "INFORMATIONS",
+    "INFORMATION",
+    "INFORMATIONEN",
+    "INFORMACIÓN",
+    "INFORMAÇÃO",
+    "INFORMAZIONI",
+];
+const VERSION: Texts = [
+    "VERSION", "VERSION", "VERSION", "VERSIÓN", "VERSÃO", "VERSIONE",
+];
+const COMMIT: Texts = ["COMMIT", "COMMIT", "COMMIT", "COMMIT", "COMMIT", "COMMIT"];
+const BUILT: Texts = [
+    "COMPILÉ",
+    "BUILT",
+    "ERSTELLT",
+    "COMPILADO",
+    "COMPILADO",
+    "COMPILATO",
+];
+const SYSTEM: Texts = [
+    "SYSTÈME", "SYSTEM", "SYSTEM", "SISTEMA", "SISTEMA", "SISTEMA",
+];
+const CODE: Texts = ["CODE", "CODE", "CODE", "CÓDIGO", "CÓDIGO", "CODICE"];
+const GAME: Texts = ["JEU", "GAME", "SPIEL", "JUEGO", "JOGO", "GIOCO"];
+const DEBUG_MENU: Texts = [
+    "F1: MENU DE DÉBOGAGE",
+    "F1: DEBUG MENU",
+    "F1: DEBUG-MENÜ",
+    "F1: MENÚ DE DEPURACIÓN",
+    "F1: MENU DE DEPURAÇÃO",
+    "F1: MENU DI DEBUG",
+];
 const ON: Texts = ["OUI", "ON", "AN", "SÍ", "SIM", "ATTIVO"];
 const OFF: Texts = ["NON", "OFF", "AUS", "NO", "NÃO", "SPENTO"];
 const BACK: Texts = ["RETOUR", "BACK", "ZURÜCK", "VOLVER", "VOLTAR", "INDIETRO"];
@@ -308,7 +386,9 @@ fn pause_menu(c: &mut Cpu) {
             match chosen {
                 0 => break false,
                 1 => {
-                    options_page(c);
+                    if options_page(c) {
+                        break false;
+                    }
                     controls.held = 0xffff;
                     continue;
                 }
@@ -351,32 +431,57 @@ enum Entry {
     Widescreen,
     Fps,
     ShowFps,
+    FastForward,
+    Rewind,
+    Rumble,
     Difficulty,
+    Developer,
+    /// The developer's: the level to go to (a button goes there), the lives, immortality.
+    Level,
+    Lives,
+    Immortal,
+    Information,
     Back,
 }
 
-/// The entries in their order; BACK, the last, stays below the list.
-const ENTRIES: [Entry; 9] = [
-    Entry::Music,
-    Entry::Effects,
-    Entry::FullScreen,
-    Entry::Picture,
-    Entry::Widescreen,
-    Entry::Fps,
-    Entry::ShowFps,
-    Entry::Difficulty,
-    Entry::Back,
-];
+/// The entries in their order (the developer's when on); BACK, the last, stays below the list.
+fn entries(developer: bool) -> Vec<Entry> {
+    use Entry::*;
+    let mut v = vec![
+        Music,
+        Effects,
+        FullScreen,
+        Picture,
+        Widescreen,
+        Fps,
+        ShowFps,
+        FastForward,
+        Rewind,
+        Rumble,
+        Difficulty,
+        Developer,
+    ];
+    if developer {
+        v.extend([Level, Lives, Immortal]);
+    }
+    v.extend([Information, Back]);
+    v
+}
 
 /// The entries above BACK shown at once: more scroll (the 200-line screen has room for these
 /// between the title and BACK).
 const VISIBLE: usize = 7;
 
-/// What the page changes: the program's settings and the game's difficulty.
+/// What the page changes: the program's settings, the game's difficulty and the developer's
+/// values.
 #[derive(Clone, Debug, PartialEq)]
 struct Values {
     settings: Settings,
     difficulty: u32,
+    /// The level to go to (0 to 20), the lives, immortality.
+    level: u32,
+    lives: u32,
+    immortal: bool,
 }
 
 /// Change entry `e` one step in direction `dir` (-1, 1; a button: 1).
@@ -388,6 +493,7 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
             .clamp(0.0, 10.0)
             / 10.0
     };
+    let round = |x: u32, n: u32| (x as i32 + dir).rem_euclid(n as i32) as u32;
     match e {
         Entry::Music => s.music_volume = step(s.music_volume),
         Entry::Effects => s.effects_volume = step(s.effects_volume),
@@ -395,25 +501,33 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
         Entry::Picture => {
             // Smooth, sharp, OmniScale, round in either direction.
             let all = [Scale::Smooth, Scale::Sharp, Scale::OmniScale];
-            let i = all.iter().position(|&x| x == s.scale).unwrap_or(0) as i32;
-            s.scale = all[(i + dir).rem_euclid(3) as usize];
+            let i = all.iter().position(|&x| x == s.scale).unwrap_or(0) as u32;
+            s.scale = all[round(i, 3) as usize];
         }
         Entry::Fps => {
-            let n = rc_platform::render::FRAME_LIMITS.len() as i32;
-            s.frame_limit = (i32::from(s.frame_limit) + dir).rem_euclid(n) as u8;
+            let n = rc_platform::render::FRAME_LIMITS.len() as u32;
+            s.frame_limit = round(u32::from(s.frame_limit), n) as u8;
         }
         Entry::Widescreen => {
             let all = Widescreen::ALL;
-            let i = all.iter().position(|&x| x == s.widescreen).unwrap_or(0) as i32;
-            s.widescreen = all[(i + dir).rem_euclid(all.len() as i32) as usize];
+            let i = all.iter().position(|&x| x == s.widescreen).unwrap_or(0) as u32;
+            s.widescreen = all[round(i, all.len() as u32) as usize];
         }
         Entry::ShowFps => s.show_fps = !s.show_fps,
-        Entry::Difficulty => v.difficulty = (v.difficulty.min(2) as i32 + dir).rem_euclid(3) as u32,
-        Entry::Back => {}
+        Entry::FastForward => s.fast_forward = !s.fast_forward,
+        Entry::Rewind => s.rewind = !s.rewind,
+        Entry::Rumble => s.rumble = !s.rumble,
+        Entry::Developer => s.developer = !s.developer,
+        Entry::Difficulty => v.difficulty = round(v.difficulty.min(2), 3),
+        Entry::Level => v.level = round(v.level, developer::LEVELS),
+        // 0 to 99, as the status bar shows them.
+        Entry::Lives => v.lives = round(v.lives.min(99), 100),
+        Entry::Immortal => v.immortal = !v.immortal,
+        Entry::Information | Entry::Back => {}
     }
 }
 
-/// The value shown beside entry `e`.
+/// The value shown beside entry `e` (the level's name is the game's, drawn from its texts).
 fn value(v: &Values, e: Entry, lang: usize) -> String {
     let s = &v.settings;
     let volume = |v: f32| format!("{}", (v * 100.0).round() as u32);
@@ -437,8 +551,14 @@ fn value(v: &Values, e: Entry, lang: usize) -> String {
             w => w.name().to_string(),
         },
         Entry::ShowFps => on_off(s.show_fps),
+        Entry::FastForward => on_off(s.fast_forward),
+        Entry::Rewind => on_off(s.rewind),
+        Entry::Rumble => on_off(s.rumble),
+        Entry::Developer => on_off(s.developer),
         Entry::Difficulty => [EASY, MEDIUM, HARD][v.difficulty.min(2) as usize][lang].to_string(),
-        Entry::Back => String::new(),
+        Entry::Lives => format!("{:02}", v.lives.min(99)),
+        Entry::Immortal => on_off(v.immortal),
+        Entry::Level | Entry::Information | Entry::Back => String::new(),
     }
 }
 
@@ -451,15 +571,24 @@ fn label(e: Entry, lang: usize) -> &'static str {
         Entry::Widescreen => WIDESCREEN[lang],
         Entry::Fps => FPS[lang],
         Entry::ShowFps => SHOW_FPS[lang],
+        Entry::FastForward => FAST_FORWARD[lang],
+        Entry::Rewind => REWIND[lang],
+        Entry::Rumble => RUMBLE[lang],
         Entry::Difficulty => DIFFICULTY_TEXT[lang],
+        Entry::Developer => DEVELOPER[lang],
+        Entry::Level => LEVEL[lang],
+        Entry::Lives => LIVES[lang],
+        Entry::Immortal => IMMORTAL[lang],
+        Entry::Information => INFORMATION[lang],
         Entry::Back => BACK[lang],
     }
 }
 
-/// The first entry of the list shown, `first` before, with `chosen` chosen: the list moves only
-/// as far as needed to show it (BACK, below the list, moves it not).
-fn scrolled(first: usize, chosen: usize) -> usize {
-    let list = ENTRIES.len() - 1;
+/// The first entry of the list shown, `first` before, with `chosen` chosen among `count`
+/// entries: the list moves only as far as needed to show it (BACK, below the list, moves it
+/// not).
+fn scrolled(first: usize, chosen: usize, count: usize) -> usize {
+    let list = count - 1;
     if chosen >= list {
         first
     } else if chosen < first {
@@ -472,28 +601,35 @@ fn scrolled(first: usize, chosen: usize) -> usize {
     .min(list.saturating_sub(VISIBLE))
 }
 
-/// The options page, until BACK or Esc; the settings applied and kept as they change.
-fn options_page(c: &mut Cpu) {
+/// The options page, until BACK or Esc; the settings applied and kept as they change. True when
+/// the menus are to close for the game to go on (a level to go to was chosen).
+fn options_page(c: &mut Cpu) -> bool {
+    let m = c.mem();
     let mut v = Values {
         settings: settings::current(),
-        difficulty: c.mem().ld32(DIFFICULTY),
+        difficulty: m.ld32(DIFFICULTY),
+        level: m.ld32(developer::LEVEL).min(developer::LEVELS - 1),
+        lives: developer::lives(m),
+        immortal: m.ld32(developer::IMMORTAL) != 0,
     };
     let mut controls = Controls { held: 0xffff };
     let mut chosen = 0usize;
     let mut first = 0usize;
     loop {
+        let list = entries(v.settings.developer);
         let (pressed, esc) = controls.read(c);
         if esc {
-            break;
+            break false;
         }
-        let e = ENTRIES[chosen];
+        chosen = chosen.min(list.len() - 1);
+        let e = list[chosen];
         if pressed & UP != 0 {
             chosen = chosen.saturating_sub(1);
         }
         if pressed & DOWN != 0 {
-            chosen = (chosen + 1).min(ENTRIES.len() - 1);
+            chosen = (chosen + 1).min(list.len() - 1);
         }
-        first = scrolled(first, chosen);
+        first = scrolled(first, chosen, list.len());
         let dir = if pressed & LEFT != 0 {
             -1
         } else if pressed & (RIGHT | BUTTONS) != 0 {
@@ -501,25 +637,45 @@ fn options_page(c: &mut Cpu) {
         } else {
             0
         };
+        let button = pressed & BUTTONS != 0;
         if dir != 0 {
-            if e == Entry::Back {
-                if pressed & BUTTONS != 0 {
-                    break;
+            let m = c.mem();
+            match e {
+                Entry::Back if button => break false,
+                Entry::Information if button => {
+                    info_page(c);
+                    controls.held = 0xffff;
                 }
-            } else if e == Entry::Difficulty {
-                change(&mut v, e, dir);
-                // Where the game keeps it: in effect at once, read again at its next start.
-                c.mem().st32(DIFFICULTY, v.difficulty);
-                rc_hle::advapi32::set_value(
-                    REGISTRY_KEY,
-                    "Difficulty",
-                    REG_DWORD,
-                    &v.difficulty.to_le_bytes(),
-                );
-            } else {
-                change(&mut v, e, dir);
-                settings::apply(&v.settings);
-                settings::save(&v.settings);
+                Entry::Level if button => {
+                    developer::go_to(m, v.level);
+                    break true;
+                }
+                Entry::Back | Entry::Information => {}
+                Entry::Level => change(&mut v, e, dir),
+                Entry::Lives => {
+                    change(&mut v, e, dir);
+                    developer::set_lives(m, v.lives);
+                }
+                Entry::Immortal => {
+                    change(&mut v, e, dir);
+                    m.st32(developer::IMMORTAL, u32::from(v.immortal));
+                }
+                Entry::Difficulty => {
+                    change(&mut v, e, dir);
+                    // Where the game keeps it: in effect at once, read again at its next start.
+                    m.st32(DIFFICULTY, v.difficulty);
+                    rc_hle::advapi32::set_value(
+                        REGISTRY_KEY,
+                        "Difficulty",
+                        REG_DWORD,
+                        &v.difficulty.to_le_bytes(),
+                    );
+                }
+                _ => {
+                    change(&mut v, e, dir);
+                    settings::apply(&v.settings);
+                    settings::save(&v.settings);
+                }
             }
         }
         *MENU.lock().expect("menu") = Menu::Options {
@@ -531,6 +687,49 @@ fn options_page(c: &mut Cpu) {
         let shift = wide::menu_shift(c.mem());
         draw_menu(c, shift);
         call_guest(c, PRESENT, &[]);
+    }
+}
+
+// --- The information page -----------------------------------------------------------------------
+
+/// What runs the game's code: Rust compiled with the program, the converter's native code
+/// (Cranelift) or WebAssembly; the shell says which.
+static CODE_KIND: Mutex<&'static str> = Mutex::new("RUST");
+
+pub fn set_code_kind(kind: &'static str) {
+    *CODE_KIND.lock().expect("code") = kind;
+}
+
+/// The information page's lines (label, value), in the font's letters.
+fn info_lines(lang: usize) -> Vec<(&'static str, String)> {
+    let arch = std::env::consts::ARCH.replace('_', "-");
+    vec![
+        (VERSION[lang], env!("CARGO_PKG_VERSION").to_string()),
+        (COMMIT[lang], env!("RC_COMMIT").to_ascii_uppercase()),
+        (BUILT[lang], env!("RC_BUILD_TIME").to_string()),
+        (
+            SYSTEM[lang],
+            format!("{} {arch}", std::env::consts::OS).to_ascii_uppercase(),
+        ),
+        (CODE[lang], CODE_KIND.lock().expect("code").to_string()),
+        (GAME[lang], "OBELIXW.EXE  CD-MULTI".to_string()),
+    ]
+}
+
+/// The information page, until a button or Esc.
+fn info_page(c: &mut Cpu) {
+    let mut controls = Controls { held: 0xffff };
+    loop {
+        let (pressed, esc) = controls.read(c);
+        if esc || pressed & BUTTONS != 0 {
+            break;
+        }
+        let previous = std::mem::replace(&mut *MENU.lock().expect("menu"), Menu::Info);
+        call_guest(c, DRAW_SCENE, &[]);
+        let shift = wide::menu_shift(c.mem());
+        draw_menu(c, shift);
+        call_guest(c, PRESENT, &[]);
+        *MENU.lock().expect("menu") = previous;
     }
 }
 
@@ -547,6 +746,7 @@ enum Menu {
         chosen: usize,
         first: usize,
     },
+    Info,
 }
 
 static MENU: Mutex<Menu> = Mutex::new(Menu::None);
@@ -566,6 +766,7 @@ fn draw_menu(c: &mut Cpu, shift: i32) {
             chosen: *chosen,
             first: *first,
         },
+        Menu::Info => Menu::Info,
     };
     let lang = language(c);
     let w = wobble(c);
@@ -590,10 +791,11 @@ fn draw_menu(c: &mut Cpu, shift: i32) {
         } => {
             let title = font::encode(OPTIONS[lang]);
             draw(c, 0, at(centred(&title), false), 0x2a, &title);
-            let list = ENTRIES.len() - 1;
+            let all = entries(values.settings.developer);
+            let list = all.len() - 1;
             let shown = (first..list.min(first + VISIBLE)).chain([list]);
             for (row, i) in shown.enumerate() {
-                let e = ENTRIES[i];
+                let e = all[i];
                 let y = 0x40 + 12 * row as u32 + if e == Entry::Back { 8 } else { 0 };
                 let x = if e == Entry::Back { 0x88 } else { 0x20 };
                 draw(
@@ -603,6 +805,12 @@ fn draw_menu(c: &mut Cpu, shift: i32) {
                     y,
                     &font::encode(label(e, lang)),
                 );
+                if e == Entry::Level {
+                    // The game's own name of the level, in its language (longer: further left).
+                    let name = developer::level_name(c.mem(), lang as u32, values.level);
+                    draw_at(c, at(0x78, false), y, name);
+                    continue;
+                }
                 draw(
                     c,
                     2 + 2 * row as u32,
@@ -625,6 +833,21 @@ fn draw_menu(c: &mut Cpu, shift: i32) {
                     &more,
                 );
             }
+        }
+        Menu::Info => {
+            let title = font::encode(INFORMATION[lang]);
+            draw(c, 0, at(centred(&title), false), 0x2a, &title);
+            for (row, (l, v)) in info_lines(lang).into_iter().enumerate() {
+                let y = 0x40 + 12 * row as u32;
+                draw(c, 1 + 2 * row as u32, at(0x20, false), y, &font::encode(l));
+                draw(c, 2 + 2 * row as u32, at(0x68, false), y, &font::encode(&v));
+            }
+            if developer::enabled() {
+                let hint = font::encode(DEBUG_MENU[lang]);
+                draw(c, 13, at(centred(&hint), false), 0x40 + 12 * 6 + 8, &hint);
+            }
+            let back = font::encode(BACK[lang]);
+            draw(c, 14, at(0x88, true), 0x40 + 12 * VISIBLE as u32 + 8, &back);
         }
     }
 }
@@ -664,6 +887,21 @@ mod tests {
             EASY,
             MEDIUM,
             HARD,
+            FAST_FORWARD,
+            REWIND,
+            RUMBLE,
+            DEVELOPER,
+            LEVEL,
+            LIVES,
+            IMMORTAL,
+            INFORMATION,
+            VERSION,
+            COMMIT,
+            BUILT,
+            SYSTEM,
+            CODE,
+            GAME,
+            DEBUG_MENU,
         ] {
             for s in t {
                 let e = font::encode(s);
@@ -688,6 +926,9 @@ mod tests {
         let mut v = Values {
             settings: Settings::default(),
             difficulty: 1,
+            level: 0,
+            lives: 3,
+            immortal: false,
         };
         change(&mut v, Entry::Music, -1);
         assert_eq!(v.settings.music_volume, 0.9);
@@ -727,21 +968,58 @@ mod tests {
         );
         change(&mut v, Entry::Difficulty, -1);
         assert_eq!(v.difficulty, 2);
+        change(&mut v, Entry::Level, -1);
+        assert_eq!(v.level, 20);
+        change(&mut v, Entry::Level, 1);
+        assert_eq!(v.level, 0);
+        change(&mut v, Entry::Lives, 1);
+        assert_eq!(value(&v, Entry::Lives, 1), "04");
+        change(&mut v, Entry::Rewind, 1);
+        assert_eq!(value(&v, Entry::Rewind, 2), "AN");
+        assert_eq!(value(&v, Entry::FastForward, 1), "ON");
+    }
+
+    #[test]
+    fn the_developers_entries_come_with_the_setting() {
+        let plain = entries(false);
+        let dev = entries(true);
+        assert!(!plain.contains(&Entry::Level));
+        assert_eq!(dev.len(), plain.len() + 3);
+        assert_eq!(*dev.last().unwrap(), Entry::Back);
+        assert_eq!(dev[dev.len() - 2], Entry::Information);
+    }
+
+    #[test]
+    fn the_information_page_is_in_the_font() {
+        for lang in 0..6 {
+            for (l, v) in info_lines(lang) {
+                for t in [l.to_string(), v] {
+                    let e = font::encode(&t);
+                    for (a, b) in t.chars().zip(&e) {
+                        assert!(a == ' ' || *b != b' ', "{t:?}: {a:?} not in the font");
+                    }
+                    assert!(e.len() <= 26, "{t:?} is too long");
+                }
+            }
+        }
     }
 
     #[test]
     fn the_list_scrolls_as_far_as_needed() {
-        let list = ENTRIES.len() - 1;
-        let top = list.saturating_sub(VISIBLE);
-        // Down to the list's end: the chosen entry always shown.
-        let mut first = 0;
-        for chosen in 0..list {
-            first = scrolled(first, chosen);
-            assert!(first <= chosen && chosen < first + VISIBLE);
+        for developer in [false, true] {
+            let count = entries(developer).len();
+            let list = count - 1;
+            let top = list.saturating_sub(VISIBLE);
+            // Down to the list's end: the chosen entry always shown.
+            let mut first = 0;
+            for chosen in 0..list {
+                first = scrolled(first, chosen, count);
+                assert!(first <= chosen && chosen < first + VISIBLE);
+            }
+            assert_eq!(first, top);
+            // BACK keeps the list where it is; up again scrolls back.
+            assert_eq!(scrolled(first, list, count), first);
+            assert_eq!(scrolled(first, 0, count), 0);
         }
-        assert_eq!(first, top);
-        // BACK keeps the list where it is; up again scrolls back.
-        assert_eq!(scrolled(first, list), first);
-        assert_eq!(scrolled(first, 0), 0);
     }
 }

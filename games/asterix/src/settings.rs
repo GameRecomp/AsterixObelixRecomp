@@ -73,6 +73,15 @@ pub struct Settings {
     pub show_fps: bool,
     pub music_volume: f32,
     pub effects_volume: f32,
+    /// Fast forward while its key (Tab) or a gamepad's right trigger is held.
+    pub fast_forward: bool,
+    /// Rewind in a level while its key (Backspace) or a gamepad's left trigger is held.
+    pub rewind: bool,
+    /// A gamepad's rumble when the player is hit, loses a life or punches an enemy.
+    pub rumble: bool,
+    /// The developer's entries on the OPTIONS page (the level to go to, lives, immortality) and
+    /// the game's own debug menu (F1 in a level).
+    pub developer: bool,
 }
 
 impl Default for Settings {
@@ -86,6 +95,10 @@ impl Default for Settings {
             show_fps: false,
             music_volume: 1.0,
             effects_volume: 1.0,
+            fast_forward: true,
+            rewind: false,
+            rumble: true,
+            developer: false,
         }
     }
 }
@@ -124,6 +137,20 @@ show_fps = {}
 # The volumes, 0 to 100: the music, and the sound effects.
 music_volume = {}
 effects_volume = {}
+
+# Fast forward (four times as fast) while Tab or a gamepad's right trigger is held: yes or no.
+fast_forward = {}
+
+# Rewind in a level while Backspace or a gamepad's left trigger is held, back as far as some
+# minutes: yes or no (it keeps the game's state of every frame in memory).
+rewind = {}
+
+# A gamepad's rumble when the player is hit, loses a life or knocks an enemy out: yes or no.
+rumble = {}
+
+# The developer's entries on the OPTIONS page (go to a level, lives, immortality) and the game's
+# own debug menu (F1 in a level): yes or no.
+developer = {}
 ",
         s.language.as_deref().unwrap_or("system"),
         yes(s.fullscreen),
@@ -137,6 +164,10 @@ effects_volume = {}
         yes(s.show_fps),
         percent(s.music_volume),
         percent(s.effects_volume),
+        yes(s.fast_forward),
+        yes(s.rewind),
+        yes(s.rumble),
+        yes(s.developer),
     )
 }
 
@@ -183,6 +214,10 @@ pub fn parse(text: &str) -> Settings {
             "show_fps" => s.show_fps = yes,
             "music_volume" => s.music_volume = volume(&v),
             "effects_volume" => s.effects_volume = volume(&v),
+            "fast_forward" => s.fast_forward = yes,
+            "rewind" => s.rewind = yes,
+            "rumble" => s.rumble = yes,
+            "developer" => s.developer = yes,
             _ => rc_runtime::log!("asterix: {FILE}: unknown setting {k}"),
         }
     }
@@ -232,6 +267,9 @@ pub fn apply(s: &Settings) {
     crate::wide::set_aspect(s.widescreen.aspect());
     rc_platform::render::set_show_fps(u8::from(s.show_fps));
     rc_platform::render::set_fullscreen(s.fullscreen);
+    rc_platform::controls::set_enabled(s.fast_forward, s.rewind);
+    rc_platform::rumble::set_enabled(s.rumble);
+    crate::developer::set_enabled(s.developer);
     if let Some(c) = CURRENT.lock().expect("settings").as_mut() {
         c.1 = s.clone();
     }
@@ -279,6 +317,10 @@ mod tests {
             show_fps: true,
             music_volume: 0.3,
             effects_volume: 0.7,
+            fast_forward: false,
+            rewind: true,
+            rumble: false,
+            developer: true,
         };
         assert_eq!(parse(&render(&t)), t);
     }

@@ -5,6 +5,8 @@
 //!
 //! `--check` lists the imports the HLE layer does not implement yet, without running the game.
 
+mod developer;
+mod frame;
 mod patches;
 mod settings;
 mod wide;
@@ -135,6 +137,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
             let l = rc_runtime::native::load(&blob)
                 .map_err(|e| format!("{}: {e}", blob_path.display()))?;
             eprintln!("asterix: native code, {} functions", l.functions);
+            patches::set_code_kind("CRANELIFT");
         }
     }
 
@@ -157,6 +160,8 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     rc_hle::register_all();
     patches::register();
     wide::register();
+    frame::register();
+    developer::register();
     if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
         rc_runtime::imports::set_trace(true);
     }

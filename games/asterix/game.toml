@@ -60,6 +60,8 @@ hooks = [
   0x40d4e7, # original picture's)
   0x4178f0, # the spawner: its strips out to a wide view's sides
   0x40d354, # a background plane's rows: in a wide view's sides moved as the picture's
+  0x40906a, # a frame shown: in a level's loop, rewind's states and the rumble (frame.rs)
+  0x40fc0e, # the cheat codes typed at the logos, without the PC speaker (developer.rs)
 ]
 
 [[binary]]
