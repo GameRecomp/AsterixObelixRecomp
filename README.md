@@ -49,13 +49,14 @@ not yet run on a console; the converter does not make it. See [docs/PLAN.md](doc
 | F11, Alt+Enter | full screen |
 
 A gamepad: the stick or the directional buttons move, South jumps, East punches, West runs, Start opens the
-pause menu; the right trigger fast forwards, the left trigger rewinds. On a touch screen the controls appear on the picture.
+pause menu in a level and is Enter elsewhere (it skips the intro's screens, starts from the main menu); the right trigger fast forwards, the left trigger rewinds. On a touch screen the controls appear on the picture.
 
 **On a Nintendo Switch** that runs homebrew: convert the game for `switch` (the page's "Nintendo Switch", or
 `recomp convert --system switch`), copy `Asterix-switch.nro` to `/switch/` on the SD card and start it from
 the homebrew menu (best opened over a game, holding R, which gives it the console's full memory). The game's
 code and files are inside the `.nro`; settings and saves go to `/switch/AsterixObelixRecomp/`. The stick or
-the d-pad moves, A jumps, B punches, X runs, + opens the pause menu, ZR held fast forwards, ZL rewinds.
+the d-pad moves, A jumps, B punches, X runs, + opens the pause menu in a level (and skips the intro's screens
+elsewhere), ZR held fast forwards, ZL rewinds; the picture is sharp or smooth (no OmniScale on the Switch).
 
 **On a PlayStation Vita** that runs homebrew: the converter does not make the Vita's package (it has no code
 generator for the Vita's 32-bit processor); build it from source with the lifted game code

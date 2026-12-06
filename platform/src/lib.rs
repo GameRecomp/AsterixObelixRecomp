@@ -455,9 +455,10 @@ pub mod render {
 
     static SCALE: AtomicU8 = AtomicU8::new(0);
 
-    /// Whether this system offers OmniScale. The PlayStation Vita does not: its picture is
-    /// smooth or sharp (sharp by default), and OmniScale's CPU threads stay out of its frames.
-    pub const OMNISCALE: bool = !cfg!(target_os = "vita");
+    /// Whether this system offers OmniScale. The handhelds do not (the PlayStation Vita, the
+    /// Nintendo Switch): their picture is smooth or sharp (sharp by default), and OmniScale's
+    /// shader and CPU threads stay out of their frames.
+    pub const OMNISCALE: bool = !cfg!(any(target_os = "vita", target_os = "horizon"));
 
     pub fn set_scale(s: Scale) {
         let s = match s {

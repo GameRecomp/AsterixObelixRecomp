@@ -231,7 +231,7 @@ pub fn parse(text: &str) -> Settings {
             "scale" => {
                 s.scale = match v.as_str() {
                     "omniscale" if rc_platform::render::OMNISCALE => Scale::OmniScale,
-                    // Where there is no OmniScale (the Vita), its pixels are squares.
+                    // Where there is no OmniScale (the Vita, the Switch), its pixels are squares.
                     "sharp" | "omniscale" => Scale::Sharp,
                     _ => Scale::Smooth,
                 }
