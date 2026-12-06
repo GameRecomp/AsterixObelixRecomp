@@ -22,7 +22,7 @@
  *         write(fd, at, bytes) -> n, size(fd), truncate(fd, size), flush(fd), close(fd),
  *         mkdir(path) -> bool, remove(path) -> bool }
  *   present(rgba, width, height, scale): a frame (the bytes are only valid during the call) and
- *     how it is to be enlarged (0 smooth, 1 sharp, 2 OmniScale, 3 Super-xBR: web/scale.js)
+ *     how it is to be enlarged (0 smooth, 1 sharp, 2 OmniScale, 3 Super-xBR, 4 MMPX: web/scale.js)
  *   presentCanvas(canvas, width, height, read): optional; a frame drawn on the GPU, on `canvas`
  *     (WebGL, to be drawn from during the call); `read()` gives its pixels (RGBA8). Without it
  *     such frames come to `present`, read back.

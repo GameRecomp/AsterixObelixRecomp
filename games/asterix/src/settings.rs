@@ -64,7 +64,7 @@ pub struct Settings {
     /// page); `None`: not chosen yet (the flags are shown, the system's language first).
     pub language: Option<String>,
     pub fullscreen: bool,
-    /// How the picture is enlarged: smooth, sharp, OmniScale or Super-xBR.
+    /// How the picture is enlarged: smooth, sharp, OmniScale, Super-xBR or MMPX.
     pub scale: Scale,
     /// The view in a level: the original's, or wider.
     pub widescreen: Widescreen,
@@ -99,11 +99,12 @@ const DEFAULT_SCALE: Scale = if cfg!(any(target_os = "horizon", target_os = "vit
 };
 
 /// The scalings' names in the settings file.
-const SCALE_NAMES: [(Scale, &str); 4] = [
+const SCALE_NAMES: [(Scale, &str); 5] = [
     (Scale::Smooth, "smooth"),
     (Scale::Sharp, "sharp"),
     (Scale::OmniScale, "omniscale"),
     (Scale::SuperXbr, "superxbr"),
+    (Scale::Mmpx, "mmpx"),
 ];
 
 impl Default for Settings {
@@ -146,7 +147,8 @@ fullscreen = {}
 
 # How the picture is enlarged: omniscale (the pixel art redrawn at the window's size, its edges
 # smooth; the default), superxbr (Super-xBR: the pixel art doubled, its edges smooth, then
-# enlarged smoothly), smooth, or sharp (every pixel an even square at any size; the default on
+# enlarged smoothly), mmpx (MMPX: the pixel art doubled in its own colours, then enlarged
+# smoothly), smooth, or sharp (every pixel an even square at any size; the default on
 # the Switch and the Vita).
 scale = {}
 
@@ -418,6 +420,7 @@ mod tests {
         assert!(s.fullscreen && s.scale == Scale::Sharp);
         assert_eq!(parse("scale = OmniScale").scale, Scale::OmniScale);
         assert_eq!(parse("scale = superxbr").scale, Scale::SuperXbr);
+        assert_eq!(parse("scale = mmpx").scale, Scale::Mmpx);
         assert_eq!(parse("scale = bogus").scale, Scale::Smooth);
         assert_eq!(s.frame_limit, 0);
         assert_eq!(s.music_volume, 0.5);

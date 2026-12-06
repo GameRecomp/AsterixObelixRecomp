@@ -16,6 +16,7 @@ use std::sync::{Mutex, OnceLock};
 
 pub mod chain;
 pub mod hud;
+pub mod mmpx;
 pub mod omniscale;
 pub mod touch;
 /// OmniScale's shader source, the body every GPU version shares (`shaders/omniscale.glsl`;
@@ -460,11 +461,13 @@ pub mod render {
         OmniScale,
         /// Super-xBR (`crate::superxbr`): doubled (twice for a large window), then linearly.
         SuperXbr,
+        /// MMPX (`crate::mmpx`): doubled (twice for a large window), then linearly.
+        Mmpx,
     }
 
     static SCALE: AtomicU8 = AtomicU8::new(0);
 
-    /// Whether this system offers the pixel art scalers (OmniScale, Super-xBR). The handhelds
+    /// Whether this system offers the pixel art scalers (OmniScale, Super-xBR, MMPX). The handhelds
     /// do not (the PlayStation Vita, the Nintendo Switch): their picture is smooth or sharp
     /// (sharp by default), and the scalers' shaders and CPU threads stay out of their frames.
     pub const OMNISCALE: bool = !cfg!(any(target_os = "vita", target_os = "horizon"));
@@ -476,6 +479,7 @@ pub mod render {
             Scale::Sharp,
             Scale::OmniScale,
             Scale::SuperXbr,
+            Scale::Mmpx,
         ]
     } else {
         &[Scale::Smooth, Scale::Sharp]
@@ -504,6 +508,7 @@ pub mod render {
                 1 => Scale::Sharp,
                 2 => Scale::OmniScale,
                 3 => Scale::SuperXbr,
+                4 => Scale::Mmpx,
                 _ => return None,
             })
         }

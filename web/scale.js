@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-// The pixel art scalers on WebGL2 (`scale = omniscale`, `superxbr` in the browser): the game's
+// The pixel art scalers on WebGL2 (`scale = omniscale`, `superxbr`, `mmpx` in the browser): the game's
 // picture redrawn at the size it is shown in, on the GPU, as the native window's renderers do.
 // The player gives the shaders (`player.scalerShader(i)`: platform/shaders/, the native GPU
 // renderers' bodies; OmniScale: SameBoy's, Expat licence, LICENSES/OmniScale.txt; Super-xBR:
-// Hyllian's, MIT licence, LICENSES/Super-xBR.txt) and each scaler's passes
+// Hyllian's, MIT licence, LICENSES/Super-xBR.txt; MMPX: McGuire's and Gagiu's, MIT licence,
+// LICENSES/MMPX.txt) and each scaler's passes
 // (`player.scalePlan`: rc_platform::chain::plan): passes into framebuffers, the last step into
 // the canvas.
 //

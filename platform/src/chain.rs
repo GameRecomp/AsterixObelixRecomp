@@ -10,6 +10,8 @@
 //! - OmniScale: one shader at the place's size (`shaders/omniscale.glsl`).
 //! - Super-xBR: the picture doubled by three passes (`shaders/superxbr.glsl`), twice when the
 //!   place is at least three times the picture's size, then enlarged linearly into the place.
+//! - MMPX: the picture doubled by one pass (`shaders/mmpx.glsl`), twice as Super-xBR, then
+//!   enlarged linearly into the place.
 //!
 //! The picture is the game's own pixels: a frame of doubled pixels (this game's 320×200 picture
 //! shown as 640×400) is halved first (`omniscale::picture`), and the place is the largest of the
@@ -29,14 +31,16 @@ pub enum Shader {
     SuperXbr0,
     SuperXbr1,
     SuperXbr2,
+    Mmpx,
 }
 
 impl Shader {
-    pub const ALL: [Shader; 4] = [
+    pub const ALL: [Shader; 5] = [
         Shader::OmniScale,
         Shader::SuperXbr0,
         Shader::SuperXbr1,
         Shader::SuperXbr2,
+        Shader::Mmpx,
     ];
 
     /// Its name (`superxbr1`): its files in `OUT_DIR`, the browser's name for it.
@@ -55,6 +59,7 @@ impl Shader {
         match SHADER_LIST[self as usize].1 {
             "omniscale.glsl" => crate::OMNISCALE_GLSL,
             "superxbr.glsl" => SUPERXBR_GLSL,
+            "mmpx.glsl" => MMPX_GLSL,
             f => unreachable!("{f}"),
         }
     }
@@ -67,6 +72,9 @@ impl Shader {
 
 /// Super-xBR's three passes (`shaders/superxbr.glsl`).
 pub const SUPERXBR_GLSL: &str = include_str!("../shaders/superxbr.glsl");
+
+/// MMPX's pass (`shaders/mmpx.glsl`).
+pub const MMPX_GLSL: &str = include_str!("../shaders/mmpx.glsl");
 
 /// A pass: `shader` drawn into a picture of `size`, from the previous one (the first from the
 /// game's picture).
@@ -109,6 +117,7 @@ pub fn shaders(scale: Scale) -> &'static [Shader] {
         Scale::Smooth | Scale::Sharp => &[],
         Scale::OmniScale => &[Shader::OmniScale],
         Scale::SuperXbr => &[Shader::SuperXbr0, Shader::SuperXbr1, Shader::SuperXbr2],
+        Scale::Mmpx => &[Shader::Mmpx],
     }
 }
 
@@ -121,12 +130,12 @@ pub fn plan(scale: Scale, picture: (u32, u32), place: (u32, u32)) -> Option<Plan
             passes: Vec::new(),
             last: Last::Shader(Shader::OmniScale),
         }),
-        Scale::SuperXbr => {
+        Scale::SuperXbr | Scale::Mmpx => {
             let mut passes = Vec::new();
             let (mut w, mut h) = picture;
             for _ in 0..doublings(picture, place) {
                 (w, h) = (w * 2, h * 2);
-                for shader in [Shader::SuperXbr0, Shader::SuperXbr1, Shader::SuperXbr2] {
+                for &shader in shaders(scale) {
                     passes.push(Pass {
                         shader,
                         size: (w, h),
@@ -159,6 +168,10 @@ pub fn cpu(
         Scale::SuperXbr => {
             // Once: doubling twice takes a desktop's threads about 40 ms (docs/DEVELOPMENT.md).
             let (px, pw, ph) = crate::superxbr::scale(picture, w, h, 1);
+            Some((px, pw, ph, true))
+        }
+        Scale::Mmpx => {
+            let (px, pw, ph) = crate::mmpx::scale(picture, w, h, doublings((w, h), place));
             Some((px, pw, ph, true))
         }
     }
@@ -311,6 +324,9 @@ mod tests {
         assert_eq!(p.passes.len(), 3);
         assert_eq!(p.passes[2].size, (640, 400));
         assert!(plan(Scale::Sharp, (320, 200), (800, 500)).is_none());
+        let p = plan(Scale::Mmpx, (320, 200), (1728, 1080)).unwrap();
+        assert_eq!(p.passes.len(), 2);
+        assert_eq!(p.passes[1].size, (1280, 800));
     }
 
     #[test]
