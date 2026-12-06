@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # A release (a tag v*): for every desktop system the converter `recomp` with that system's shell
-# template, Android's, iOS's and the Switch's, README and LICENSE, as
+# template, Android's, iOS's, the Switch's and the Vita's, README and LICENSE, as
 # AsterixObelixRecomp-converter-<system>.zip on the release.
 name: release
 on:
@@ -34,7 +34,10 @@ jobs:
             cp templates/Asterix-android.zip templates/Asterix-ios.zip templates/Asterix-switch.zip \
               templates/Asterix-vita.zip \
               "$d/templates/" 2>/dev/null || true
-            (cd "$d" && chmod +x recomp 2>/dev/null; zip -qr "$GITHUB_WORKSPACE/AsterixObelixRecomp-converter-$system.zip" .)
+            # The program executable (not on Windows, whose recomp.exe needs no flag): a failed
+            # chmod at the end of an && list would stop the step (bash -e).
+            if [ -f "$d/recomp" ]; then chmod +x "$d/recomp"; fi
+            (cd "$d" && zip -qr "$GITHUB_WORKSPACE/AsterixObelixRecomp-converter-$system.zip" .)
           done
           ls -la AsterixObelixRecomp-converter-*.zip
       - uses: softprops/action-gh-release@v2
