@@ -44,6 +44,10 @@ flat_segments = true
 dos_paths = true
 # The C runtime's copyright text sits in the code, without a terminating NUL.
 data = [{ start = 0x421e75, end = 0x421ee0 }]
+# A switch indexed by negative numbers (an animation script's commands, -1 to -3: the jump reads
+# `[(cmd + 1) * 4 + 0x44368c]`), which analysis bounds from its displacement upwards: its
+# entries start three below it.
+jump_tables = [{ at = 0x420d59, table = 0x443684, count = 5 }]
 
 # The game project's changes (games/asterix/src/patches.rs): the pause menu with an options page.
 [binary.patch]
