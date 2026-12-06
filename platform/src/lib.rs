@@ -452,7 +452,9 @@ pub mod render {
         /// Smoothly (bilinear).
         #[default]
         Smooth,
-        /// Every pixel a square (nearest neighbour).
+        /// Every pixel a square: enlarged by the largest whole factor that fits (nearest), then
+        /// linearly to the size it is shown at (sharp-bilinear, `chain::sharp`: even squares at any
+        /// size; at a size the factor fills, nearest neighbour).
         Sharp,
         /// OmniScale (`crate::omniscale`): pixel art redrawn at the window's size.
         OmniScale,

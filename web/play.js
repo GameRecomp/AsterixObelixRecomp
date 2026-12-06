@@ -12,7 +12,7 @@
 //   renderer's WebGL canvas); audio through Web Audio.
 // - The game's mouse pointer is the canvas's cursor (CSS), as natively the system's.
 import { gameOf, showIcon } from './games.js';
-import { createScaler } from './scale.js';
+import { createScaler, halve } from './scale.js';
 import { run } from './player.js';
 
 const GAME = gameOf(window.location);
@@ -619,6 +619,8 @@ async function start() {
     // The pixel art scalers' renderer, made when first needed (null: no WebGL2, the canvas
     // scales).
     let scaler;
+    // Sharp: the picture on a canvas of its own, drawn enlarged by whole pixels.
+    let sharp = null;
     const params = new URLSearchParams(location.search);
     const env = {};
     // ?trace=imports,files,fps (as RC_TRACE) logs to the console; RC_… settings in the address
@@ -656,7 +658,30 @@ async function start() {
             return;
           }
         }
-        canvas.style.imageRendering = scale === 1 ? 'pixelated' : 'auto';
+        // Sharp (sharp-bilinear): the picture enlarged by the largest whole factor that fits the
+        // page (nearest), which the page then enlarges linearly to the size it shows it at:
+        // every pixel an even square at any size.
+        if (scale === 1) {
+          const half = halve(rgba, w, h);
+          const [pic, pw, ph] = half ? [half, w / 2, h / 2] : [rgba, w, h];
+          const dpr = window.devicePixelRatio || 1;
+          const k = Math.max(1, Math.floor(Math.min((window.innerWidth * dpr) / pw, (window.innerHeight * dpr) / ph)));
+          if (!sharp || sharp.canvas.width !== pw || sharp.canvas.height !== ph) {
+            const c = document.createElement('canvas');
+            c.width = pw;
+            c.height = ph;
+            sharp = { canvas: c, ctx: c.getContext('2d'), image: new ImageData(pw, ph) };
+          }
+          sharp.image.data.set(pic);
+          sharp.ctx.putImageData(sharp.image, 0, 0);
+          if (canvas.width !== pw * k || canvas.height !== ph * k) { canvas.width = pw * k; canvas.height = ph * k; layout(); image = null; }
+          canvas.style.imageRendering = 'auto';
+          ctx.imageSmoothingEnabled = false;
+          ctx.drawImage(sharp.canvas, 0, 0, pw * k, ph * k);
+          ctx.imageSmoothingEnabled = true;
+          return;
+        }
+        canvas.style.imageRendering = 'auto';
         if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; layout(); image = null; }
         if (!image) image = new ImageData(w, h);
         image.data.set(rgba);

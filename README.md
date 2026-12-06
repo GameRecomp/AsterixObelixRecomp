@@ -75,7 +75,8 @@ The game logic is the original's; around it the program adds options of its own:
   the window's size, its edges smooth: a shader on the GPU, Vulkan, Metal, OpenGL or WebGL2, and the same
   algorithm on the CPU where there is none), by **Super-xBR** (Hyllian's: the pixel art doubled, twice for a
   large window, its edges smooth, then enlarged smoothly; on the GPU as OmniScale, on the CPU doubled once),
-  smooth or sharp (the Switch's and the Vita's default), the frame rate's limit, the frame rate shown in the top
+  smooth, or sharp (the Switch's and the Vita's default: every pixel an even square at any size, enlarged by
+  whole pixels and then smoothly, sharp-bilinear), the frame rate's limit, the frame rate shown in the top
   right corner, and the game's difficulty (easy, medium, hard; otherwise only in its Windows settings
   dialog). They are kept in `AsterixObelixRecomp.cfg` in the user directory, the difficulty in the game's
   registry.

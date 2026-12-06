@@ -146,7 +146,8 @@ fullscreen = {}
 
 # How the picture is enlarged: omniscale (the pixel art redrawn at the window's size, its edges
 # smooth; the default), superxbr (Super-xBR: the pixel art doubled, its edges smooth, then
-# enlarged smoothly), smooth, or sharp (every pixel a square; the default on the Switch).
+# enlarged smoothly), smooth, or sharp (every pixel an even square at any size; the default on
+# the Switch and the Vita).
 scale = {}
 
 # The view in a level: window (as wide as the window), 16:9, 21:9, or off (the original's

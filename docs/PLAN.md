@@ -181,6 +181,11 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       same picture; 11 ms a frame at 1080p, 21 ms at 4K on a busy 16-thread machine, in the window's
       thread so the game does not wait)
 - [ ] OmniScale on Metal (macOS, iOS) seen running: built, not yet tried on a Mac
+- [x] Sharp is sharp-bilinear on every system (the Switch and the Vita included): the picture enlarged by the
+      largest whole factor that fits, nearest, on the CPU (no shader), then linearly by the renderer; at a
+      size the factor fills, nearest neighbour itself (the GPU renderer, OpenGL and SDL's renderer give the
+      same picture within 2 steps at 1920 × 1080, the same at 1280 × 800); in the browser the whole pixels
+      drawn on the page's canvas, which the page enlarges linearly
 - [x] Super-xBR (`scale = superxbr`; Hyllian's, MIT licence, from libretro's slang-shaders): the picture
       doubled by its three passes (`platform/shaders/superxbr.glsl`), twice for a window at least three
       times the picture's size, then enlarged linearly (`platform/src/chain.rs` plans the passes for every
@@ -473,6 +478,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | **On the Vita Start is Esc** (the pause menu); the picture sharp, no OmniScale (the OPTIONS page offers smooth and sharp) | the Vita has no keyboard; the maintainer's decision for the picture |
 | 2026-12-06 | **A gamepad's Start is Esc in a level, Enter elsewhere, on every system** (the pause menu; the intro's screens skipped), the game's opt-in (`rc_platform::pad::set_start_key`, set each frame by `frame.rs`; the HLE layer presses the key and lets the same one go), replacing the Switch's and the Vita's own rules | the game takes no gamepad button for its pause menu; Esc outside a level ends the game (on the Switch it looked like a crash) |
 | 2026-12-06 | **No OmniScale on the Switch** either (`rc_platform::render::OMNISCALE`): smooth or sharp, sharp by default | the maintainer's decision: the shader option misbehaved on the console |
+| 2026-12-06 | **Sharp is sharp-bilinear** (rsn8887's, public domain; libretro's `sharp-bilinear-simple`), not a new option: whole pixels by the largest factor that fits, on the CPU, then linearly; plain nearest neighbour no longer offered | the maintainer's decision: even squares at sizes no whole factor fills (544 / 200 on the Vita, 720 / 200 on the Switch); no shader, so every renderer and system has it |
 | 2026-12-06 | **Super-xBR as a fourth picture option** (not on the Switch or the Vita), libretro's three passes with its preset's settings (mode "Details", edge strength 3), the picture doubled once, or twice from three times its size, then enlarged linearly (the preset's jinc2 and deblur passes left out); one GLSL source for every path, the passes planned once (`chain`); pass 0 writes a picture of twice the size holding the texels and the centres, so each pass reads one texture (SDL's render states bind one); on the CPU doubled once | the maintainer's request; doubling twice on the CPU takes about 40 ms a frame on a 16-thread laptop |
 | 2026-12-06 | **The Vita's package carries its licences** (`LICENSES.txt` in the `.vpk`: the program's, `LICENSES/Vita.txt`, GeneralUser GS); pthread-embedded, linked statically, under the LGPL 2.1, the program's source and build script let it be linked again | the maintainer's decision; the LGPL's terms for a static link |
 | 2026-12-06 | **Vita packages from the converter, with a 32-bit ARM code generator of our own** (`rc_emit_native::arm32`, Rust, no LLVM at conversion time); the code in the program's text segment, the program signed by the converter as `vita-make-fself` does | the maintainer's decision: Cranelift has no 32-bit ARM back end; code in the program needs no executable memory at run time, and one signed program is what HENkaku loads |

@@ -75,6 +75,9 @@ start): `language` (`en`, `fr`, `de`, `es`, `it`, `pt`: chosen with the game's f
 the flags are skipped; `ask` shows them again; the OPTIONS page's LANGUAGE changes it;
 `games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`omniscale`, the default, `superxbr`,
 `smooth` or `sharp`, the Switch's and the PlayStation Vita's default (neither has OmniScale or Super-xBR);
+`sharp`: sharp-bilinear on every system, the picture enlarged by the largest whole factor that fits
+(nearest, on the CPU, `rc_platform::chain::sharp`; in the browser on a canvas), then linearly to its size,
+so that every pixel is an even square at any size (nearest neighbour where the factor fills the place);
 `omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
 `platform/shaders/omniscale.glsl`; `superxbr`: Hyllian's Super-xBR, the picture doubled by three passes
 (`platform/shaders/superxbr.glsl`; doubled twice when the window is at least three times the picture's

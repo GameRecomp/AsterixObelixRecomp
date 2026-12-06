@@ -48,7 +48,7 @@ vec4 scaler_run(vec2 position, vec2 output_resolution) {
 `;
 
 /* The picture behind a frame of doubled pixels, or null. */
-function halve(rgba, w, h) {
+export function halve(rgba, w, h) {
   if (w % 2 || h % 2) return null;
   const src = new Uint32Array(rgba.buffer, rgba.byteOffset, w * h);
   const out = new Uint32Array((w / 2) * (h / 2));

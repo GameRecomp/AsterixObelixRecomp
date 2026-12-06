@@ -167,8 +167,8 @@ impl Screen {
     }
 
     /// A frame (RGBA, `fw × fh`) made ready for [`Screen::draw`] by `scale`: the pixels, their
-    /// size, their place (output pixels) and how they are drawn. Smooth and sharp: the frame
-    /// letterboxed. The pixel art scalers (`chain`): where their shaders run they are given the
+    /// size, their place (output pixels) and how they are drawn. Smooth: the frame letterboxed.
+    /// Sharp: `chain::sharp`. The pixel art scalers (`chain`): where their shaders run they are given the
     /// game's picture (a frame of doubled pixels halved), drawn into the largest place of its
     /// proportions in whole pixels, centred; else the picture is scaled here, on the CPU.
     pub fn prepare(&self, scale: Scale, rgba: Vec<u8>, (fw, fh): (u32, u32)) -> Prepared {
@@ -186,14 +186,16 @@ impl Screen {
             let (dw, dh) = crate::omniscale::fit(w as usize, h as usize, output);
             (dw as u32, dh as u32)
         };
-        if chain::shaders(scale).is_empty() {
+        if scale == Scale::Smooth {
             let (x, y, w, h) = crate::letterbox(fw, fh, ow, oh);
-            let how = if scale == Scale::Smooth {
-                Draw::Smooth
-            } else {
-                Draw::Sharp
-            };
-            (rgba, fw, fh, FRect::new(x, y, w, h), how)
+            (rgba, fw, fh, FRect::new(x, y, w, h), Draw::Smooth)
+        } else if scale == Scale::Sharp {
+            // Sharp-bilinear: whole pixels by the largest factor that fits, then linearly.
+            let (pic, pw, ph) = crate::omniscale::picture(rgba, fw, fh);
+            let place = fit(pw, ph);
+            let (px, w, h, linear) = chain::sharp(pic, (pw, ph), place);
+            let how = if linear { Draw::Smooth } else { Draw::Sharp };
+            (px, w, h, centred(place), how)
         } else if self.shades(scale) {
             let (pic, w, h) = crate::omniscale::picture(rgba, fw, fh);
             (pic, w, h, centred(fit(w, h)), Draw::Shaded(scale))

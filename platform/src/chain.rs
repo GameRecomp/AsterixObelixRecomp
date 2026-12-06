@@ -4,6 +4,9 @@
 //! (`screen`, framebuffers), WebGL2 in the browser (`web/scale.js`) and the CPU (here and in
 //! each scaler's module).
 //!
+//! - Sharp (sharp-bilinear, on every system): the picture enlarged by the largest whole factor
+//!   that fits (nearest, [`sharp`], on the CPU: no shader needed), then linearly into the place;
+//!   where the factor fills the place, nearest neighbour itself.
 //! - OmniScale: one shader at the place's size (`shaders/omniscale.glsl`).
 //! - Super-xBR: the picture doubled by three passes (`shaders/superxbr.glsl`), twice when the
 //!   place is at least three times the picture's size, then enlarged linearly into the place.
@@ -161,6 +164,39 @@ pub fn cpu(
     }
 }
 
+/// Sharp-bilinear's first step (rsn8887's sharp-bilinear, public domain; libretro's
+/// `sharp-bilinear-simple`): a `picture` (RGBA, `w × h`) shown in `place` enlarged by the
+/// largest whole factor that fits, every pixel a block. The pixels, their size, and whether they
+/// are to be enlarged linearly into the place (else the factor fills the place: drawn as they
+/// are, nearest neighbour).
+pub fn sharp(picture: Vec<u8>, (w, h): (u32, u32), place: (u32, u32)) -> (Vec<u8>, u32, u32, bool) {
+    let k = (place.0 / w.max(1)).min(place.1 / h.max(1)).max(1);
+    let (kw, kh) = (w * k, h * k);
+    if (kw, kh) == place {
+        return (picture, w, h, false);
+    }
+    if k == 1 || picture.len() < (w * h * 4) as usize {
+        return (picture, w, h, true);
+    }
+    let (w, k) = (w as usize, k as usize);
+    let mut out = vec![0u8; kw as usize * kh as usize * 4];
+    for (y, block) in out.chunks_mut(w * k * k * 4).enumerate() {
+        let (first, rest) = block.split_at_mut(w * k * 4);
+        for (px, wide) in picture[y * w * 4..(y + 1) * w * 4]
+            .chunks(4)
+            .zip(first.chunks_mut(k * 4))
+        {
+            for to in wide.chunks_mut(4) {
+                to.copy_from_slice(px);
+            }
+        }
+        for line in rest.chunks_mut(w * k * 4) {
+            line.copy_from_slice(first);
+        }
+    }
+    (out, kw, kh, true)
+}
+
 /// `out` (rows of `width` items) filled by `row(y, line)` for each row, on threads where there
 /// are threads: each takes the next few rows when it is done with its last (cores of unequal
 /// speed, as a laptop's efficient and performant ones, finish together).
@@ -275,6 +311,25 @@ mod tests {
         assert_eq!(p.passes.len(), 3);
         assert_eq!(p.passes[2].size, (640, 400));
         assert!(plan(Scale::Sharp, (320, 200), (800, 500)).is_none());
+    }
+
+    #[test]
+    fn sharp_enlarges_by_whole_pixels() {
+        // 2 × 1: red, blue.
+        let pic = vec![255, 0, 0, 255, 0, 0, 255, 255];
+        // A place of three times its size: nearest neighbour itself.
+        assert_eq!(
+            sharp(pic.clone(), (2, 1), (6, 3)),
+            (pic.clone(), 2, 1, false)
+        );
+        // 2.5 times: twice, then linearly.
+        let (px, w, h, linear) = sharp(pic.clone(), (2, 1), (5, 2));
+        assert_eq!((w, h, linear), (4, 2, true));
+        let red = [255, 0, 0, 255];
+        let blue = [0, 0, 255, 255];
+        assert_eq!(px, [red, red, blue, blue, red, red, blue, blue].concat());
+        // Smaller than the picture: linearly from the picture.
+        assert_eq!(sharp(pic.clone(), (2, 1), (1, 1)), (pic, 2, 1, true));
     }
 
     #[test]
