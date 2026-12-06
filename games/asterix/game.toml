@@ -63,6 +63,9 @@ hooks = [
   0x40906a, # a frame shown: in a level's loop, rewind's states and the rumble (frame.rs)
   0x40fc0e, # the cheat codes typed at the logos, without the PC speaker (developer.rs)
   0x413e50, # after the steps, the sprites listed: smooth motion's places put in (smooth.rs)
+  0x409882, # a picture loaded: the forest's (Intro2.lbm) noted for the wide view
+  0x417412, # a screen's background copied: the forest's screens widened (wide.rs)
+  0x40de77, # the last display list drawn: the forest's sides get sprites only if drawn
 ]
 points = [
   0x40e628, # the level loop's step: the last step's camera and places kept (smooth.rs)

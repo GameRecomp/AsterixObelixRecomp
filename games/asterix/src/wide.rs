@@ -21,7 +21,7 @@
 //! Screens that are not a level's (the title, menus, maps) keep their proportions. Addresses
 //! are of the one supported executable; docs/RESEARCH.md ("The picture and the camera").
 
-use rc_runtime::cpu::{EAX, ECX};
+use rc_runtime::cpu::{EAX, ECX, ESI};
 use rc_runtime::dispatch::{call_guest, call_original, hook};
 use rc_runtime::imports::ret_stdcall;
 use rc_runtime::mem::Mem;
@@ -42,6 +42,15 @@ const STATUS_BAR: u32 = 0x0040_d4e7;
 /// format): 256 entries of 16 bytes, red, green and blue as 6-bit values in the first three
 /// words.
 const PALETTE: u32 = 0x0044_8c30;
+/// Loads a picture (`eax` its file's name) and gives where (`eax`).
+const LOAD_PICTURE: u32 = 0x0040_9882;
+/// Copies a 320 × 200 picture (`esi`) into the buffer as a screen's background (the story's
+/// screens, the menus).
+const PICTURE_BACKGROUND: u32 = 0x0041_7412;
+/// The forest's picture: the boar's run before the main menu, and the main menu.
+const FOREST_FILE: &str = "intro2.lbm";
+/// The display lists' drawers (in the order the game calls them), the last of them hooked.
+const LIST_DRAWERS: [u32; 3] = [0x0040_dded, 0x0040_de28, 0x0040_de77];
 /// Lays out a background plane's rows for the picture (`ecx` its table of 26 rows: the 8-pixel
 /// cell in a ring of 64 and the row's place in the buffer less the sub-cell offset): each row
 /// at `camera x × its factor >> 8` plus its offset, the offsets of rows with waves nudged first
@@ -268,9 +277,19 @@ fn side(c: &mut Cpu, camera: i32, w: u32, shift: i32) -> Vec<u8> {
 /// A frame handed to DirectDraw: in a level with a wide view, its sides drawn first.
 fn upload(c: &mut Cpu) {
     let drawn = DRAWN.swap(false, Ordering::Relaxed);
+    let forest = FOREST_DRAWN.swap(false, Ordering::Relaxed);
+    let lists = LISTS_DRAWN.swap(false, Ordering::Relaxed);
     let l = layout(c.mem());
     let s = if drawn {
         let s = l.map(|l| (l, sides(c, l)));
+        DRAWN_SIDES.lock().expect("sides").clone_from(&s);
+        s
+    } else if forest {
+        // The forest's screens (the boar's run, the main menu): as wide as the level's.
+        LISTS_DRAWN.store(lists, Ordering::Relaxed);
+        let fl = forest_layout(c.mem());
+        let s = fl.map(|l| (l, forest_sides(c, l)));
+        LISTS_DRAWN.store(false, Ordering::Relaxed);
         DRAWN_SIDES.lock().expect("sides").clone_from(&s);
         s
     } else {
@@ -307,6 +326,143 @@ fn upload(c: &mut Cpu) {
     // The frame rate's label in the game's font, when its number changed.
     crate::label::frame(c, drawn);
     call_original(c, UPLOAD);
+}
+
+/// Where the forest's picture is (0: not loaded).
+static FOREST: AtomicU32 = AtomicU32::new(0);
+/// The frame's background is the forest; it drew its display lists.
+static FOREST_DRAWN: AtomicBool = AtomicBool::new(false);
+/// The forest's pixels as the frame's background was copied (the game may load the picture
+/// again, elsewhere, before the frame is shown).
+static FOREST_PIXELS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+static LISTS_DRAWN: AtomicBool = AtomicBool::new(false);
+
+/// A picture loaded: where the forest is, noted.
+fn load_picture(c: &mut Cpu) {
+    let name = {
+        let m = c.mem();
+        let mut name = Vec::new();
+        let at = c.r[EAX];
+        for i in 0..64 {
+            match m.ld8(at + i) {
+                0 => break,
+                b => name.push(b),
+            }
+        }
+        String::from_utf8_lossy(&name).to_ascii_lowercase()
+    };
+    call_original(c, LOAD_PICTURE);
+    if name == FOREST_FILE {
+        FOREST.store(c.r[EAX], Ordering::Relaxed);
+    }
+}
+
+/// A screen's background copied: the forest's noted for the frame.
+fn picture_background(c: &mut Cpu) {
+    let forest = FOREST.load(Ordering::Relaxed);
+    if !SIDE.load(Ordering::Relaxed) && forest != 0 && c.r[ESI] == forest {
+        FOREST_DRAWN.store(true, Ordering::Relaxed);
+        let mut px = FOREST_PIXELS.lock().expect("forest");
+        px.resize((W * H) as usize, 0);
+        c.mem().read(forest, &mut px);
+    }
+    call_original(c, PICTURE_BACKGROUND);
+}
+
+/// The display lists drawn (the last drawer): noted for the frame.
+fn lists_drawn(c: &mut Cpu) {
+    if !SIDE.load(Ordering::Relaxed) {
+        LISTS_DRAWN.store(true, Ordering::Relaxed);
+    }
+    call_original(c, LIST_DRAWERS[2]);
+}
+
+/// The forest's screens: the view as wide as it is, the picture in its middle.
+fn forest_layout(m: Mem) -> Option<Layout> {
+    let wide = width();
+    let fits = m.ld32(PITCH) >= m.ld32(VIEW_X) + W && m.ld32(BUFFER_HEIGHT) >= m.ld32(VIEW_Y) + H;
+    if wide <= W || !fits {
+        return None;
+    }
+    let left = (wide - W) / 2;
+    Some(Layout {
+        wide,
+        black_left: 0,
+        left,
+        right: wide - W - left,
+        black_right: 0,
+    })
+}
+
+/// A column of the forest beside its picture (`x` from its left edge, outside 0..320): the
+/// picture mirrored at its edges, trees and ground going on.
+fn mirrored(x: i32) -> u32 {
+    let w = W as i32;
+    let m = if x < 0 {
+        -x - 1
+    } else if x >= w {
+        2 * w - 1 - x
+    } else {
+        x
+    };
+    m.clamp(0, w - 1) as u32
+}
+
+/// The sides of a forest screen: the picture mirrored, and the sprites (the boar's run) drawn
+/// where they are, if the frame drew its lists (the main menu draws none); the game's state as
+/// before.
+fn forest_sides(c: &mut Cpu, l: Layout) -> Sides {
+    let m = c.mem();
+    let centre = view_columns(m, 0, W);
+    let mut s = Sides {
+        centre,
+        black_left: 0,
+        left: Vec::new(),
+        left_w: l.left,
+        right: Vec::new(),
+        right_w: l.right,
+        black_right: 0,
+        hud: None,
+        palette: Vec::new(),
+    };
+    let picture = FOREST_PIXELS.lock().expect("forest").clone();
+    if picture.len() < (W * H) as usize {
+        return s;
+    }
+    let lists = LISTS_DRAWN.load(Ordering::Relaxed);
+    let saved = Saved::take(c);
+    SIDE.store(true, Ordering::Relaxed);
+    for (width, from) in [(l.left, -(l.left as i32)), (l.right, W as i32)] {
+        if width == 0 {
+            continue;
+        }
+        let m = c.mem();
+        let (buf, pitch) = (m.ld32(BUFFER), m.ld32(PITCH));
+        let (vx, vy) = (m.ld32(VIEW_X), m.ld32(VIEW_Y));
+        let mut row = vec![0u8; width as usize];
+        for y in 0..H {
+            for (i, px) in row.iter_mut().enumerate() {
+                *px = picture[(y * W + mirrored(from + i as i32)) as usize];
+            }
+            m.write(buf + (vy + y) * pitch + vx, &row);
+        }
+        if lists {
+            // The sprites at their places (the lists' drawers place them by the camera).
+            m.st32(CAMERA_X, from as u32);
+            for d in LIST_DRAWERS {
+                call_guest(c, d, &[]);
+            }
+        }
+        let side = view_columns(c.mem(), 0, width);
+        if from < 0 {
+            s.left = side;
+        } else {
+            s.right = side;
+        }
+    }
+    SIDE.store(false, Ordering::Relaxed);
+    saved.restore(c);
+    s
 }
 
 /// The last frame's reach left and right (`left << 16 | right`), for the spawner.
@@ -832,6 +988,9 @@ pub fn register() {
     hook(STATUS_BAR, status_bar);
     hook(SPAWNER, spawner);
     hook(BACKGROUND, background);
+    hook(LOAD_PICTURE, load_picture);
+    hook(PICTURE_BACKGROUND, picture_background);
+    hook(LIST_DRAWERS[2], lists_drawn);
     rc_hle::ddraw::set_frame_fn(frame);
 }
 
