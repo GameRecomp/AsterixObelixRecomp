@@ -363,8 +363,13 @@ fn load_picture(c: &mut Cpu) {
         String::from_utf8_lossy(&name).to_ascii_lowercase()
     };
     call_original(c, LOAD_PICTURE);
+    let at = c.r[EAX];
     if name == FOREST_FILE {
-        FOREST.store(c.r[EAX], Ordering::Relaxed);
+        FOREST.store(at, Ordering::Relaxed);
+    } else if at == FOREST.load(Ordering::Relaxed) {
+        // Another picture where the forest was (it was let go): not the forest any more, or
+        // the information screens after the main menu would be widened as the forest.
+        FOREST.store(0, Ordering::Relaxed);
     }
 }
 
@@ -394,6 +399,8 @@ const LISTS: [(u32, u32); 3] = [
     (LIST1, LIST1_COUNT),
     (0x0043_07fc, 0x0042_dff8),
 ];
+/// The rows above the forest's ground (its trees' trunks): no sprites in its left side.
+const TREE_ROWS: u32 = 120;
 /// Frames a sprite stands in one place beside the picture before it counts as parked.
 const PARKED: u32 = 10;
 
@@ -526,8 +533,18 @@ fn forest_sides(c: &mut Cpu, l: Layout) -> Sides {
                 call_guest(c, d, &[]);
             }
         }
-        let side = view_columns(c.mem(), 0, width);
+        let mut side = view_columns(c.mem(), 0, width);
         if from < 0 {
+            // The boar leaves along the upper path into the tree at the picture's left edge:
+            // the original's edge cuts it in the tree's middle (the trunk stands across the
+            // edge, mirrored around it in the side). So above the ground the left side shows
+            // the forest only.
+            for y in 0..TREE_ROWS as usize {
+                let row = &mut side[y * width as usize..(y + 1) * width as usize];
+                for (i, px) in row.iter_mut().enumerate() {
+                    *px = picture[y * W as usize + mirrored(from + i as i32) as usize];
+                }
+            }
             s.left = side;
         } else {
             s.right = side;
