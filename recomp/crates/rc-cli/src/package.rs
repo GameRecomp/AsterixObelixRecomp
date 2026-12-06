@@ -143,7 +143,9 @@ fn palette_png(svg: &[u8], px: u32) -> Result<Vec<u8>, String> {
     // Premultiplied RGBA over white.
     let rgb: Vec<[u8; 3]> = pixmap
         .data()
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| {
             let back = 255 - p[3];
             [p[0] + back, p[1] + back, p[2] + back]
