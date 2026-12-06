@@ -40,8 +40,10 @@ What the converter makes from the CD (`platforms.json` switches them on the page
 | `android` | APK | `arm64-linux`, `x86_64-sysv` |
 | `ios` | IPA (unsigned) | `arm64-apple`, in the program |
 | `switch` | homebrew `.nro` | `arm64-linux`, in the program; the game's files in its RomFS |
+| `vita` | homebrew `.vpk` | `arm32-vita` (our own 32-bit ARM code generator), in the program, signed as VitaSDK does; the game's files beside it |
 | `web` | stored in the browser | WebAssembly |
 
-The PlayStation Vita (`vita`, off in `platforms.json`) is not among them: the converter has no code for its
-32-bit ARM processor (Cranelift has no such back end). Its homebrew `.vpk` is built from source with the lifted
-code (`tools/build-vita`, docs/DEVELOPMENT.md).
+The code targets are rc-emit-native's: Cranelift's for x86-64 and ARM64, our own for 32-bit ARM (`arm32-vita`;
+`arm32-linux` is the same code for 32-bit ARM Linux, with that runtime's 768 MiB of guest memory, used by the
+tests under `qemu-arm`). The Vita's `.vpk` can also be built from source with the lifted code
+(`tools/build-vita`, docs/DEVELOPMENT.md).

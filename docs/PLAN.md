@@ -51,7 +51,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | M5  | Picture and input | 🔶 | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
 | M6  | Sound and music | 🔶 | DirectSound effects; the MIDI music (MCI) played by a SoundFont synthesizer (`rustysynth`). |
 | M7  | In game | 🔶 | Every level can be played through; settings and progress kept. |
-| M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS, Nintendo Switch and browser builds; the PlayStation Vita built from source. |
+| M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS, Nintendo Switch, PlayStation Vita and browser builds. |
 | M9  | **Release v1.0** | ⬜ | Played through on Linux, Windows and in the browser; release notes. |
 
 ### M0 – Foundation
@@ -68,7 +68,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       shells (Android, iOS, the Switch in devkitPro's container) built on every push (its checks pass here;
       the first run on GitHub is the maintainer's push)
 - [x] The pages and release workflows, sharing `templates.yml` (the desktop shells and converters, SDL3 built
-      from source on each runner); each system on or off in `platforms.json` (all on but the Vita); the
+      from source on each runner); each system on or off in `platforms.json` (all on); the
       page published even when a template failed (that system off on the site; re-running the failed job
       publishes again with it); the Windows code cross-checked here (`cargo check --target x86_64-pc-windows-msvc`, without SDL)
 
@@ -322,8 +322,34 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       Start; the game at 30–43 frames a second (`RC_TRACE=fps`)
 - [ ] The Vita program on a real console (**(open)**: none here): its speed (the picture's presentation,
       the music's synthesizer on 444 MHz), memory, the touch screen, the sound
-- [ ] Vita packages from the converter (**(open)**: the maintainer's decision): Cranelift has no 32-bit ARM
-      back end, so the converter has no code for the Vita; options in the decision log
+- [x] Our own 32-bit ARM code generator (decision log 2026-12-06), `rc_emit_native::arm32`, targets
+      `arm32-vita` and `arm32-linux` (the same code, the guest memory each runtime reserves): ARMv7-A (A32),
+      the guest registers in r4–r11, the CPU state in r12, guest memory's base in r3; a C entry per function
+      for the runtime and a body that lifted functions call directly (`bl`, tail jumps `b`) with the
+      registers in place; flags in the CPU state; every guest access checked against the target's guest
+      memory (recorded in the blob, compared by the loader; a fault traps naming the function and address);
+      division a runtime helper (the Cortex-A9 has no divide instruction). Before it, the IR's own clean-ups
+      (`rc_ir::opt`): a compare and its conditional jump as one comparison, dead flags dropped (the liveness
+      moved from rc-emit-wasm to `rc_ir::flags`), temporaries folded
+- [x] Its tests: the encodings against GNU as; random IR programs (every operation at every width, the
+      lifter's flag patterns and jumps, calls, tail calls, jump tables, loops, the helpers) run under
+      `qemu-arm` in a small static ARM program and compared with an interpreter of the IR, which also checks
+      that the clean-ups keep each program's effect (600 seeds of 24 functions pass; skipped without
+      `qemu-arm`); the game built for 32-bit ARM Linux runs the converter's `arm32-linux` code under
+      `qemu-arm` with the virtual clock into the first level, every compared frame identical to the x86-64
+      build's (60 s there for 2600 frames, the lifted Rust compiled by rustc 94 s; in the first level the game's
+      own time 5.2 s for 250 frames against 6.3 s, `RC_TRACE=profile`)
+- [x] Vita packages from the converter: the shell (`tools/build-vita --shell`, without lifted code) has a
+      4 MiB code section in its text segment; the template holds the program as the Vita's ELF; the converter
+      fills the section and signs the program as VitaSDK's `vita-make-fself -s` does, byte for byte
+      (`rc_convert::vita`); the `.vpk` has the game's files in `data/game/`. `recomp convert --system vita`
+      and the page ("PlayStation Vita") make it from the ISO in about 2 s (16 MiB; the code 1.3 MB, the
+      template 12 MB); the templates workflow's job `vita` builds the template in VitaSDK's container.
+      **Not run on GitHub yet**
+- [x] The Vita package started (not on a console): the logos, the flags, the intro, the title's menu, by the
+      buttons 1 PLAYER START and the first level; as fast there as the program built from source
+- [ ] The Vita package on a real console (**(open)**: none here): HENkaku's loader with the converter's
+      signed program, its speed against the program built from source
 - [ ] Every system checked by hand (the maintainer)
 
 ### M9 – Release v1.0
@@ -439,4 +465,5 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | **A gamepad's Start is Esc in a level, Enter elsewhere, on every system** (the pause menu; the intro's screens skipped), the game's opt-in (`rc_platform::pad::set_start_key`, set each frame by `frame.rs`; the HLE layer presses the key and lets the same one go), replacing the Switch's and the Vita's own rules | the game takes no gamepad button for its pause menu; Esc outside a level ends the game (on the Switch it looked like a crash) |
 | 2026-12-06 | **No OmniScale on the Switch** either (`rc_platform::render::OMNISCALE`): smooth or sharp, sharp by default | the maintainer's decision: the shader option misbehaved on the console |
 | 2026-12-06 | **The Vita's package carries its licences** (`LICENSES.txt` in the `.vpk`: the program's, `LICENSES/Vita.txt`, GeneralUser GS); pthread-embedded, linked statically, under the LGPL 2.1, the program's source and build script let it be linked again | the maintainer's decision; the LGPL's terms for a static link |
+| 2026-12-06 | **Vita packages from the converter, with a 32-bit ARM code generator of our own** (`rc_emit_native::arm32`, Rust, no LLVM at conversion time); the code in the program's text segment, the program signed by the converter as `vita-make-fself` does | the maintainer's decision: Cranelift has no 32-bit ARM back end; code in the program needs no executable memory at run time, and one signed program is what HENkaku loads |
 | 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |

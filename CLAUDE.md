@@ -20,9 +20,10 @@ INFORMATION page. Packages: Windows one `.exe`, Linux AppImage (AppStream in six
 icon, Android APK (`tools/build-android`, SDL's own SDLActivity; built, not yet run on a device), iOS (CI job,
 on in platforms.json and the page, not yet tried on a Mac), Nintendo Switch homebrew `.nro` (`tools/build-switch` in
 devkitPro's Docker image, `switch/` target and std; the code in the program's section, the game's files in its
-RomFS; plays the first level, not yet run on a console), PlayStation Vita homebrew `.vpk` built from source
-(`tools/build-vita` in VitaSDK's Docker image, the lifted code in the program: the converter has no 32-bit ARM
-code; plays the first level, not yet run on a console). CI, pages and release workflows written (not yet run on GitHub).
+RomFS; plays the first level, not yet run on a console), PlayStation Vita homebrew `.vpk` (`tools/build-vita
+--shell` in VitaSDK's Docker image; the converter's code from our own 32-bit ARM code generator,
+`rc_emit_native::arm32`, after the IR's clean-ups `rc_ir::opt`, in the program's section, the program signed as
+`vita-make-fself` does; plays the first level, not yet run on a console; also buildable from source). CI, pages and release workflows written (not yet run on GitHub).
 Open: the game's settings dialog (a property sheet, answered as cancelled: how to offer it is the
 maintainer's decision), a playthrough by hand, the window, the sound and a gamepad tried by hand.
 

@@ -266,10 +266,11 @@ libc patch as WarioLand3Recomp's RESEARCH.md describes them):
 
 Found while porting (2026-12-06; docs/PLAN.md M8 and decision log):
 
-- **No converter code for 32-bit ARM**: the converter's native code is Cranelift's (x86-64, ARM64), and
-  Cranelift has no ARMv7 back end; the WebAssembly code would need an interpreter. So the Vita program is
-  built from source with the lifted Rust, which `rustc` compiles for `armv7-sony-vita-newlibeabihf` (Thumb-2,
-  NEON) as for any other target: 1566 functions, a program of about 15 MB of code with std and SDL3.
+- **No Cranelift code for 32-bit ARM**: the converter's native code is Cranelift's (x86-64, ARM64), and
+  Cranelift has no ARMv7 back end; the WebAssembly code would need an interpreter. The program built from
+  source has the lifted Rust, which `rustc` compiles for `armv7-sony-vita-newlibeabihf` (Thumb-2, NEON) as for
+  any other target: 1566 functions, a program of about 15 MB of code with std and SDL3. The converter's
+  packages have code from our own generator (below).
 - **std on the Vita**: Rust's own tier-3 target builds std with `-Zbuild-std` from a nightly, unpatched; the
   libc crate knows the Vita, so the workspace's crates need nothing. memmap2 has no `mmap` there and is left
   out (the converter's loader is not needed). `setlocale`'s `LC_CTYPE` is missing from the libc crate's
@@ -291,3 +292,39 @@ Found while porting (2026-12-06; docs/PLAN.md M8 and decision log):
 - **(open)** The real console: the frame rate (the lifted code's checked memory accesses, the frame's
   conversion, the music's synthesizer on a 444 MHz Cortex-A9), the touch screen (SDL's Vita touch to the
   on-screen controls), the sound's latency.
+
+## 32-bit ARM code from the converter (the Vita's packages)
+
+Found while writing `rc_emit_native::arm32` (2026-12-06; docs/PLAN.md M8, decision log):
+
+- **Registers**: ARMv7 has 13 general registers and the link register. The eight guest registers live in the
+  callee-saved r4–r11 for a whole function, so helper calls keep them; `c` (r12) and the memory base (r3),
+  which the C calling convention lets a callee clobber, are pushed around each helper call. That leaves r0–r2
+  and lr for expressions; the IR's expressions after the clean-ups need more than that rarely (a statement is
+  then emitted again with its largest part computed first into a frame slot). The arithmetic flags stay in the
+  CPU state: what the IR leaves after its clean-ups is mostly a flag or two before a return or a call.
+- **Calls**: lifted functions call each other's bodies with `bl` and the registers in place (each function
+  also has a C entry for the runtime, 28 bytes, which loads and stores them with `ldm`/`stm`); a tail jump is
+  a `b`. While an exception unwinds, a frame needs its ebp from before the call (`unwind_claim`): each call
+  keeps it in the frame.
+- **Guest memory** on the Vita is 96 MiB at an address only known at run time: every access adds the base
+  register and checks the address with one `cmp` against the limit (an immediate) and a branch to a stub that
+  reports the function and the address. Unaligned word and halfword accesses are the processor's own (x86 code
+  makes them).
+- **No divide instruction** on the Cortex-A9 (ARMv7-A makes it optional): divisions and remainders call a
+  runtime helper (`helper::DIV`), as MMX and x87 operations do.
+- **The IR's clean-ups** (`rc_ir::opt`) do what Cranelift and rustc do on their own: of `cmp eax, 5; jl x` the
+  lifter makes a subtraction, six flags and a branch on SF ≠ OF; merged and simplified it is `cmp r4, #5;
+  blt`. The game's code is 1.3 MB of ARM code (Cranelift's x86-64 code 1.7 MB). Under `qemu-arm` the game
+  runs the scripted way into the first level in 60 s on it, in 94 s on the lifted Rust compiled by rustc
+  (QEMU's time follows the instructions, not a Cortex-A9's speed).
+- **The program's code section**: as on the Switch, a 4 MiB static in `.text.rcode` lands in the text segment
+  of the Vita's ELF (`vita-elf-create` keeps it; no relocations in it), so the code runs in place and nothing
+  is made executable at run time.
+- **Signing**: a fake-signed program (`eboot.bin`, a SELF as `vita-make-fself` makes it) is the ELF whole
+  after a header of 0x1000 bytes (the application information, the ELF and program headers, segment entries
+  pointing into the ELF, control information with the SHA-256 of the ELF); the module's NID in its module
+  information is the first four bytes of SHA-256 of SHA-256 of the ELF. The converter makes it again after
+  filling the code section, byte for byte as the pinned VitaSDK's `vita-make-fself -s` does.
+- **(open)** On a console: HENkaku's loading of the converter's program (the same format as VitaSDK's), the
+  code's speed against the program built from source.

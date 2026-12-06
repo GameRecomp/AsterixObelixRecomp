@@ -155,8 +155,11 @@ level: the game loads its font in levels only, so the label is shown from the fi
   code into the program's `__TEXT,__rcode` section; the IPA is unsigned (a sideloading tool signs it).
 - **Nintendo Switch** (homebrew): one `.nro`, `tools/build-switch` (below); the converter writes the code into
   the program's own code section and the game's files into its RomFS.
-- **PlayStation Vita** (homebrew): a `.vpk` built from source with the lifted code, `tools/build-vita` (below).
-  The converter makes no Vita packages: Cranelift has no 32-bit ARM back end.
+- **PlayStation Vita** (homebrew): a `.vpk`; `tools/build-vita --shell` (below) builds the shell, `recomp
+  template --system vita --shell build/Asterix-shell-vita.zip` the template; the converter writes the game's
+  32-bit ARM code (`arm32-vita`, our own code generator: Cranelift has none for 32-bit ARM) into the program's
+  code section, signs the program as VitaSDK does and puts the game's files beside it. It can also be built
+  from source with the lifted code.
 
 ### Nintendo Switch (homebrew)
 
@@ -210,23 +213,32 @@ with SDL3 and the Vita's stub libraries; `vita-elf-create`, `vita-make-fself`, `
 `ASTX00001`, "Astérix & Obélix", extended memory) and `vita-pack-vpk` with the icon (`recomp icon --system
 vita`: the Vita takes only 8-bit palette PNGs) and `LICENSES.txt` (the program's licence, `LICENSES/Vita.txt`
 for VitaSDK's libraries and SDL3, among them pthread-embedded under the LGPL 2.1, and GeneralUser GS). With the lifted code in `generated/` (`recomp lift`) the
-game's code is compiled into the program, as in a desktop build; without it (CI) the program only says so.
-The converter makes no Vita packages: its native code comes from Cranelift, which has no 32-bit ARM back
-end, so a `.vpk` is built from source by whoever owns the game.
+game's code is compiled into the program, as in a desktop build; without it the program is the converter's
+shell, which says so when it runs with its code section empty. For the converter, `tools/build-vita --shell OUT.zip` builds the program without the lifted code: it has a
+4 MiB code section in its text segment (marked as the Switch's), and OUT.zip holds what the template takes:
+the program as the Vita's ELF (`eboot.velf`, from `vita-elf-create`), `sce_sys/param.sfo`, `sce_sys/icon0.png`
+and `LICENSES.txt`. A package (`recomp convert --system vita`, or the page) fills the code section with the
+game's code for `arm32-vita` and makes `eboot.bin` from the ELF as `vita-make-fself -s` does, byte for byte
+(`rc_convert::vita`: the module's NID and the ELF's digest from the filled ELF; uncompressed, the `.vpk` is
+deflated); the game's files go to `data/game/` in the `.vpk`, which the program reads as `app0:data/game`.
 
 ```sh
 cargo run -p rc-cli --release -- lift orig/asterix/cd-multi       # generated/asterix/
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD:/src" -w /src \
   vitasdk/vitasdk@sha256:670d6569aac2e316195372568adde3a9ce2d84aae600167321dbfab4fa7993de \
   tools/build-vita build/Asterix.vpk                      # about 12 MB; build/vita/, target/vita/
+# the converter's shell and template (without generated/):
+#   tools/build-vita --shell build/Asterix-shell-vita.zip
+#   recomp template --game asterix --system vita --shell build/Asterix-shell-vita.zip -o Asterix-vita.zip
 ```
 
 `tools/build-vita OUT.vpk release` keeps the symbols (`arm-vita-eabi-addr2line` on
 `target/vita/armv7-sony-vita-newlibeabihf/release/asterix.elf`); `RC_VITA_RUSTFLAGS` adds flags for the
 program's Rust, std included (`-C target-feature=-neon` builds it without NEON).
 
-Install the `.vpk` (VitaShell) and copy the game's files, the install as `recomp extract` makes it
-(`orig/asterix/cd-multi/`, with `cd/`), to `ux0:data/AsterixObelixRecomp/game/`. That folder,
+Install the `.vpk` (VitaShell). A package from the converter carries the game's files; for one built from
+source, copy them, the install as `recomp extract` makes it (`orig/asterix/cd-multi/`, with `cd/`), to
+`ux0:data/AsterixObelixRecomp/game/`. That folder,
 `ux0:data/AsterixObelixRecomp/`, is the user directory: the settings, the game's registry and its copy of
 `OBELIX.EPF`, `log.txt` (what the program prints) and `crash.log`. The LiveArea passes no environment:
 `env.txt` there sets the run-time options below, a `NAME=value` a line (`#` comments). The program asks for
@@ -261,6 +273,23 @@ cargo clippy --workspace --all-targets
 cargo fmt --all --check
 tools/audit.sh
 cargo test -p rc-cli -- --ignored    # tests that read the media in orig/
+```
+
+The 32-bit ARM code generator's tests (`recomp/crates/rc-emit-native/tests/arm32.rs`) run random IR programs
+as small static ARM Linux programs under `qemu-arm` (from QEMU's user mode; skipped where it is missing,
+`RC_QEMU_ARM` names another) and compare them with an interpreter of the IR; `RC_ARM32_SEEDS=600` runs more
+of them (default 24), `RC_ARM32_DUMP=DIR` writes a failing seed's functions, before and after the IR's
+clean-ups. The whole game runs on that code under `qemu-arm` too: build the shell for 32-bit ARM Linux (Rust's
+`armv7-unknown-linux-musleabihf` target, linked by `rust-lld`, no SDL) and put the `arm32-linux` code beside it:
+
+```sh
+rustup target add armv7-unknown-linux-musleabihf
+CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER=rust-lld cargo build --release -p asterix \
+  --no-default-features --target armv7-unknown-linux-musleabihf --target-dir target/arm32
+recomp lift --native arm32-linux --out OUT orig/asterix/cd-multi    # OUT/code-arm32-linux.bin
+#   DIR/asterix and DIR/data/code-arm32-linux-obelixw.exe.bin, then with the virtual clock:
+RC_HEADLESS=1 RC_CLOCK=virtual RC_FRAMES=300 RC_SCREENSHOT=a.ppm RC_SCREENSHOT_FRAME=290 \
+  qemu-arm DIR/asterix --game-dir orig/asterix/cd-multi             # the same picture as on x86-64
 ```
 
 ## The browser player

@@ -32,8 +32,9 @@ played through (by scripted input so far); a playthrough by hand and the window,
 by hand are open. Windows, Linux, macOS and Android packages and the browser are made by the converter (the
 Android app built and checked, not yet run on a device); iOS is prepared (its shell compiles) but not yet
 built or tried; the Nintendo Switch package is built and plays the first level, but has not yet run on a
-console. A PlayStation Vita program (homebrew `.vpk`) builds from source and plays the first level, but has
-not yet run on a console; the converter does not make it. See [docs/PLAN.md](docs/PLAN.md).
+console. The PlayStation Vita package (homebrew `.vpk`), with the game's code from our own 32-bit ARM code
+generator, is made by the converter and plays the first level, but has not yet run on a console. See
+[docs/PLAN.md](docs/PLAN.md).
 
 ## Keys
 
@@ -59,12 +60,11 @@ the d-pad moves, A jumps, B punches, X runs, + opens the pause menu in a level (
 elsewhere), ZR held fast forwards, ZL rewinds; the Joy-Cons and a Pro Controller rumble, and in handheld mode
 the touch screen has the on-screen controls; the picture is sharp or smooth (no OmniScale on the Switch).
 
-**On a PlayStation Vita** that runs homebrew: the converter does not make the Vita's package (it has no code
-generator for the Vita's 32-bit processor); build it from source with the lifted game code
-(`tools/build-vita`, [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)), install the `.vpk` and copy the game's files
-to `ux0:data/AsterixObelixRecomp/game/`. Settings and saves go to `ux0:data/AsterixObelixRecomp/`. The d-pad
-or the stick moves, Cross jumps, Circle punches (and chooses in menus), Square runs, Start opens the pause
-menu; the picture is sharp, every pixel a square (no OmniScale on the Vita).
+**On a PlayStation Vita** that runs homebrew (HENkaku or Enso): copy the `.vpk` to the memory card and install
+it with VitaShell; the game's code and files are inside it. Settings and saves go to
+`ux0:data/AsterixObelixRecomp/`. The d-pad or the stick moves, Cross jumps, Circle punches (and chooses in
+menus), Square runs, Start opens the pause menu; the picture is sharp, every pixel a square (no OmniScale on
+the Vita).
 
 ## Improvements over the original
 
@@ -100,8 +100,8 @@ The game logic is the original's; around it the program adds options of its own:
 - **Packages**: Windows as one program, Linux as an AppImage (with its desktop entry and AppStream
   metadata in the game's six languages), macOS as an app with its icon, Android as an app (the whole screen,
   touch controls, gamepads, the back button for the pause menu), iOS as an app (unsigned, for sideloading),
-  the Nintendo Switch as a homebrew program (`.nro`); and the browser. The PlayStation Vita as a homebrew
-  program (`.vpk`), built from source.
+  the Nintendo Switch as a homebrew program (`.nro`), the PlayStation Vita as a homebrew package (`.vpk`,
+  the game's code from our own 32-bit ARM code generator); and the browser.
 
 ## For developers
 
