@@ -68,8 +68,9 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       shells (Android, iOS, the Switch in devkitPro's container) built on every push (its checks pass here;
       the first run on GitHub is the maintainer's push)
 - [x] The pages and release workflows, sharing `templates.yml` (the desktop shells and converters, SDL3 built
-      from source on each runner); each system on or off in `platforms.json` (all on); the
-      Windows code cross-checked here (`cargo check --target x86_64-pc-windows-msvc`, without SDL)
+      from source on each runner); each system on or off in `platforms.json` (all on but the Vita); the
+      page published even when a template failed (that system off on the site; re-running the failed job
+      publishes again with it); the Windows code cross-checked here (`cargo check --target x86_64-pc-windows-msvc`, without SDL)
 
 ### M1 – Read the input
 
