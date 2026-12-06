@@ -20,6 +20,7 @@
 //! | `rc_key(scan, vk, down)`, `rc_mouse(dx, dy)`, `rc_button(b, down)`, `rc_wheel(dz)`, `rc_cursor(x, y)`, `rc_pad(buttons, x, y)`, `rc_pad_connected(on)` | input |
 //! | `rc_mix(ptr, n)` | `n` interleaved stereo f32 samples at 44.1 kHz into `ptr` |
 //! | `rc_scale() -> u32` | how the picture is enlarged: 0 smooth, 1 sharp, 2 OmniScale |
+//! | `rc_omniscale_glsl() -> ptr`, `rc_omniscale_glsl_len() -> n` | OmniScale's shader body (UTF-8) |
 //!
 //! The player's other exports (`rc_output`, `rc_finger`, `rc_touch_used`, `rc_pad_style`,
 //! `rc_rumble`, `rc_hardware_cursor`) belong to TechnoMage's options and do nothing here.
@@ -214,6 +215,18 @@ mod web {
     #[no_mangle]
     pub extern "C" fn rc_scale() -> u32 {
         rc_platform::render::scale() as u32
+    }
+
+    /// OmniScale's shader body (`platform/shaders/omniscale.glsl`, the native GPU renderer's
+    /// too), for `web/omniscale.js`: its address; [`rc_omniscale_glsl_len`] its length.
+    #[no_mangle]
+    pub extern "C" fn rc_omniscale_glsl() -> *const u8 {
+        rc_platform::OMNISCALE_GLSL.as_ptr()
+    }
+
+    #[no_mangle]
+    pub extern "C" fn rc_omniscale_glsl_len() -> usize {
+        rc_platform::OMNISCALE_GLSL.len()
     }
 
     // TechnoMage's options the player still calls: nothing to do here.

@@ -513,7 +513,7 @@ async function start() {
         // copied onto the page's canvas.
         if (scale === 2 && omni !== null) {
           if (omni === undefined) {
-            try { omni = createOmniScale(); } catch (e) { console.log(`${e}`); omni = null; }
+            try { omni = createOmniScale(player.omniscaleShader()); } catch (e) { console.log(`${e}`); omni = null; }
           }
           if (omni) {
             const dpr = window.devicePixelRatio || 1;

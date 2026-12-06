@@ -128,7 +128,7 @@ const player = await run({
   // the shots are of its picture.
   present(rgba, w, h, scale) {
     if (scale === 2 && omniSize) {
-      omni = omni || createOmniScale();
+      omni = omni || createOmniScale(player.omniscaleShader());
       omni.draw(rgba, w, h, omniSize[0], omniSize[1]);
       omniFrames += 1;
       shown(() => omni.read(), omniSize[0], omniSize[1]);
