@@ -39,6 +39,15 @@ if (!params.has('noconvert')) {
     w.postMessage({ file, extras, mode: 'web', game: 'asterix' });
   });
 }
+// cfg=a;b: the settings file in the browser's user directory before the start (scale=omniscale
+// tries the WebGL2 path).
+if (params.get('cfg')) {
+  const root = await navigator.storage.getDirectory();
+  const dir = await root.getDirectoryHandle('asterix-user', { create: true });
+  const w = await (await dir.getFileHandle('AsterixObelixRecomp.cfg', { create: true })).createWritable();
+  await w.write(params.get('cfg').split(';').join('\n') + '\n');
+  await w.close();
+}
 const rc = [...params].filter(([k]) => k.startsWith('RC_')).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const f = document.getElementById('f');
 f.src = `/play.html?game=asterix&${rc}`;
