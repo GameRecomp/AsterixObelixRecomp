@@ -70,8 +70,11 @@ mod imp {
         std::fs::remove_file(p).is_ok()
     }
 
+    /// The file copied; where the system cannot copy permissions (the Switch's SD card: std's
+    /// copy then leaves an empty file), its bytes alone.
     pub fn copy(from: &Path, to: &Path) -> bool {
         std::fs::copy(from, to).is_ok()
+            || std::fs::read(from).is_ok_and(|bytes| std::fs::write(to, bytes).is_ok())
     }
 
     #[derive(Debug)]
