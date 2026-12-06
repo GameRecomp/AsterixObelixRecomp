@@ -18,7 +18,8 @@ pub const REGISTRY_FILE: &str = "registry-install.txt";
 /// and code page.
 pub const VARIANT_FILE: &str = "recomp-variant.txt";
 /// The licences every package carries beside the game's files: the program's and those of what
-/// it holds (the music's instruments, the picture's scalers). The Switch's and the Vita's
+/// it holds (the music's instruments, the picture's scalers, the Rust crates and SDL3, collected
+/// when the converter is built). The Switch's and the Vita's
 /// packages carry their system libraries' besides (`LICENSES/Switch.txt`, `LICENSES/Vita.txt`).
 pub const LICENSES_FILE: &str = "LICENSES.txt";
 pub const LICENSES: &str = concat!(
@@ -38,6 +39,8 @@ pub const LICENSES: &str = concat!(
     include_str!("../../../../LICENSES/MMPX.txt"),
     "\n\nCRT-Lottes\n----------\n\n",
     include_str!("../../../../LICENSES/CRT-Lottes.txt"),
+    "\n\n",
+    include_str!(concat!(env!("OUT_DIR"), "/crate_licences.txt")),
 );
 
 pub struct Install {

@@ -173,4 +173,7 @@ holders.
 - The Switch program holds devkitPro's system libraries and SDL3's Switch backend
   ([LICENSES/Switch.txt](LICENSES/Switch.txt)), the Vita program VitaSDK's libraries and SDL3
   ([LICENSES/Vita.txt](LICENSES/Vita.txt)).
-- Every package carries `LICENSES.txt` with these licences beside the game's files (the converter writes it).
+- **SDL3** and the Rust crates the program is made of, RustySynth among them
+  ([LICENSES/rustysynth.txt](LICENSES/rustysynth.txt), whose crate carries none): every package carries
+  `LICENSES.txt` beside the game's files with all these licences (the converter writes it; it collects the
+  crates' licences when it is built).

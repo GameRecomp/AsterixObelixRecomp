@@ -915,6 +915,7 @@ dependencies = [
  "rc-pe",
  "rc-unpack",
  "rc-x86",
+ "serde_json",
  "sha2",
 ]
 
