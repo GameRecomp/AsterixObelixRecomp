@@ -113,6 +113,12 @@ jobs:
 
   ios:
     runs-on: macos-latest
+    env:
+      # One minimum iOS for Rust and for SDL3 (its CMake build reads MACOSX_DEPLOYMENT_TARGET for
+      # iOS too), the IPA's MinimumOSVersion: else SDL3 is built for the SDK's newest and the link
+      # with Rust's older minimum misses symbols (___chkstk_darwin).
+      IPHONEOS_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
