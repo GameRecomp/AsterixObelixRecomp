@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: MIT
 //! The window and what draws it, chosen when it opens, the first that can be had:
 //!
-//! 1. SDL's GPU renderer with Vulkan or Metal (`gpu`): OmniScale's shader as a render state.
+//! 1. SDL's GPU renderer with Vulkan or Metal (`gpu`): the scalers' shaders as render states,
+//!    their passes drawn into render targets.
 //! 2. OpenGL (desktop 3.3 core, or ES 3.0 on Android, iOS and the like), drawn here: SDL's own
 //!    OpenGL renderer takes no shaders of its own, so this draws the picture itself, through
-//!    OmniScale's shader (`shaders/omniscale.glsl`, GLSL as it is) or a plain one.
+//!    the scalers' shaders (`shaders/`, GLSL as it is; passes into framebuffers) or a plain one.
 //! 3. SDL's usual renderer (Direct3D 11, the PlayStation Vita's GXM, the software renderer, …):
-//!    OmniScale on the CPU.
+//!    the scalers on the CPU.
+//!
+//! How each scaler goes from the picture to the window, the same on every path: `chain`.
 //!
 //! `RC_RENDERER=gpu|gl|sdl` starts the search there (`sdl`: SDL's usual renderer, chosen by
 //! `SDL_RENDER_DRIVER`); `gles` is `gl` with OpenGL ES 3.0, as on phones.
 
+use crate::chain::{self, Last, Shader};
 use crate::gpu;
+use crate::render::Scale;
 
 /// Android, iOS and the Switch: the window is the whole screen, always.
 pub const MOBILE: bool = cfg!(any(
@@ -22,6 +27,10 @@ pub const MOBILE: bool = cfg!(any(
 use glow::HasContext;
 use sdl3::pixels::PixelFormat;
 use sdl3::render::{FRect, ScaleMode, Texture, TextureCreator, WindowCanvas};
+use sdl3::sys::render::{
+    SDL_RenderTexture, SDL_SetRenderTarget, SDL_SetTextureScaleMode, SDL_Texture,
+};
+use sdl3::sys::surface::SDL_ScaleMode;
 use sdl3::video::{GLContext, GLProfile, Window, WindowContext};
 use sdl3::VideoSubsystem;
 
@@ -32,8 +41,9 @@ pub enum Draw {
     Smooth,
     /// Every pixel a block (nearest; also a picture already at its size).
     Sharp,
-    /// By OmniScale's shader ([`Screen::omniscale`] says whether there is one).
-    OmniScale,
+    /// By a scaler's shaders (`chain::plan`; [`Screen::shades`] says whether they run here),
+    /// the picture its own pixels.
+    Shaded(Scale),
 }
 
 /// The pictures over the game's: each its own texture.
@@ -44,6 +54,10 @@ pub enum Over {
     /// The on-screen controls, over the whole window.
     Touch = 1,
 }
+
+/// A frame made ready to draw ([`Screen::prepare`]): its pixels (RGBA), their size, their place
+/// and how they are drawn.
+pub type Prepared = (Vec<u8>, u32, u32, FRect, Draw);
 
 pub enum Screen {
     Renderer(RendererScreen),
@@ -59,6 +73,16 @@ impl Screen {
         // renderer nor OpenGL there.
         let start = std::env::var("RC_RENDERER")
             .unwrap_or_else(|_| if cfg!(target_os = "vita") { "sdl" } else { "" }.into());
+        Screen::open_from(video, title, size, &start)
+    }
+
+    /// [`Screen::open`] with the search starting at `start` (as `RC_RENDERER`).
+    pub fn open_from(
+        video: &VideoSubsystem,
+        title: &str,
+        size: (u32, u32),
+        start: &str,
+    ) -> Result<Screen, String> {
         let build = |opengl: bool| {
             let mut b = video.window(title, size.0, size.1);
             b.position_centered().resizable().high_pixel_density();
@@ -73,9 +97,9 @@ impl Screen {
             }
             b.build().map_err(|x| x.to_string())
         };
-        if !matches!(start.as_str(), "gl" | "gles" | "sdl") && gpu::available() {
-            let (canvas, omniscale) = gpu::canvas(build(false)?);
-            return Ok(Screen::Renderer(RendererScreen::new(canvas, omniscale)));
+        if !matches!(start, "gl" | "gles" | "sdl") && gpu::available() {
+            let (canvas, shaders) = gpu::canvas(build(false)?);
+            return Ok(Screen::Renderer(RendererScreen::new(canvas, shaders)));
         }
         if start != "sdl" {
             let es = start == "gles"
@@ -96,7 +120,7 @@ impl Screen {
             match GlScreen::new(video, window, es) {
                 Ok(s) => return Ok(Screen::Gl(Box::new(s))),
                 Err((window, why)) => {
-                    eprintln!("SDL: no OpenGL ({why}): SDL's renderer, OmniScale on the CPU");
+                    eprintln!("SDL: no OpenGL ({why}): SDL's renderer, the scalers on the CPU");
                     return Ok(Screen::Renderer(RendererScreen::new(
                         window.into_canvas(),
                         None,
@@ -132,11 +156,67 @@ impl Screen {
         }
     }
 
-    /// Whether OmniScale's shader runs here ([`Draw::OmniScale`]); else it is the CPU's.
-    pub fn omniscale(&self) -> bool {
-        match self {
-            Screen::Renderer(s) => s.omniscale.is_some(),
-            Screen::Gl(s) => s.omniscale.is_some(),
+    /// Whether `scale`'s shaders run here ([`Draw::Shaded`]); else it is the CPU's.
+    pub fn shades(&self, scale: Scale) -> bool {
+        let all = chain::shaders(scale);
+        !all.is_empty()
+            && all.iter().all(|&shader| match self {
+                Screen::Renderer(s) => s.shaders.as_ref().is_some_and(|x| x.has(shader)),
+                Screen::Gl(s) => s.programs[shader as usize].is_some(),
+            })
+    }
+
+    /// A frame (RGBA, `fw × fh`) made ready for [`Screen::draw`] by `scale`: the pixels, their
+    /// size, their place (output pixels) and how they are drawn. Smooth and sharp: the frame
+    /// letterboxed. The pixel art scalers (`chain`): where their shaders run they are given the
+    /// game's picture (a frame of doubled pixels halved), drawn into the largest place of its
+    /// proportions in whole pixels, centred; else the picture is scaled here, on the CPU.
+    pub fn prepare(&self, scale: Scale, rgba: Vec<u8>, (fw, fh): (u32, u32)) -> Prepared {
+        let output = self.output_size();
+        let (ow, oh) = output;
+        let centred = |(dw, dh): (u32, u32)| {
+            FRect::new(
+                (ow.saturating_sub(dw) / 2) as f32,
+                (oh.saturating_sub(dh) / 2) as f32,
+                dw as f32,
+                dh as f32,
+            )
+        };
+        let fit = |w: u32, h: u32| {
+            let (dw, dh) = crate::omniscale::fit(w as usize, h as usize, output);
+            (dw as u32, dh as u32)
+        };
+        if chain::shaders(scale).is_empty() {
+            let (x, y, w, h) = crate::letterbox(fw, fh, ow, oh);
+            let how = if scale == Scale::Smooth {
+                Draw::Smooth
+            } else {
+                Draw::Sharp
+            };
+            (rgba, fw, fh, FRect::new(x, y, w, h), how)
+        } else if self.shades(scale) {
+            let (pic, w, h) = crate::omniscale::picture(rgba, fw, fh);
+            (pic, w, h, centred(fit(w, h)), Draw::Shaded(scale))
+        } else if scale == Scale::OmniScale {
+            // Drawn at the window's size, pixel for pixel (with no room to enlarge, the frame
+            // itself shown smaller).
+            let (px, w, h) = crate::omniscale::frame(&rgba, fw, fh, output);
+            let place = if w <= ow && h <= oh {
+                (w, h)
+            } else {
+                fit(w, h)
+            };
+            (px, w, h, centred(place), Draw::Sharp)
+        } else {
+            let (pic, pw, ph) = crate::omniscale::picture(rgba, fw, fh);
+            let place = fit(pw, ph);
+            match chain::cpu(scale, &pic, (pw, ph), place) {
+                // Enlarged linearly into its place.
+                Some((px, w, h, true)) => (px, w, h, centred(place), Draw::Smooth),
+                // At its place's size.
+                Some((px, w, h, false)) => (px, w, h, centred((w, h)), Draw::Sharp),
+                None => (pic, pw, ph, centred(place), Draw::Smooth),
+            }
         }
     }
 
@@ -181,13 +261,32 @@ impl Screen {
 
     /// The picture drawn, into a BMP file.
     pub fn save(&self, path: &str) -> Result<(), String> {
+        let (mut px, w, h) = self.read()?;
+        sdl3::surface::Surface::from_data(&mut px, w, h, w * 4, PixelFormat::RGBA32)
+            .and_then(|s| s.save_bmp(path))
+            .map_err(|x| x.to_string())
+    }
+
+    /// The picture drawn: its pixels (RGBA, the top row first) and size.
+    pub fn read(&self) -> Result<(Vec<u8>, u32, u32), String> {
         match self {
-            Screen::Renderer(s) => s
-                .canvas
-                .read_pixels(None)
-                .and_then(|p| p.save_bmp(path))
-                .map_err(|x| x.to_string()),
-            Screen::Gl(s) => s.save(path),
+            Screen::Renderer(s) => {
+                let surface = s
+                    .canvas
+                    .read_pixels(None)
+                    .and_then(|p| p.convert_format(PixelFormat::RGBA32))
+                    .map_err(|x| x.to_string())?;
+                let (w, h, pitch) = (surface.width(), surface.height(), surface.pitch());
+                let px = surface.with_lock(|b| {
+                    b.chunks(pitch as usize)
+                        .take(h as usize)
+                        .flat_map(|row| &row[..w as usize * 4])
+                        .copied()
+                        .collect()
+                });
+                Ok((px, w, h))
+            }
+            Screen::Gl(s) => Ok(s.read()),
         }
     }
 
@@ -204,7 +303,7 @@ impl Screen {
 /// A picture over the game's: its texture, size and content key.
 type OverTexture = (Texture<'static>, (u32, u32), u64);
 
-/// An SDL renderer: the GPU renderer (with OmniScale's shader) or SDL's usual one.
+/// An SDL renderer: the GPU renderer (with the scalers' shaders) or SDL's usual one.
 pub struct RendererScreen {
     canvas: WindowCanvas,
     // One for the program's life (a texture borrows its creator).
@@ -212,19 +311,39 @@ pub struct RendererScreen {
     texture: Option<(Texture<'static>, (u32, u32))>,
     /// The pictures over the game's ([`Screen::draw_over`]): texture, size and content key.
     over: [Option<OverTexture>; 2],
-    omniscale: Option<gpu::OmniScale>,
+    shaders: Option<gpu::Shaders>,
+    /// The render targets of a scaler's passes, one a pass, each with its size.
+    targets: Vec<(Texture<'static>, (u32, u32))>,
 }
 
 impl RendererScreen {
-    fn new(canvas: WindowCanvas, omniscale: Option<gpu::OmniScale>) -> Self {
+    fn new(canvas: WindowCanvas, shaders: Option<gpu::Shaders>) -> Self {
         let creator = Box::leak(Box::new(canvas.texture_creator()));
         RendererScreen {
             canvas,
             creator,
             texture: None,
             over: [None, None],
-            omniscale,
+            shaders,
+            targets: Vec::new(),
         }
+    }
+
+    /// Pass `i`'s render target, of `size` (made again when its size changes).
+    fn target(&mut self, i: usize, size: (u32, u32)) -> Result<*mut SDL_Texture, String> {
+        if self.targets.get(i).is_none_or(|t| t.1 != size) {
+            let mut t = self
+                .creator
+                .create_texture_target(PixelFormat::RGBA32, size.0, size.1)
+                .map_err(|x| x.to_string())?;
+            t.set_blend_mode(sdl3::render::BlendMode::None);
+            if i < self.targets.len() {
+                self.targets[i] = (t, size);
+            } else {
+                self.targets.push((t, size));
+            }
+        }
+        Ok(self.targets[i].0.raw())
     }
 
     fn draw(
@@ -251,11 +370,54 @@ impl RendererScreen {
         });
         t.update(None, pixels, size.0 as usize * 4)
             .map_err(|x| e(&x))?;
+        let picture = t.raw();
+        let place = (dst.w.round() as u32, dst.h.round() as u32);
+        let plan = match how {
+            Draw::Shaded(scale) if self.shaders.is_some() => chain::plan(scale, size, place),
+            _ => None,
+        };
+        let Some(plan) = plan else {
+            self.canvas.set_draw_color((bars[0], bars[1], bars[2]));
+            self.canvas.clear();
+            let t = &self.texture.as_ref().expect("texture").0;
+            return self.canvas.copy(t, None, dst).map_err(|x| e(&x));
+        };
+        // The passes, each into its render target.
+        let mut src = picture;
+        for (i, pass) in plan.passes.iter().enumerate() {
+            let target = self.target(i, pass.size)?;
+            let shaders = self.shaders.as_ref().expect("shaders");
+            let size = (pass.size.0 as f32, pass.size.1 as f32);
+            // SAFETY: `target` is a render target of this renderer, alive in `targets`.
+            unsafe { SDL_SetRenderTarget(self.canvas.raw(), target) };
+            // SAFETY: `src` is the picture's texture or the last pass's target, alive in `self`.
+            let r = unsafe { shaders.draw(&mut self.canvas, pass.shader, src, None, size) };
+            // SAFETY: back to the window.
+            unsafe { SDL_SetRenderTarget(self.canvas.raw(), std::ptr::null_mut()) };
+            r?;
+            src = target;
+        }
         self.canvas.set_draw_color((bars[0], bars[1], bars[2]));
         self.canvas.clear();
-        match (&self.omniscale, how) {
-            (Some(o), Draw::OmniScale) => o.copy(&mut self.canvas, t, dst),
-            _ => self.canvas.copy(t, None, dst).map_err(|x| e(&x)),
+        match plan.last {
+            Last::Linear => {
+                let dst = dst.to_ll();
+                // SAFETY: `src` is the picture's texture or a render target, alive in `self`.
+                let ok = unsafe {
+                    SDL_SetTextureScaleMode(src, SDL_ScaleMode::LINEAR)
+                        && SDL_RenderTexture(self.canvas.raw(), src, std::ptr::null(), &dst)
+                };
+                if ok {
+                    Ok(())
+                } else {
+                    Err(sdl3::get_error().to_string())
+                }
+            }
+            Last::Shader(shader) => {
+                let shaders = self.shaders.as_ref().expect("shaders");
+                // SAFETY: `src` is the picture's texture or a render target, alive in `self`.
+                unsafe { shaders.draw(&mut self.canvas, shader, src, Some(dst), (dst.w, dst.h)) }
+            }
         }
     }
 }
@@ -304,22 +466,28 @@ pub struct GlScreen {
     /// The pictures over the game's ([`Screen::draw_over`]), each its size and content key.
     over: [(glow::Texture, (u32, u32), u64); 2],
     plain: Program,
-    omniscale: Option<Program>,
+    /// The scalers' shaders (`Shader::ALL`'s order), those that compiled.
+    programs: Vec<Option<Program>>,
+    /// The framebuffers of a scaler's passes, one a pass: framebuffer, its texture, its size.
+    targets: Vec<(glow::Framebuffer, glow::Texture, (u32, u32))>,
 }
 
 struct Program {
     program: glow::Program,
     image: Option<glow::UniformLocation>,
     output: Option<glow::UniformLocation>,
+    flip: Option<glow::UniformLocation>,
 }
 
 /// The quad covering the viewport, from the vertex numbers (no buffers); `v_uv` the
-/// texture's coordinate, its top row at the top.
+/// texture's coordinate: drawn into the window (`flip`) its top row at the top, into a
+/// framebuffer its top row at the framebuffer's first, as the pictures uploaded have theirs.
 const VERTEX: &str = "
+uniform float flip;
 out vec2 v_uv;
 void main() {
   vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
-  v_uv = vec2(corner.x, 1.0 - corner.y);
+  v_uv = vec2(corner.x, flip > 0.5 ? 1.0 - corner.y : corner.y);
   gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }
 ";
@@ -331,19 +499,13 @@ out vec4 o_color;
 void main() { o_color = texture(image, v_uv); }
 ";
 
-const OMNISCALE_HEAD: &str = "
+/// A scaler's shader: this, its body (`Shader::body`), then a main calling its function.
+const SHADER_HEAD: &str = "
 in vec2 v_uv;
 uniform sampler2D image;
 uniform vec2 output_resolution;
 out vec4 o_color;
 #define IMAGE image
-";
-
-const OMNISCALE_MAIN: &str = "
-void main() {
-  vec2 input_resolution = vec2(textureSize(image, 0));
-  o_color = pow(scale(v_uv, input_resolution, output_resolution), vec4(1.0 / GAMMA));
-}
 ";
 
 impl GlScreen {
@@ -381,10 +543,21 @@ impl GlScreen {
             Ok(p) => p,
             Err(x) => return Err((window, x)),
         };
-        let fragment = format!("{OMNISCALE_HEAD}{}{OMNISCALE_MAIN}", crate::OMNISCALE_GLSL);
-        let omniscale = program(&gl, head, &fragment)
-            .map_err(|x| eprintln!("SDL: OpenGL without OmniScale's shader ({x}): on the CPU"))
-            .ok();
+        let programs: Vec<Option<Program>> = Shader::ALL
+            .into_iter()
+            .map(|shader| {
+                let fragment = format!(
+                    "{SHADER_HEAD}{}\nvoid main() {{ o_color = {}(v_uv, output_resolution); }}\n",
+                    shader.body(),
+                    shader.function()
+                );
+                program(&gl, head, &fragment)
+                    .map_err(|x| {
+                        eprintln!("SDL: OpenGL without the {} shader ({x})", shader.name())
+                    })
+                    .ok()
+            })
+            .collect();
         // SAFETY: the context is current; the objects are made for it.
         let made = unsafe {
             (
@@ -405,8 +578,8 @@ impl GlScreen {
             if es { " ES" } else { "" },
             version.major,
             version.minor,
-            if omniscale.is_some() {
-                ", OmniScale on the GPU"
+            if programs.iter().all(Option::is_some) {
+                ", the scalers on the GPU"
             } else {
                 ""
             }
@@ -420,75 +593,172 @@ impl GlScreen {
             size: (0, 0),
             over,
             plain,
-            omniscale,
+            programs,
+            targets: Vec::new(),
         })
     }
 
-    fn draw(&mut self, pixels: &[u8], (w, h): (u32, u32), dst: FRect, how: Draw, bars: [u8; 3]) {
+    /// Pass `i`'s framebuffer and its texture, of `size` (made again when its size changes).
+    fn target(&mut self, i: usize, size: (u32, u32)) -> (glow::Framebuffer, glow::Texture) {
         let gl = &self.gl;
+        if let Some(&(fb, t, s)) = self.targets.get(i) {
+            if s == size {
+                return (fb, t);
+            }
+        }
+        // SAFETY: the context is current; the objects are made for it (the old ones deleted).
+        unsafe {
+            if let Some(&(fb, t, _)) = self.targets.get(i) {
+                gl.delete_framebuffer(fb);
+                gl.delete_texture(t);
+            }
+            let t = gl.create_texture().expect("texture");
+            gl.bind_texture(glow::TEXTURE_2D, Some(t));
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                size.0 as i32,
+                size.1 as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(None),
+            );
+            for p in [glow::TEXTURE_WRAP_S, glow::TEXTURE_WRAP_T] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, p, glow::CLAMP_TO_EDGE as i32);
+            }
+            let fb = gl.create_framebuffer().expect("framebuffer");
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fb));
+            gl.framebuffer_texture_2d(
+                glow::FRAMEBUFFER,
+                glow::COLOR_ATTACHMENT0,
+                glow::TEXTURE_2D,
+                Some(t),
+                0,
+            );
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            let made = (fb, t, size);
+            if i < self.targets.len() {
+                self.targets[i] = made;
+            } else {
+                self.targets.push(made);
+            }
+            (fb, t)
+        }
+    }
+
+    /// `program` drawn from `texture` (filtered by `filter`) into the viewport set, of `output`
+    /// pixels; `flip` for the window.
+    fn run(
+        &self,
+        program: &Program,
+        texture: glow::Texture,
+        filter: u32,
+        output: (i32, i32),
+        flip: bool,
+    ) {
+        let gl = &self.gl;
+        // SAFETY: the context is current; `texture` and `program` are its own.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(texture));
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter as i32);
+            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, filter as i32);
+            gl.use_program(Some(program.program));
+            gl.uniform_1_i32(program.image.as_ref(), 0);
+            gl.uniform_2_f32(program.output.as_ref(), output.0 as f32, output.1 as f32);
+            gl.uniform_1_f32(program.flip.as_ref(), if flip { 1.0 } else { 0.0 });
+            gl.bind_vertex_array(Some(self.vao));
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+        }
+    }
+
+    fn draw(&mut self, pixels: &[u8], (w, h): (u32, u32), dst: FRect, how: Draw, bars: [u8; 3]) {
         let (ow, oh) = self.window.size_in_pixels();
-        let program = match (&self.omniscale, how) {
-            (Some(p), Draw::OmniScale) => p,
-            _ => &self.plain,
-        };
-        let filter = if how == Draw::Smooth {
-            glow::LINEAR
-        } else {
-            glow::NEAREST
-        } as i32;
         // The place in whole pixels; GL's rows count from the bottom.
         let (x, y) = (dst.x.round() as i32, dst.y.round() as i32);
         let (dw, dh) = (dst.w.round() as i32, dst.h.round() as i32);
-        // SAFETY: the context is current on this (the window's) thread; `pixels` holds
-        // `w × h` RGBA pixels, read with an alignment of one.
+        {
+            let gl = &self.gl;
+            // SAFETY: the context is current on this (the window's) thread; `pixels` holds
+            // `w × h` RGBA pixels, read with an alignment of one.
+            unsafe {
+                gl.active_texture(glow::TEXTURE0);
+                gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
+                gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+                let data = glow::PixelUnpackData::Slice(Some(pixels));
+                if self.size != (w, h) {
+                    gl.tex_image_2d(
+                        glow::TEXTURE_2D,
+                        0,
+                        glow::RGBA8 as i32,
+                        w as i32,
+                        h as i32,
+                        0,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        data,
+                    );
+                    self.size = (w, h);
+                    for p in [glow::TEXTURE_WRAP_S, glow::TEXTURE_WRAP_T] {
+                        gl.tex_parameter_i32(glow::TEXTURE_2D, p, glow::CLAMP_TO_EDGE as i32);
+                    }
+                } else {
+                    let (w, h) = (w as i32, h as i32);
+                    gl.tex_sub_image_2d(
+                        glow::TEXTURE_2D,
+                        0,
+                        0,
+                        0,
+                        w,
+                        h,
+                        glow::RGBA,
+                        glow::UNSIGNED_BYTE,
+                        data,
+                    );
+                }
+            }
+        }
+        let plan = match how {
+            Draw::Shaded(scale) => chain::plan(scale, (w, h), (dw as u32, dh as u32)),
+            _ => None,
+        };
+        // The passes, each into its framebuffer.
+        let mut src = self.texture;
+        for (i, pass) in plan.iter().flat_map(|p| p.passes.iter().enumerate()) {
+            let (fb, texture) = self.target(i, pass.size);
+            let (pw, ph) = (pass.size.0 as i32, pass.size.1 as i32);
+            // SAFETY: the context is current; `fb` is its own.
+            unsafe {
+                self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fb));
+                self.gl.viewport(0, 0, pw, ph);
+            }
+            if let Some(p) = &self.programs[pass.shader as usize] {
+                self.run(p, src, glow::NEAREST, (pw, ph), false);
+            }
+            src = texture;
+        }
+        let gl = &self.gl;
+        // SAFETY: the context is current.
         unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
             gl.viewport(0, 0, ow as i32, oh as i32);
             let c = |v: u8| f32::from(v) / 255.0;
             gl.clear_color(c(bars[0]), c(bars[1]), c(bars[2]), 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
-            gl.active_texture(glow::TEXTURE0);
-            gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));
-            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
-            let data = glow::PixelUnpackData::Slice(Some(pixels));
-            if self.size != (w, h) {
-                gl.tex_image_2d(
-                    glow::TEXTURE_2D,
-                    0,
-                    glow::RGBA8 as i32,
-                    w as i32,
-                    h as i32,
-                    0,
-                    glow::RGBA,
-                    glow::UNSIGNED_BYTE,
-                    data,
-                );
-                self.size = (w, h);
-                for p in [glow::TEXTURE_WRAP_S, glow::TEXTURE_WRAP_T] {
-                    gl.tex_parameter_i32(glow::TEXTURE_2D, p, glow::CLAMP_TO_EDGE as i32);
-                }
-            } else {
-                let (w, h) = (w as i32, h as i32);
-                gl.tex_sub_image_2d(
-                    glow::TEXTURE_2D,
-                    0,
-                    0,
-                    0,
-                    w,
-                    h,
-                    glow::RGBA,
-                    glow::UNSIGNED_BYTE,
-                    data,
-                );
-            }
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MIN_FILTER, filter);
-            gl.tex_parameter_i32(glow::TEXTURE_2D, glow::TEXTURE_MAG_FILTER, filter);
             gl.viewport(x, oh as i32 - y - dh, dw, dh);
-            gl.use_program(Some(program.program));
-            gl.uniform_1_i32(program.image.as_ref(), 0);
-            gl.uniform_2_f32(program.output.as_ref(), dw as f32, dh as f32);
-            gl.bind_vertex_array(Some(self.vao));
-            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
         }
+        let (program, filter) = match plan.map(|p| p.last) {
+            Some(Last::Shader(shader)) => match &self.programs[shader as usize] {
+                Some(p) => (p, glow::NEAREST),
+                None => (&self.plain, glow::LINEAR),
+            },
+            Some(Last::Linear) => (&self.plain, glow::LINEAR),
+            None if how == Draw::Smooth => (&self.plain, glow::LINEAR),
+            None => (&self.plain, glow::NEAREST),
+        };
+        self.run(program, src, filter, (dw, dh), true);
     }
 
     fn draw_over(&mut self, slot: Over, pixels: &[u8], key: u64, (w, h): (u32, u32), dst: FRect) {
@@ -530,13 +800,14 @@ impl GlScreen {
             gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
             gl.use_program(Some(self.plain.program));
             gl.uniform_1_i32(self.plain.image.as_ref(), 0);
+            gl.uniform_1_f32(self.plain.flip.as_ref(), 1.0);
             gl.bind_vertex_array(Some(self.vao));
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
             gl.disable(glow::BLEND);
         }
     }
 
-    fn save(&self, path: &str) -> Result<(), String> {
+    fn read(&self) -> (Vec<u8>, u32, u32) {
         let (w, h) = self.window.size_in_pixels();
         let row = w as usize * 4;
         let mut px = vec![0u8; row * h as usize];
@@ -554,10 +825,8 @@ impl GlScreen {
             );
         }
         // GL's rows start at the bottom.
-        let mut flipped: Vec<u8> = px.chunks(row).rev().flatten().copied().collect();
-        sdl3::surface::Surface::from_data(&mut flipped, w, h, row as u32, PixelFormat::RGBA32)
-            .and_then(|s| s.save_bmp(path))
-            .map_err(|x| x.to_string())
+        let flipped = px.chunks(row).rev().flatten().copied().collect();
+        (flipped, w, h)
     }
 }
 
@@ -586,6 +855,92 @@ fn program(gl: &glow::Context, head: &str, fragment: &str) -> Result<Program, St
             program,
             image: gl.get_uniform_location(program, "image"),
             output: gl.get_uniform_location(program, "output_resolution"),
+            flip: gl.get_uniform_location(program, "flip"),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The scalers on every path, for the same picture: `SDL_VIDEO_DRIVER=offscreen
+    /// RC_BENCH_PPM=frame.ppm cargo test --release -p rc-platform --features sdl-static --
+    /// --ignored scalers_on_every_path --nocapture --test-threads=1` (a screenshot,
+    /// `RC_SCREENSHOT`): each scaler drawn into a 1920 × 1080 window (`RC_BENCH_SIZE=WxH`) by SDL's GPU renderer,
+    /// OpenGL and SDL's usual renderer (the CPU's version), the time a frame takes there, and how
+    /// far the pictures are from the GPU renderer's (the largest difference of a channel and the
+    /// share of pixels more than 2 steps apart); `RC_BENCH_OUT=dir` writes them as BMP files.
+    #[test]
+    #[ignore = "needs a screenshot (RC_BENCH_PPM) and a display or SDL's offscreen driver"]
+    fn scalers_on_every_path() {
+        let path = std::env::var("RC_BENCH_PPM").expect("RC_BENCH_PPM");
+        let data = std::fs::read(path).expect("ppm");
+        let mut parts = data.splitn(4, |&b| b == b'\n');
+        let _ = parts.next();
+        let size = String::from_utf8_lossy(parts.next().expect("size")).to_string();
+        let _ = parts.next();
+        let rgb = parts.next().expect("pixels");
+        let (w, h) = size.split_once(' ').expect("w h");
+        let (fw, fh): (u32, u32) = (w.parse().unwrap(), h.trim().parse().unwrap());
+        let rgba: Vec<u8> = rgb
+            .chunks(3)
+            .flat_map(|p| [p[0], p[1], p[2], 255])
+            .collect();
+        let out = std::env::var("RC_BENCH_OUT").ok();
+        // RC_BENCH_SIZE=WxH: another window size.
+        let size = std::env::var("RC_BENCH_SIZE")
+            .ok()
+            .and_then(|v| {
+                let (w, h) = v.split_once('x')?;
+                Some((w.parse().ok()?, h.parse().ok()?))
+            })
+            .unwrap_or((1920, 1080));
+        let sdl = sdl3::init().expect("SDL");
+        let video = sdl.video().expect("video");
+        let mut first: Vec<(Scale, Vec<u8>)> = Vec::new();
+        for start in ["gpu", "gl", "sdl"] {
+            let mut screen = Screen::open_from(&video, "scalers", size, start).expect("window");
+            for &scale in crate::render::OFFERED {
+                let shaded = screen.shades(scale);
+                let n = 30;
+                let t = std::time::Instant::now();
+                for _ in 0..n {
+                    let (px, w, h, dst, how) = screen.prepare(scale, rgba.clone(), (fw, fh));
+                    screen.draw(&px, (w, h), dst, how, [0, 0, 0]).expect("draw");
+                    screen.present();
+                }
+                // The last frame read back (it waits for the GPU to finish).
+                let (px, w, h) = screen.read().expect("read");
+                let ms = t.elapsed().as_secs_f64() * 1000.0 / f64::from(n);
+                let compared = match first.iter().find(|(s, _)| *s == scale) {
+                    None => {
+                        first.push((scale, px.clone()));
+                        String::new()
+                    }
+                    Some((_, base)) => {
+                        let mut most = 0;
+                        let mut apart = 0usize;
+                        for (a, b) in px.chunks(4).zip(base.chunks(4)) {
+                            let d = (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap_or(0);
+                            most = most.max(d);
+                            apart += usize::from(d > 2);
+                        }
+                        format!(
+                            ", against the first: at most {most} steps, {:.3} % of the pixels more than 2",
+                            apart as f64 * 100.0 / (px.len() / 4) as f64
+                        )
+                    }
+                };
+                println!(
+                    "{start} {scale:?} ({}): {w}x{h}, {ms:.2} ms a frame{compared}",
+                    if shaded { "shader" } else { "CPU" }
+                );
+                if let Some(dir) = &out {
+                    let name = format!("{dir}/{start}-{scale:?}.bmp").to_lowercase();
+                    screen.save(&name).expect("save");
+                }
+            }
+        }
     }
 }

@@ -1,27 +1,29 @@
 // SPDX-License-Identifier: MIT
-//! SDL's GPU renderer where it runs with Vulkan or Metal, so that OmniScale (`scale =
-//! omniscale`) is drawn by its shader (`shaders/omniscale.glsl`, translated by `build.rs`) at
-//! the window's size: the first choice of `screen`.
+//! SDL's GPU renderer where it runs with Vulkan or Metal, so that the pixel art scalers
+//! (OmniScale, Super-xBR: `chain`) are drawn by their shaders (`shaders/`, translated by
+//! `build.rs`): each a custom render state, passes drawn into render targets, the last at the
+//! window's size. The first choice of `screen`.
 //!
 //! The renderer is told it will be given SPIR-V and MSL shaders: SDL then makes its GPU device
 //! for those (Vulkan on Windows, Linux and Android, Metal on macOS and iOS) with the settings it
 //! picks for the widest range of hardware. Where there is no such device (no Vulkan driver, a
 //! Direct3D 12 only Windows, the Switch) `screen` tries OpenGL next.
 
-use sdl3::render::{FRect, Texture, WindowCanvas};
+use crate::chain::Shader;
+use sdl3::render::{FRect, WindowCanvas};
 use sdl3::sys;
 use sdl3::video::Window;
 use std::ffi::{c_char, CStr};
 use std::ptr::null_mut;
 
-static SPIRV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/omniscale.spv"));
-static MSL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/omniscale.msl"));
-static MSL_ENTRY: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/omniscale.msl.entry"));
+/// Each shader's SPIR-V, MSL and MSL entry point (`build.rs`), in `Shader::ALL`'s order.
+static CODE: [(&[u8], &[u8], &[u8]); Shader::ALL.len()] =
+    include!(concat!(env!("OUT_DIR"), "/shaders.rs"));
 
-/// OmniScale's shader as a render state of the GPU renderer. Lives as long as the program (the
-/// renderer, and with it the device, goes when the program ends).
-pub struct OmniScale {
-    state: *mut sys::render::SDL_GPURenderState,
+/// The scalers' shaders as render states of the GPU renderer, those the device took. Live as
+/// long as the program (the renderer, and with it the device, goes when the program ends).
+pub struct Shaders {
+    states: Vec<*mut sys::render::SDL_GPURenderState>,
 }
 
 /// Whether SDL's GPU API has a device for SPIR-V or MSL here (Vulkan or Metal).
@@ -32,9 +34,9 @@ pub fn available() -> bool {
     unsafe { SDL_GPUSupportsShaderFormats(formats, std::ptr::null()) }
 }
 
-/// The window's canvas (GPU renderer when it can be had) and, on the GPU renderer, OmniScale's
-/// shader ready to draw.
-pub fn canvas(window: Window) -> (WindowCanvas, Option<OmniScale>) {
+/// The window's canvas (GPU renderer when it can be had) and, on the GPU renderer, the
+/// scalers' shaders ready to draw.
+pub fn canvas(window: Window) -> (WindowCanvas, Option<Shaders>) {
     // SAFETY: SDL is initialised and `window` is alive; the properties are SDL's own, made and
     // destroyed here, their names SDL's constants.
     let renderer = unsafe {
@@ -64,106 +66,159 @@ pub fn canvas(window: Window) -> (WindowCanvas, Option<OmniScale>) {
     };
     if renderer.is_null() {
         eprintln!(
-            "SDL: no GPU renderer ({}): OmniScale on the CPU",
+            "SDL: no GPU renderer ({}): the scalers on the CPU",
             sdl3::get_error()
         );
         return (window.into_canvas(), None);
     }
     // SAFETY: `renderer` was just made for `window`; the canvas owns it from here on.
     let canvas = unsafe { WindowCanvas::from_window_and_renderer(window, renderer) };
-    match shader(renderer) {
-        Ok((omni, driver)) => {
-            eprintln!("SDL: GPU renderer ({driver}), OmniScale on the GPU");
-            (canvas, Some(omni))
+    match shaders(renderer) {
+        Ok((shaders, driver)) => {
+            eprintln!("SDL: GPU renderer ({driver}), the scalers on the GPU");
+            (canvas, Some(shaders))
         }
         Err(e) => {
-            eprintln!("SDL: GPU renderer without OmniScale's shader ({e}): OmniScale on the CPU");
+            eprintln!("SDL: GPU renderer without the scalers' shaders ({e}): on the CPU");
             (canvas, None)
         }
     }
 }
 
-/// OmniScale's shader for the GPU renderer `renderer`, and the device's driver's name.
-fn shader(renderer: *mut sys::render::SDL_Renderer) -> Result<(OmniScale, String), String> {
+/// The scalers' shaders for the GPU renderer `renderer`, and the device's driver's name; an
+/// error if OmniScale's cannot be made (the others are left out where they fail).
+fn shaders(renderer: *mut sys::render::SDL_Renderer) -> Result<(Shaders, String), String> {
     use sys::gpu::*;
-    // SAFETY: `renderer` is a live GPU renderer; the shader's code and entry point names are
-    // static and NUL-terminated where SDL wants strings; SDL copies what it keeps.
+    // SAFETY: `renderer` is a live GPU renderer.
+    let device = unsafe { sys::render::SDL_GetGPURendererDevice(renderer) };
+    if device.is_null() {
+        return Err(sdl3::get_error().to_string());
+    }
+    // SAFETY: `device` is the renderer's; SDL returns static strings and flags.
+    let (driver, formats) = unsafe {
+        (
+            CStr::from_ptr(SDL_GetGPUDeviceDriver(device))
+                .to_string_lossy()
+                .into_owned(),
+            SDL_GetGPUShaderFormats(device),
+        )
+    };
+    let mut states = vec![null_mut(); Shader::ALL.len()];
+    for (shader, state) in Shader::ALL.into_iter().zip(&mut states) {
+        match render_state(renderer, device, formats, shader) {
+            Ok(s) => *state = s,
+            Err(e) if shader == Shader::OmniScale => return Err(format!("{driver}: {e}")),
+            Err(e) => eprintln!("SDL: {driver}: no {} shader ({e})", shader.name()),
+        }
+    }
+    Ok((Shaders { states }, driver))
+}
+
+/// `shader` as a render state of `renderer` (whose device is `device`, taking `formats`).
+fn render_state(
+    renderer: *mut sys::render::SDL_Renderer,
+    device: *mut sys::gpu::SDL_GPUDevice,
+    formats: sys::gpu::SDL_GPUShaderFormat,
+    shader: Shader,
+) -> Result<*mut sys::render::SDL_GPURenderState, String> {
+    use sys::gpu::*;
+    let (spirv, msl, msl_entry) = CODE[shader as usize];
+    let (code, entry, format) = if formats.0 & SDL_GPU_SHADERFORMAT_SPIRV.0 != 0 {
+        (spirv, c"main".as_ptr(), SDL_GPU_SHADERFORMAT_SPIRV)
+    } else if formats.0 & SDL_GPU_SHADERFORMAT_MSL.0 != 0 {
+        // Metal takes the source text (NUL-terminated) and the function's name.
+        (
+            msl,
+            msl_entry.as_ptr().cast::<c_char>(),
+            SDL_GPU_SHADERFORMAT_MSL,
+        )
+    } else {
+        return Err("neither SPIR-V nor MSL".into());
+    };
+    let info = SDL_GPUShaderCreateInfo {
+        code_size: code.len(),
+        code: code.as_ptr(),
+        entrypoint: entry,
+        format,
+        stage: SDL_GPU_SHADERSTAGE_FRAGMENT,
+        num_samplers: 1,
+        num_uniform_buffers: 1,
+        ..SDL_GPUShaderCreateInfo::default()
+    };
+    // SAFETY: `device` is live; the shader's code and entry point names are static and
+    // NUL-terminated where SDL wants strings; SDL copies what it keeps.
     unsafe {
-        let device = sys::render::SDL_GetGPURendererDevice(renderer);
-        if device.is_null() {
+        let gpu_shader = SDL_CreateGPUShader(device, &info);
+        if gpu_shader.is_null() {
             return Err(sdl3::get_error().to_string());
         }
-        let driver = CStr::from_ptr(SDL_GetGPUDeviceDriver(device))
-            .to_string_lossy()
-            .into_owned();
-        let formats = SDL_GetGPUShaderFormats(device);
-        let (code, entry, format) = if formats.0 & SDL_GPU_SHADERFORMAT_SPIRV.0 != 0 {
-            (SPIRV, c"main".as_ptr(), SDL_GPU_SHADERFORMAT_SPIRV)
-        } else if formats.0 & SDL_GPU_SHADERFORMAT_MSL.0 != 0 {
-            // Metal takes the source text (NUL-terminated) and the function's name.
-            (
-                MSL,
-                MSL_ENTRY.as_ptr().cast::<c_char>(),
-                SDL_GPU_SHADERFORMAT_MSL,
-            )
-        } else {
-            return Err(format!("{driver} takes neither SPIR-V nor MSL"));
-        };
-        let info = SDL_GPUShaderCreateInfo {
-            code_size: code.len(),
-            code: code.as_ptr(),
-            entrypoint: entry,
-            format,
-            stage: SDL_GPU_SHADERSTAGE_FRAGMENT,
-            num_samplers: 1,
-            num_uniform_buffers: 1,
-            ..SDL_GPUShaderCreateInfo::default()
-        };
-        let shader = SDL_CreateGPUShader(device, &info);
-        if shader.is_null() {
-            return Err(format!("{driver}: {}", sdl3::get_error()));
-        }
         let state_info = sys::render::SDL_GPURenderStateCreateInfo {
-            fragment_shader: shader,
+            fragment_shader: gpu_shader,
             ..sys::render::SDL_GPURenderStateCreateInfo::default()
         };
         let state = sys::render::SDL_CreateGPURenderState(renderer, &state_info);
         if state.is_null() {
             let e = sdl3::get_error().to_string();
-            SDL_ReleaseGPUShader(device, shader);
-            return Err(format!("{driver}: {e}"));
+            SDL_ReleaseGPUShader(device, gpu_shader);
+            return Err(e);
         }
-        Ok((OmniScale { state }, driver))
+        Ok(state)
     }
 }
 
-impl OmniScale {
-    /// Draw `picture` (the game's picture, its own pixels: the texture's size) into `dst` of
-    /// `canvas`, the canvas this shader was made for, by OmniScale.
-    pub fn copy(
+impl Shaders {
+    /// Whether `shader` runs here.
+    pub fn has(&self, shader: Shader) -> bool {
+        !self.states[shader as usize].is_null()
+    }
+
+    /// Draw `texture` (read texel by texel: its own pixels) into `dst` (the whole render
+    /// target when None) of `canvas`'s current render target, of `size` pixels, by `shader`.
+    ///
+    /// # Safety
+    ///
+    /// `texture` is a live texture of `canvas`'s renderer.
+    pub unsafe fn draw(
         &self,
         canvas: &mut WindowCanvas,
-        picture: &Texture,
-        dst: FRect,
+        shader: Shader,
+        texture: *mut sys::render::SDL_Texture,
+        dst: Option<FRect>,
+        size: (f32, f32),
     ) -> Result<(), String> {
+        let state = self.states[shader as usize];
+        if state.is_null() {
+            return Err(format!("no {} shader", shader.name()));
+        }
         // The shader's uniform: the size it draws at (std140: a vec2 in 16 bytes).
-        let output = [dst.w, dst.h, 0.0f32, 0.0];
-        // SAFETY: `state` belongs to `canvas`'s renderer; SDL copies the uniform's bytes; the
-        // state is set for this one copy and cleared again.
+        let output = [size.0, size.1, 0.0f32, 0.0];
+        let dst = dst.map(|d| d.to_ll());
+        // SAFETY: `state` belongs to `canvas`'s renderer, `texture` too (the caller's
+        // promise); SDL copies the uniform's bytes; the state is set for this one copy and
+        // cleared again.
         unsafe {
             use sys::render::*;
             if !SDL_SetGPURenderStateFragmentUniforms(
-                self.state,
+                state,
                 0,
                 output.as_ptr().cast(),
                 std::mem::size_of_val(&output) as u32,
-            ) || !SDL_SetGPURenderState(canvas.raw(), self.state)
+            ) || !SDL_SetGPURenderState(canvas.raw(), state)
             {
                 return Err(sdl3::get_error().to_string());
             }
-            let r = canvas.copy(picture, None, dst).map_err(|e| e.to_string());
+            let ok = SDL_RenderTexture(
+                canvas.raw(),
+                texture,
+                std::ptr::null(),
+                dst.as_ref().map_or(std::ptr::null(), |d| d as *const _),
+            );
             SDL_SetGPURenderState(canvas.raw(), null_mut());
-            r
+            if ok {
+                Ok(())
+            } else {
+                Err(sdl3::get_error().to_string())
+            }
         }
     }
 }

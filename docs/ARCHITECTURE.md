@@ -108,9 +108,11 @@ A thin Rust API between the HLE layer and the host; nothing above it names SDL t
 - **`sdl_app`** (feature `sdl`): the SDL3 window. The guest runs on its own thread; the main thread runs SDL's event
   loop, uploads each new frame into a streaming texture and draws it letterboxed with its proportions kept.
   What draws the window (`screen`) is chosen as it opens: SDL's GPU renderer where it runs with Vulkan or
-  Metal (`gpu`; OmniScale's shader, `shaders/omniscale.glsl` translated by `build.rs` with naga, a custom
-  render state there), else OpenGL 3.3 or ES 3.0 drawn by `screen` itself (the shader's GLSL as it is), else
-  SDL's usual renderer with OmniScale on the CPU (`omniscale`).
+  Metal (`gpu`; the pixel art scalers' shaders, `shaders/*.glsl` translated by `build.rs` with naga, custom
+  render states there, a scaler's passes into render targets), else OpenGL 3.3 or ES 3.0 drawn by `screen`
+  itself (the shaders' GLSL as it is, the passes into framebuffers), else SDL's usual renderer with the
+  scalers on the CPU (`omniscale`, `superxbr`). Which passes a scaler draws at which sizes is `chain`'s,
+  the same for every path and for the browser's WebGL2 (`web/scale.js`).
   Keyboard events become scan codes and virtual keys, the mouse is mapped through the letterboxing, gamepads
   become one joystick, the mixer feeds an SDL audio stream. F11 or Alt+Enter switch to full screen.
 - Without a window (`--headless`, `RC_HEADLESS`) frames are kept for screenshots (`RC_SCREENSHOT`).

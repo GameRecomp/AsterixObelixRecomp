@@ -7,7 +7,7 @@
 //! thread, as SDL wants it) runs the event loop and shows each frame the guest hands over
 //! (`crate::submit_frame`).
 
-use crate::screen::{Draw, Over, Screen};
+use crate::screen::{Over, Screen};
 use crate::{audio, input, letterbox, pad, render, Input};
 use sdl3::audio::{AudioCallback, AudioFormat, AudioSpec, AudioStream};
 use sdl3::event::{Event, WindowEvent};
@@ -247,7 +247,15 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
     }
     let video = sdl.video().map_err(|x| e(&x))?;
     // The window and its renderer: GPU (Vulkan, Metal), OpenGL or SDL's usual (`screen`).
-    let mut screen = Screen::open(&video, app.title, (1280, 960))?;
+    // `RC_WINDOW_SIZE=WxH`: another size than 1280 × 960 (checks of the picture at a size).
+    let size = std::env::var("RC_WINDOW_SIZE")
+        .ok()
+        .and_then(|v| {
+            let (w, h) = v.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        })
+        .unwrap_or((1280, 960));
+    let mut screen = Screen::open(&video, app.title, size)?;
     set_icon(screen.window(), app);
     // It shows the frames, at the display's refresh: vsync paces the game by it.
     render::set_window_shows_frames(true);
@@ -524,43 +532,8 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         frame_size = (fw, fh);
         let output = screen.output_size();
         render::set_output_size(output.0, output.1);
-        // OmniScale: where its shader runs it is given the game's picture; else the picture is
-        // drawn at the window's size here, on the CPU.
-        let omniscale = scale == render::Scale::OmniScale;
-        let on_gpu = omniscale && screen.omniscale();
-        let (pixels, w, h) = if on_gpu {
-            crate::omniscale::picture(rgba, fw, fh)
-        } else if omniscale {
-            crate::omniscale::frame(&rgba, fw, fh, output)
-        } else {
-            (rgba, fw, fh)
-        };
         let (ow, oh) = output;
-        let dst = if omniscale {
-            // Whole pixels, centred: the CPU's picture as drawn (with no room to enlarge, the
-            // frame itself shown smaller), the shader's at the size that fits.
-            let (dw, dh) = if !on_gpu && w <= ow && h <= oh {
-                (w, h)
-            } else {
-                let (dw, dh) = crate::omniscale::fit(w as usize, h as usize, output);
-                (dw as u32, dh as u32)
-            };
-            FRect::new(
-                ((ow - dw) / 2) as f32,
-                ((oh - dh) / 2) as f32,
-                dw as f32,
-                dh as f32,
-            )
-        } else {
-            let (x, y, w, h) = letterbox(w, h, ow, oh);
-            FRect::new(x, y, w, h)
-        };
-        let how = match scale {
-            render::Scale::Smooth => Draw::Smooth,
-            render::Scale::OmniScale if on_gpu => Draw::OmniScale,
-            // Sharp, and the CPU's OmniScale (pixel for pixel).
-            _ => Draw::Sharp,
-        };
+        let (pixels, w, h, dst, how) = screen.prepare(scale, rgba, (fw, fh));
         screen.draw(&pixels, (w, h), dst, how, bars)?;
         // The on-screen controls over the whole window (in the bars beside or below the
         // picture where there are some), made again only when they change.

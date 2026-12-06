@@ -64,7 +64,7 @@ pub struct Settings {
     /// page); `None`: not chosen yet (the flags are shown, the system's language first).
     pub language: Option<String>,
     pub fullscreen: bool,
-    /// How the picture is enlarged: smooth, sharp or OmniScale.
+    /// How the picture is enlarged: smooth, sharp, OmniScale or Super-xBR.
     pub scale: Scale,
     /// The view in a level: the original's, or wider.
     pub widescreen: Widescreen,
@@ -97,6 +97,14 @@ const DEFAULT_SCALE: Scale = if cfg!(any(target_os = "horizon", target_os = "vit
 } else {
     Scale::OmniScale
 };
+
+/// The scalings' names in the settings file.
+const SCALE_NAMES: [(Scale, &str); 4] = [
+    (Scale::Smooth, "smooth"),
+    (Scale::Sharp, "sharp"),
+    (Scale::OmniScale, "omniscale"),
+    (Scale::SuperXbr, "superxbr"),
+];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -137,7 +145,8 @@ language = {}
 fullscreen = {}
 
 # How the picture is enlarged: omniscale (the pixel art redrawn at the window's size, its edges
-# smooth; the default), smooth, or sharp (every pixel a square; the default on the Switch).
+# smooth; the default), superxbr (Super-xBR: the pixel art doubled, its edges smooth, then
+# enlarged smoothly), smooth, or sharp (every pixel a square; the default on the Switch).
 scale = {}
 
 # The view in a level: window (as wide as the window), 16:9, 21:9, or off (the original's
@@ -179,11 +188,10 @@ developer = {}
 ",
         s.language.as_deref().unwrap_or("ask"),
         yes(s.fullscreen),
-        match s.scale {
-            Scale::Smooth => "smooth",
-            Scale::Sharp => "sharp",
-            Scale::OmniScale => "omniscale",
-        },
+        SCALE_NAMES
+            .iter()
+            .find(|(x, _)| *x == s.scale)
+            .map_or("smooth", |(_, name)| name),
         s.widescreen.name(),
         fps_name(s.frame_limit),
         yes(s.interpolate),
@@ -229,11 +237,12 @@ pub fn parse(text: &str) -> Settings {
             "language" => s.language = (!matches!(v.as_str(), "system" | "ask" | "")).then_some(v),
             "fullscreen" => s.fullscreen = yes,
             "scale" => {
-                s.scale = match v.as_str() {
-                    "omniscale" if rc_platform::render::OMNISCALE => Scale::OmniScale,
-                    // Where there is no OmniScale (the Vita, the Switch), its pixels are squares.
-                    "sharp" | "omniscale" => Scale::Sharp,
-                    _ => Scale::Smooth,
+                s.scale = match SCALE_NAMES.iter().find(|(_, name)| *name == v) {
+                    Some(&(x, _)) if rc_platform::render::offered(x) => x,
+                    // Where there are no pixel art scalers (the Vita, the Switch), the pixels
+                    // are squares.
+                    Some(_) => Scale::Sharp,
+                    None => Scale::Smooth,
                 }
             }
             "widescreen" => {
@@ -407,6 +416,8 @@ mod tests {
         assert_eq!(s.language.as_deref(), Some("de"));
         assert!(s.fullscreen && s.scale == Scale::Sharp);
         assert_eq!(parse("scale = OmniScale").scale, Scale::OmniScale);
+        assert_eq!(parse("scale = superxbr").scale, Scale::SuperXbr);
+        assert_eq!(parse("scale = bogus").scale, Scale::Smooth);
         assert_eq!(s.frame_limit, 0);
         assert_eq!(s.music_volume, 0.5);
         assert_eq!(s.effects_volume, 1.0);

@@ -22,7 +22,7 @@
  *         write(fd, at, bytes) -> n, size(fd), truncate(fd, size), flush(fd), close(fd),
  *         mkdir(path) -> bool, remove(path) -> bool }
  *   present(rgba, width, height, scale): a frame (the bytes are only valid during the call) and
- *     how it is to be enlarged (0 smooth, 1 sharp, 2 OmniScale: web/omniscale.js)
+ *     how it is to be enlarged (0 smooth, 1 sharp, 2 OmniScale, 3 Super-xBR: web/scale.js)
  *   presentCanvas(canvas, width, height, read): optional; a frame drawn on the GPU, on `canvas`
  *     (WebGL, to be drawn from during the call); `read()` gives its pixels (RGBA8). Without it
  *     such frames come to `present`, read back.
@@ -124,7 +124,7 @@ export async function run({ runtime, code, fs, present, presentCanvas, pointer, 
       log_js: (p, n) => log(str(p, n)),
       exit_js: waits((c) => { exit(c); return new Promise(() => {}); }),
       frame_js: waits(() => frame()),
-      // The picture's scaling (0 smooth, 1 sharp, 2 OmniScale) with each frame, as the game's
+      // The picture's scaling (0 smooth, 1 sharp, 2 and up a scaler's) with each frame, as the game's
       // options page may change it.
       present_js: (p, w, h) => present(u8().subarray(p, p + w * h * 4), w, h, ex.rc_scale ? ex.rc_scale() : 0),
       present_gl_js: (w, h) => {
@@ -225,8 +225,21 @@ export async function run({ runtime, code, fs, present, presentCanvas, pointer, 
     output: (w, h) => ex.rc_output(w, h),
     // The game's frame rate, when the settings show it (else null).
     fps: () => (ex.rc_show_fps && ex.rc_show_fps() ? ex.rc_fps() : null),
-    // OmniScale's shader body, for web/omniscale.js.
-    omniscaleShader: () => new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.rc_omniscale_glsl(), ex.rc_omniscale_glsl_len())),
+    // The pixel art scalers, for web/scale.js: shader `i`'s text, and how scaling `scale` draws a
+    // `w × h` picture into a `placeW × placeH` place ({ passes: [{ shader, w, h }], last: a
+    // shader, or null for linear }; null: not a scaler's, or a player without them).
+    scalerShader: (i) => new TextDecoder().decode(new Uint8Array(ex.memory.buffer, ex.rc_shader_glsl(i), ex.rc_shader_glsl_len(i))),
+    scalePlan: (scale, w, h, placeW, placeH) => {
+      if (!ex.rc_scale_plan) return null;
+      const at = ex.rc_scale_plan(scale, w, h, placeW, placeH);
+      if (!at) return null;
+      const n = new Uint32Array(ex.memory.buffer, at, 1)[0];
+      const v = new Uint32Array(ex.memory.buffer, at, 2 + 3 * n);
+      const passes = [];
+      for (let i = 0; i < n; i += 1) passes.push({ shader: v[1 + 3 * i], w: v[2 + 3 * i], h: v[3 + 3 * i] });
+      const last = v[1 + 3 * n];
+      return { passes, last: last === 0xffffffff ? null : last };
+    },
     /* `n` interleaved stereo samples (44.1 kHz) as a Float32Array (valid until the next call). */
     mix: (n) => {
       if (audio.n < n) { audio.buf = (ex.rc_alloc(n * 4 + 4) + 3) & ~3; audio.n = n; }

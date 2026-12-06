@@ -5,11 +5,13 @@
 // platform/src/omniscale.rs, the same algorithm on the CPU.
 //
 // The body only: whoever includes it defines IMAGE (a sampler2D expression: the picture, read
-// texel by texel) and calls scale(position in the picture 0..1, the picture's size, the size it
-// is drawn at), which returns the colour in linear light (raise it to 1 / GAMMA). Its users:
-// platform/build.rs (GLSL 450 for Vulkan's SPIR-V and Metal's MSL, through naga, for SDL's GPU
-// renderer), platform/src/screen.rs (GLSL 3.30 or ES 3.00 for OpenGL) and web/omniscale.js (GLSL ES 3.00 for WebGL2, the text from the player's
-// rc_omniscale_glsl). The language is what all take: GLSL ES 3.00, 3.30 and 4.50 alike.
+// texel by texel) and calls omniscale(position in the picture 0..1, the size it is drawn at),
+// which returns the colour to show (scale(), the same with the picture's size, returns it in
+// linear light). Its users: platform/build.rs (GLSL 450 for Vulkan's SPIR-V and Metal's MSL,
+// through naga, for SDL's GPU renderer), platform/src/screen.rs (GLSL 3.30 or ES 3.00 for
+// OpenGL) and web/scale.js (GLSL ES 3.00 for WebGL2, the text from the player's rc_shader_glsl).
+// The language is what all take: GLSL ES 3.00, 3.30 and 4.50 alike; the other scalers' shaders
+// (platform/src/shader_list.rs) are written the same way.
 
 const float GAMMA = 2.2;
 
@@ -185,4 +187,9 @@ vec4 scale(vec2 position, vec2 input_resolution, vec2 output_resolution) {
     return mix(r, w4, (dist + pixel_size / 2.0 - 0.5) / pixel_size);
   }
   return w4;
+}
+
+vec4 omniscale(vec2 position, vec2 output_resolution) {
+  vec2 input_resolution = vec2(textureSize(IMAGE, 0));
+  return pow(scale(position, input_resolution, output_resolution), vec4(1.0 / GAMMA));
 }

@@ -3,7 +3,7 @@
 //!
 //! The pause menu (Esc in a level) gets an entry in the middle, OPTIONS, which opens a page of
 //! the program's settings: the music's and the sound effects' volume, full screen, the picture
-//! smooth, sharp or by OmniScale, the wide view (`wide`), the frame rate's limit and its display,
+//! smooth, sharp, by OmniScale or Super-xBR, the wide view (`wide`), the frame rate's limit and its display,
 //! fast forward, rewind, the rumble, the on-screen controls and the developer's tools (`developer`: with them on, the
 //! level to go to, the lives and the game's debug switches); the game's own difficulty; and INFORMATION, a
 //! page of what this program is (its version, commit, build time, system and code). The page is drawn by the game's own routines in its font and works as its menus
@@ -138,6 +138,8 @@ const FULL_SCREEN: Texts = [
     "SCHERMO INTERO",
 ];
 const PICTURE: Texts = ["IMAGE", "PICTURE", "BILD", "IMAGEN", "IMAGEM", "IMMAGINE"];
+/// The scalers' names, the same in every language.
+const SUPER_XBR: &str = "SUPER-XBR";
 const SMOOTH: Texts = ["LISSE", "SMOOTH", "WEICH", "SUAVE", "SUAVE", "MORBIDA"];
 const SHARP: Texts = ["NETTE", "SHARP", "SCHARF", "NÍTIDA", "NÍTIDA", "NITIDA"];
 const FPS: Texts = [
@@ -589,13 +591,9 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
         Entry::Effects => s.effects_volume = step(s.effects_volume),
         Entry::FullScreen => s.fullscreen = !s.fullscreen,
         Entry::Picture => {
-            // Smooth, sharp, OmniScale, round in either direction (the Vita, the Switch: no
-            // OmniScale).
-            let all: &[Scale] = if rc_platform::render::OMNISCALE {
-                &[Scale::Smooth, Scale::Sharp, Scale::OmniScale]
-            } else {
-                &[Scale::Smooth, Scale::Sharp]
-            };
+            // Smooth, sharp, OmniScale, Super-xBR, round in either direction (the Vita, the
+            // Switch: smooth and sharp).
+            let all = rc_platform::render::OFFERED;
             let i = all.iter().position(|&x| x == s.scale).unwrap_or(0) as u32;
             s.scale = all[round(i, all.len() as u32) as usize];
         }
@@ -646,6 +644,7 @@ fn value(v: &Values, e: Entry, lang: usize) -> String {
             Scale::Smooth => SMOOTH[lang].to_string(),
             Scale::Sharp => SHARP[lang].to_string(),
             Scale::OmniScale => "OMNISCALE".to_string(),
+            Scale::SuperXbr => SUPER_XBR.to_string(),
         },
         Entry::Fps => match rc_platform::render::FRAME_LIMITS.get(usize::from(s.frame_limit)) {
             None => "VSYNC".to_string(),
@@ -1032,6 +1031,7 @@ mod tests {
             SWITCH_TEXTS[1],
             SWITCH_TEXTS[2],
             SWITCH_TEXTS[3],
+            [SUPER_XBR; 6],
             INFORMATION,
             VERSION,
             COMMIT,
@@ -1092,7 +1092,10 @@ mod tests {
         assert_eq!(value(&v, Entry::FullScreen, 1), "ON");
         v.settings.scale = Scale::Smooth;
         change(&mut v, Entry::Picture, -1);
+        assert_eq!(value(&v, Entry::Picture, 0), "SUPER-XBR");
+        change(&mut v, Entry::Picture, -1);
         assert_eq!(value(&v, Entry::Picture, 0), "OMNISCALE");
+        change(&mut v, Entry::Picture, 1);
         change(&mut v, Entry::Picture, 1);
         assert_eq!(value(&v, Entry::Picture, 1), "SMOOTH");
         assert_eq!(value(&v, Entry::Widescreen, 1), "WINDOW");

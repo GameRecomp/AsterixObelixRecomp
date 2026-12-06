@@ -9,7 +9,7 @@
 <meta charset="utf-8"><canvas id="c" width="640" height="480"></canvas>
 <script type="module">
 import { run } from '/player.js';
-import { createOmniScale } from '/omniscale.js';
+import { createScaler } from '/scale.js';
 const post = (path, body) => fetch(path, { method: 'POST', body });
 const log = (t) => { console.log(t); post('/log', String(t)); };
 window.onerror = (m, s, l, c, e) => log(`error: ${m} ${e && e.stack}`);
@@ -116,23 +116,24 @@ function shown(read, w, h) {
   }
   if (frames % 100 === 0) { const t = performance.now(); log(`frame ${frames}: ${(100000 / (t - tl)).toFixed(1)} frames/s`); tl = t; }
 }
-let omni = null;
-let omniFrames = 0;
-const omniSize = params.get('omni') ? params.get('omni').split('x').map(Number) : null;
+let scaler = null;
+let scaledFrames = 0;
+const scaledSize = params.get('omni') ? params.get('omni').split('x').map(Number) : null;
 const postHashes = () => hashes && post('/hashes', hashes.join('\n') + '\n');
 const player = await run({
   runtime: await (await fetch(`/repo/${params.get('runtime') || 'target/wasm32-unknown-unknown/release/asterix_web.wasm'}`)).arrayBuffer(),
   code: await (await fetch('/webgame/code.wasm')).arrayBuffer(),
   fs, env, log,
-  // omni=WxH: a frame to be scaled by OmniScale is drawn by web/omniscale.js at that size, and
-  // the shots are of its picture.
+  // omni=WxH: a frame to be scaled by a pixel art scaler (OmniScale, Super-xBR) is drawn by
+  // web/scale.js at that size, and the shots are of its picture.
   present(rgba, w, h, scale) {
-    if (scale === 2 && omniSize) {
-      omni = omni || createOmniScale(player.omniscaleShader());
-      omni.draw(rgba, w, h, omniSize[0], omniSize[1]);
-      omniFrames += 1;
-      shown(() => omni.read(), omniSize[0], omniSize[1]);
-      return;
+    if (scale >= 2 && scaledSize) {
+      scaler = scaler || createScaler(player);
+      if (scaler.draw(rgba, w, h, scaledSize[0], scaledSize[1], scale)) {
+        scaledFrames += 1;
+        shown(() => scaler.read(), scaledSize[0], scaledSize[1]);
+        return;
+      }
     }
     shown(() => rgba, w, h);
   },
@@ -150,7 +151,7 @@ const player = await run({
       pointers += 1;
     };
   })() : undefined,
-  exit: async (c) => { await postHashes(); if (player.fps() !== null) { const pic = player.fpsPicture(); log(`frame rate shown: ${Math.round(player.fps())} FPS, label ${pic ? `${pic.w}x${pic.h} in the game's font` : 'none'}`); } player.touchScreen(800, 600); { const k = player.touchKey(); const n = k ? player.touchPicture(800, 600).reduce((a, v, i) => a + ((i & 3) === 3 && v > 0 ? 1 : 0), 0) : 0; log(`on-screen controls: ${k ? `shown, ${n} pixels on an 800x600 page` : 'hidden'}`); } log(`exit ${c} after ${frames} frames (${onGpu} drawn on the GPU, ${omniFrames} by OmniScale, ${pointers} pointers), ${((performance.now() - t0) / 1000).toFixed(0)} s`); },
+  exit: async (c) => { await postHashes(); if (player.fps() !== null) { const pic = player.fpsPicture(); log(`frame rate shown: ${Math.round(player.fps())} FPS, label ${pic ? `${pic.w}x${pic.h} in the game's font` : 'none'}`); } player.touchScreen(800, 600); { const k = player.touchKey(); const n = k ? player.touchPicture(800, 600).reduce((a, v, i) => a + ((i & 3) === 3 && v > 0 ? 1 : 0), 0) : 0; log(`on-screen controls: ${k ? `shown, ${n} pixels on an 800x600 page` : 'hidden'}`); } log(`exit ${c} after ${frames} frames (${onGpu} drawn on the GPU, ${scaledFrames} by a scaler, ${pointers} pointers), ${((performance.now() - t0) / 1000).toFixed(0)} s`); },
 });
 // output=WxH: the size the page shows the picture in (native resolution follows it).
 if (params.get('output')) player.output(...params.get('output').split('x').map(Number));

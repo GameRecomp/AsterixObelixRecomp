@@ -20,8 +20,9 @@
 //! | `rc_key(scan, vk, down)`, `rc_mouse(dx, dy)`, `rc_button(b, down)`, `rc_wheel(dz)`, `rc_cursor(x, y)`, `rc_pad(buttons, x, y)`, `rc_pad_connected(on)` | input |
 //! | `rc_mix(ptr, n)` | `n` interleaved stereo f32 samples at 44.1 kHz into `ptr` |
 //! | `rc_show_fps() -> u32`, `rc_fps() -> f32` | the frame rate, and whether to show it |
-//! | `rc_scale() -> u32` | how the picture is enlarged: 0 smooth, 1 sharp, 2 OmniScale |
-//! | `rc_omniscale_glsl() -> ptr`, `rc_omniscale_glsl_len() -> n` | OmniScale's shader body (UTF-8) |
+//! | `rc_scale() -> u32` | how the picture is enlarged: 0 smooth, 1 sharp, 2 OmniScale, 3 Super-xBR |
+//! | `rc_scale_plan(scale, w, h, place_w, place_h) -> ptr` | how a scaler draws a `w × h` picture into its place (`rc_platform::chain::plan`): u32s, the passes' count, each pass's shader, width and height, then the last step's shader (`u32::MAX`: linear); null for smooth and sharp |
+//! | `rc_shader_glsl(i) -> ptr`, `rc_shader_glsl_len(i) -> n` | scaler shader `i`'s body (UTF-8), its function as `scaler_run(position, output_resolution)` |
 //!
 //! | `rc_output(w, h)` | the size the page shows the picture at |
 //!
@@ -255,11 +256,45 @@ mod web {
         rc_platform::audio::mix(out);
     }
 
-    /// How the page enlarges the picture: 0 smooth, 1 sharp, 2 OmniScale (`web/omniscale.js`,
-    /// on the GPU at the size it is shown in).
+    /// How the page enlarges the picture: 0 smooth, 1 sharp; 2 OmniScale, 3 Super-xBR
+    /// (`web/scale.js`, on the GPU at the size it is shown in, [`rc_scale_plan`]).
     #[no_mangle]
     pub extern "C" fn rc_scale() -> u32 {
         rc_platform::render::scale() as u32
+    }
+
+    /// How scaler `scale` (as [`rc_scale`]) draws a `w × h` picture into a `place_w ×
+    /// place_h` place (`rc_platform::chain::plan`), for `web/scale.js`: u32s, the passes' count,
+    /// each pass's shader ([`rc_shader_glsl`]), width and height, then the last step's shader
+    /// (`u32::MAX`: the last pass's picture enlarged linearly). Null for smooth and sharp. Valid
+    /// until the next call.
+    #[no_mangle]
+    pub extern "C" fn rc_scale_plan(
+        scale: u32,
+        w: u32,
+        h: u32,
+        place_w: u32,
+        place_h: u32,
+    ) -> *const u32 {
+        use rc_platform::chain::{plan, Last};
+        static PLAN: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+        let Some(scale) = rc_platform::render::Scale::from_index(scale) else {
+            return std::ptr::null();
+        };
+        let Some(p) = plan(scale, (w, h), (place_w, place_h)) else {
+            return std::ptr::null();
+        };
+        let mut out = PLAN.lock().unwrap_or_else(|e| e.into_inner());
+        out.clear();
+        out.push(p.passes.len() as u32);
+        for pass in &p.passes {
+            out.extend([pass.shader as u32, pass.size.0, pass.size.1]);
+        }
+        out.push(match p.last {
+            Last::Linear => u32::MAX,
+            Last::Shader(s) => s as u32,
+        });
+        out.as_ptr()
     }
 
     /// Whether the frame rate is shown (the settings' `show_fps`): 1 yes, 0 no.
@@ -274,16 +309,35 @@ mod web {
         rc_platform::fps::get()
     }
 
-    /// OmniScale's shader body (`platform/shaders/omniscale.glsl`, the native GPU renderer's
-    /// too), for `web/omniscale.js`: its address; [`rc_omniscale_glsl_len`] its length.
+    /// Scaler shader `i`'s body (`platform/shaders/`, the native renderers' too) with its
+    /// function as `scaler_run(position, output_resolution)`, for `web/scale.js`: its
+    /// address (null past the last); [`rc_shader_glsl_len`] its length.
     #[no_mangle]
-    pub extern "C" fn rc_omniscale_glsl() -> *const u8 {
-        rc_platform::OMNISCALE_GLSL.as_ptr()
+    pub extern "C" fn rc_shader_glsl(i: u32) -> *const u8 {
+        shader_text(i).map_or(std::ptr::null(), str::as_ptr)
     }
 
     #[no_mangle]
-    pub extern "C" fn rc_omniscale_glsl_len() -> usize {
-        rc_platform::OMNISCALE_GLSL.len()
+    pub extern "C" fn rc_shader_glsl_len(i: u32) -> usize {
+        shader_text(i).map_or(0, str::len)
+    }
+
+    fn shader_text(i: u32) -> Option<&'static str> {
+        use rc_platform::chain::Shader;
+        static TEXTS: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+        let texts = TEXTS.get_or_init(|| {
+            Shader::ALL
+                .iter()
+                .map(|s| {
+                    format!(
+                        "{}\nvec4 scaler_run(vec2 position, vec2 output_resolution) {{\n  return {}(position, output_resolution);\n}}\n",
+                        s.body(),
+                        s.function()
+                    )
+                })
+                .collect()
+        });
+        texts.get(i as usize).map(String::as_str)
     }
 
     /// The size the page shows the picture at (pixels): a wide view as wide as it.

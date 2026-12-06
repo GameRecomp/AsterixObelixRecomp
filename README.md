@@ -58,13 +58,13 @@ the homebrew menu (best opened over a game, holding R, which gives it the consol
 code and files are inside the `.nro`; settings and saves go to `/switch/AsterixObelixRecomp/`. The stick or
 the d-pad moves, A jumps, B punches, X runs, + opens the pause menu in a level (and skips the intro's screens
 elsewhere), ZR held fast forwards, ZL rewinds; the Joy-Cons and a Pro Controller rumble, and in handheld mode
-the touch screen has the on-screen controls; the picture is sharp or smooth (no OmniScale on the Switch).
+the touch screen has the on-screen controls; the picture is sharp or smooth (no OmniScale or Super-xBR on the Switch).
 
 **On a PlayStation Vita** that runs homebrew (HENkaku or Enso): copy the `.vpk` to the memory card and install
 it with VitaShell; the game's code and files are inside it. Settings and saves go to
 `ux0:data/AsterixObelixRecomp/`. The d-pad or the stick moves, Cross jumps, Circle punches (and chooses in
-menus), Square runs, Start opens the pause menu; the picture is sharp, every pixel a square (no OmniScale on
-the Vita).
+menus), Square runs, Start opens the pause menu; the picture is sharp, every pixel a square (no OmniScale or
+Super-xBR on the Vita).
 
 ## Improvements over the original
 
@@ -73,7 +73,9 @@ The game logic is the original's; around it the program adds options of its own:
 - **OPTIONS in the pause menu** (Esc in a level), in the game's font and language: the music's and the sound
   effects' volume, full screen, the picture by **OmniScale** (the default: the pixel art redrawn at exactly
   the window's size, its edges smooth: a shader on the GPU, Vulkan, Metal, OpenGL or WebGL2, and the same
-  algorithm on the CPU where there is none), smooth or sharp (the Switch's and the Vita's default), the frame rate's limit, the frame rate shown in the top
+  algorithm on the CPU where there is none), by **Super-xBR** (Hyllian's: the pixel art doubled, twice for a
+  large window, its edges smooth, then enlarged smoothly; on the GPU as OmniScale, on the CPU doubled once),
+  smooth or sharp (the Switch's and the Vita's default), the frame rate's limit, the frame rate shown in the top
   right corner, and the game's difficulty (easy, medium, hard; otherwise only in its Windows settings
   dialog). They are kept in `AsterixObelixRecomp.cfg` in the user directory, the difficulty in the game's
   registry.
@@ -111,7 +113,8 @@ Rules for contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 ## License
 
 [MIT](LICENSE) applies to the code in this repository. OmniScale is ported from SameBoy (Expat licence,
-[LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)); the music's SoundFont is cut from GeneralUser GS
+[LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)), Super-xBR from Hyllian's shaders in libretro's
+slang-shaders (MIT licence, [LICENSES/Super-xBR.txt](LICENSES/Super-xBR.txt)); the music's SoundFont is cut from GeneralUser GS
 ([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt)); the Switch program holds devkitPro's system libraries
 and SDL3's Switch backend ([LICENSES/Switch.txt](LICENSES/Switch.txt)), the Vita program VitaSDK's libraries and SDL3
 ([LICENSES/Vita.txt](LICENSES/Vita.txt)); each package carries the licences that apply to it. The game is the

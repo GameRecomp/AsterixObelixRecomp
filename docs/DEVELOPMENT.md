@@ -73,12 +73,17 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 `AsterixObelixRecomp.cfg` in the user directory (written with its defaults and explanations at the first
 start): `language` (`en`, `fr`, `de`, `es`, `it`, `pt`: chosen with the game's flags at the first start and kept, then
 the flags are skipped; `ask` shows them again; the OPTIONS page's LANGUAGE changes it;
-`games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`omniscale`, the default, `smooth` or
-`sharp`, the Switch's and the PlayStation Vita's default (neither has OmniScale); `omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
-`platform/shaders/omniscale.glsl`: natively on SDL's GPU renderer (Vulkan or Metal; `platform/src/gpu.rs`),
-else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`, where there is neither on the
-CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser by WebGL2
-(`web/omniscale.js`)),
+`games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`omniscale`, the default, `superxbr`,
+`smooth` or `sharp`, the Switch's and the PlayStation Vita's default (neither has OmniScale or Super-xBR);
+`omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
+`platform/shaders/omniscale.glsl`; `superxbr`: Hyllian's Super-xBR, the picture doubled by three passes
+(`platform/shaders/superxbr.glsl`; doubled twice when the window is at least three times the picture's
+size), then enlarged linearly. Both natively on SDL's GPU renderer (Vulkan or Metal; `platform/src/gpu.rs`,
+the passes into render targets), else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`
+(framebuffers), where there is neither on the CPU's threads (`platform/src/omniscale.rs`,
+`platform/src/superxbr.rs`, the same algorithms; Super-xBR doubled once there: twice takes about 40 ms a
+frame on a 16-thread laptop, once 11 ms); in the browser by WebGL2 (`web/scale.js`). The passes of each,
+the same on every path: `platform/src/chain.rs`),
 `widescreen` (`window`, the default, `16:9`, `21:9` or `off`: in a level the view wider than the original's
 320 × 200, the level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (`vsync`, the default: a frame as the display shows one, the window telling the game when it has; 30, 60,
 90, 120, 0 for no limit), `interpolate` (`yes`, the default: smooth motion, the level drawn between the game's
@@ -124,9 +129,10 @@ level: the game loads its font in levels only, so the label is shown from the fi
 | `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, `backspace`, arrows, `f1`…`f4`, `f11`, `f12`; `a-b:key` held from `a` to `b`, `a-b:key+` with the system's repeats; `fullscreen`; `a-b:ff` and `a-b:rewind` hold fast forward and rewind; `a-b:finger@x,y` a finger on the on-screen controls at (x, y) of the screen they are laid out on: 640 × 400 without a window) |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture; with `RC_SCREENSHOT_COUNT=k` the `k` frames from `n` (`file-0.ppm`, …) |
 | `RC_WINDOW_SHOT=n:file.bmp` | the window's picture as drawn (scaled, OmniScale included) from frame `n` |
+| `RC_WINDOW_SIZE=WxH` | the window's size when it opens (1280 × 960; checks of the picture at a size) |
 | `RC_TRACE=smooth` | each frame's time, logic step and camera, the game's and as drawn (smooth motion) |
 | `RC_WIDE_SPAWN=original` | the game's own spawning in a wide view (its middle then equals the original's frames: how the side drawings are checked) |
-| `RC_RENDERER=gpu\|gl\|gles\|sdl` | where the search for a renderer starts: SDL's GPU renderer (Vulkan, Metal), OpenGL 3.3 (`gles`: ES 3.0), SDL's usual renderer (`SDL_RENDER_DRIVER`; OmniScale on the CPU). The program says which it took |
+| `RC_RENDERER=gpu\|gl\|gles\|sdl` | where the search for a renderer starts: SDL's GPU renderer (Vulkan, Metal), OpenGL 3.3 (`gles`: ES 3.0), SDL's usual renderer (`SDL_RENDER_DRIVER`; the pixel art scalers on the CPU). The program says which it took |
 | `RC_PAD=1` | a gamepad is connected from the start (for `RC_INPUT`'s `pad-…` in headless runs) |
 | `RC_AUDIO_DUMP=file.wav` | headless: the mixer's output (effects and music) recorded as a WAV file |
 | `RC_LANGUAGE=de` | the language (as `--language`): `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, `sv`, … |
@@ -290,6 +296,16 @@ recomp lift --native arm32-linux --out OUT orig/asterix/cd-multi    # OUT/code-a
 #   DIR/asterix and DIR/data/code-arm32-linux-obelixw.exe.bin, then with the virtual clock:
 RC_HEADLESS=1 RC_CLOCK=virtual RC_FRAMES=300 RC_SCREENSHOT=a.ppm RC_SCREENSHOT_FRAME=290 \
   qemu-arm DIR/asterix --game-dir orig/asterix/cd-multi             # the same picture as on x86-64
+```
+
+The pixel art scalers, from a screenshot of doubled pixels (`RC_SCREENSHOT`, a level's frame): their cost
+on the CPU, and the picture each path draws compared with the GPU renderer's (SDL's offscreen driver needs
+no display; `RC_BENCH_OUT=dir` keeps the pictures, `RC_BENCH_SIZE=WxH` another window size):
+
+```sh
+RC_BENCH_PPM=frame.ppm cargo test --release -p rc-platform -- --ignored scalers_cost --nocapture
+SDL_VIDEO_DRIVER=offscreen RC_BENCH_PPM=frame.ppm cargo test --release -p rc-platform --features sdl-static \
+    -- --ignored scalers_on_every_path --nocapture --test-threads=1
 ```
 
 ## The browser player

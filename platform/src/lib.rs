@@ -14,11 +14,12 @@
 use std::sync::Condvar;
 use std::sync::{Mutex, OnceLock};
 
+pub mod chain;
 pub mod hud;
 pub mod omniscale;
 pub mod touch;
-/// OmniScale's shader source, the body both GPU versions share (`shaders/omniscale.glsl`): the
-/// browser's player hands it to `web/omniscale.js`.
+/// OmniScale's shader source, the body every GPU version shares (`shaders/omniscale.glsl`;
+/// `chain::Shader::body`).
 pub const OMNISCALE_GLSL: &str = include_str!("../shaders/omniscale.glsl");
 #[cfg(all(feature = "sdl", target_os = "android"))]
 pub mod android;
@@ -37,6 +38,7 @@ pub mod overlay;
 pub mod screen;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod sdl_app;
+pub mod superxbr;
 #[cfg(target_os = "vita")]
 pub mod vita;
 #[cfg(windows)]
@@ -443,7 +445,8 @@ pub mod render {
         SHOWN.load(Ordering::Relaxed)
     }
 
-    /// How the picture is enlarged to the window.
+    /// How the picture is enlarged to the window (the settings' `scale`; `crate::chain` says
+    /// how each is drawn).
     #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
     pub enum Scale {
         /// Smoothly (bilinear).
@@ -453,28 +456,54 @@ pub mod render {
         Sharp,
         /// OmniScale (`crate::omniscale`): pixel art redrawn at the window's size.
         OmniScale,
+        /// Super-xBR (`crate::superxbr`): doubled (twice for a large window), then linearly.
+        SuperXbr,
     }
 
     static SCALE: AtomicU8 = AtomicU8::new(0);
 
-    /// Whether this system offers OmniScale. The handhelds do not (the PlayStation Vita, the
-    /// Nintendo Switch): their picture is smooth or sharp (sharp by default), and OmniScale's
-    /// shader and CPU threads stay out of their frames.
+    /// Whether this system offers the pixel art scalers (OmniScale, Super-xBR). The handhelds
+    /// do not (the PlayStation Vita, the Nintendo Switch): their picture is smooth or sharp
+    /// (sharp by default), and the scalers' shaders and CPU threads stay out of their frames.
     pub const OMNISCALE: bool = !cfg!(any(target_os = "vita", target_os = "horizon"));
 
+    /// The scalings this system offers, in the OPTIONS page's order.
+    pub const OFFERED: &[Scale] = if OMNISCALE {
+        &[
+            Scale::Smooth,
+            Scale::Sharp,
+            Scale::OmniScale,
+            Scale::SuperXbr,
+        ]
+    } else {
+        &[Scale::Smooth, Scale::Sharp]
+    };
+
+    /// Whether this system offers `s` ([`OFFERED`]).
+    pub fn offered(s: Scale) -> bool {
+        OFFERED.contains(&s)
+    }
+
+    /// The scaling: `s` where it is offered, else sharp.
     pub fn set_scale(s: Scale) {
-        let s = match s {
-            Scale::OmniScale if !OMNISCALE => Scale::Sharp,
-            s => s,
-        };
+        let s = if offered(s) { s } else { Scale::Sharp };
         SCALE.store(s as u8, Ordering::Relaxed);
     }
 
     pub fn scale() -> Scale {
-        match SCALE.load(Ordering::Relaxed) {
-            1 => Scale::Sharp,
-            2 => Scale::OmniScale,
-            _ => Scale::Smooth,
+        Scale::from_index(u32::from(SCALE.load(Ordering::Relaxed))).unwrap_or_default()
+    }
+
+    impl Scale {
+        /// The scaling numbered `i` (`Scale::X as u32`).
+        pub fn from_index(i: u32) -> Option<Scale> {
+            Some(match i {
+                0 => Scale::Smooth,
+                1 => Scale::Sharp,
+                2 => Scale::OmniScale,
+                3 => Scale::SuperXbr,
+                _ => return None,
+            })
         }
     }
 }

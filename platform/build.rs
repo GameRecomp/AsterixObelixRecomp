@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! The OmniScale shader (`shaders/omniscale.glsl`) for SDL's GPU renderer (`src/gpu.rs`): the
-//! shared body wrapped in a fragment shader of SDL's interface, translated by naga (pure Rust)
-//! to SPIR-V for Vulkan and to MSL for Metal, into `OUT_DIR`. Direct3D 12 would want DXIL,
+//! The scalers' shaders (`src/shader_list.rs`: OmniScale, Super-xBR's passes)
+//! for SDL's GPU renderer (`src/gpu.rs`): each shared body wrapped in a fragment shader of SDL's
+//! interface, translated by naga (pure Rust) to SPIR-V for Vulkan and to MSL for Metal, into
+//! `OUT_DIR`, with `shaders.rs` there listing them for `gpu.rs`. Direct3D 12 would want DXIL,
 //! which needs Microsoft's compiler: the GPU device is asked for Vulkan or Metal only.
 //!
 //! SDL's interface (SDL_gpu.h, and its own `tri_texture` vertex shader): the colour and the
@@ -11,13 +12,22 @@
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=shaders/omniscale.glsl");
+    println!("cargo:rerun-if-changed=src/shader_list.rs");
+    for (_, file, _) in shader_list::SHADER_LIST {
+        println!("cargo:rerun-if-changed=shaders/{file}");
+    }
     #[cfg(feature = "sdl")]
     shaders::build();
 }
 
+mod shader_list {
+    #![allow(dead_code)]
+    include!("src/shader_list.rs");
+}
+
 #[cfg(feature = "sdl")]
 mod shaders {
+    use super::shader_list::SHADER_LIST;
     use naga::back::{msl, spv};
     use naga::valid::{Capabilities, ValidationFlags, Validator};
     use naga::{ResourceBinding, ShaderStage};
@@ -35,27 +45,41 @@ layout(set = 3, binding = 0) uniform Output { vec2 output_resolution; } u_output
 #define IMAGE sampler2D(u_texture, u_sampler)
 ";
 
-    const MAIN: &str = "
-void main() {
-  vec2 input_resolution = vec2(textureSize(IMAGE, 0));
-  vec4 linear = scale(v_uv, input_resolution, u_output.output_resolution);
-  o_color = pow(linear, vec4(1.0 / GAMMA)) * v_color;
-}
-";
-
     pub fn build() {
-        let body = std::fs::read_to_string("shaders/omniscale.glsl").expect("omniscale.glsl");
-        let source = format!("{HEAD}{body}{MAIN}");
+        let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
+        let mut list = String::from("[\n");
+        for (name, file, function) in SHADER_LIST {
+            translate(&out, name, file, function);
+            list += &format!(
+                "    (include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{name}.spv\")).as_slice(), \
+                 include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{name}.msl\")).as_slice(), \
+                 include_bytes!(concat!(env!(\"OUT_DIR\"), \"/{name}.msl.entry\")).as_slice()),\n"
+            );
+        }
+        list += "]\n";
+        std::fs::write(out.join("shaders.rs"), list).expect("write");
+    }
+
+    /// `shaders/file`'s `function` as SDL's fragment shader `name` (`.spv`, `.msl`, `.msl.entry`).
+    fn translate(out: &std::path::Path, name: &str, file: &str, function: &str) {
+        let body = std::fs::read_to_string(format!("shaders/{file}")).expect(file);
+        let main = format!(
+            "
+void main() {{
+  o_color = {function}(v_uv, u_output.output_resolution) * v_color;
+}}
+"
+        );
+        let source = format!("{HEAD}{body}{main}");
         let module = naga::front::glsl::Frontend::default()
             .parse(
                 &naga::front::glsl::Options::from(ShaderStage::Fragment),
                 &source,
             )
-            .unwrap_or_else(|e| panic!("omniscale.glsl: {}", e.emit_to_string(&source)));
+            .unwrap_or_else(|e| panic!("{file} ({name}): {}", e.emit_to_string(&source)));
         let info = Validator::new(ValidationFlags::all(), Capabilities::empty())
             .validate(&module)
-            .unwrap_or_else(|e| panic!("omniscale.glsl: {}", e.emit_to_string(&source)));
-        let out = PathBuf::from(std::env::var_os("OUT_DIR").expect("OUT_DIR"));
+            .unwrap_or_else(|e| panic!("{file} ({name}): {}", e.emit_to_string(&source)));
 
         let words = spv::write_vec(
             &module,
@@ -72,7 +96,7 @@ void main() {
         )
         .expect("SPIR-V");
         let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
-        std::fs::write(out.join("omniscale.spv"), bytes).expect("write");
+        std::fs::write(out.join(format!("{name}.spv")), bytes).expect("write");
 
         let mut resources = msl::EntryPointResources::default();
         resources.resources.insert(
@@ -111,7 +135,7 @@ void main() {
             .as_ref()
             .expect("MSL entry point")
             .clone();
-        std::fs::write(out.join("omniscale.msl"), format!("{text}\0")).expect("write");
-        std::fs::write(out.join("omniscale.msl.entry"), format!("{entry}\0")).expect("write");
+        std::fs::write(out.join(format!("{name}.msl")), format!("{text}\0")).expect("write");
+        std::fs::write(out.join(format!("{name}.msl.entry")), format!("{entry}\0")).expect("write");
     }
 }

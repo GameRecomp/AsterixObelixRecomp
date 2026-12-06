@@ -181,6 +181,15 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       same picture; 11 ms a frame at 1080p, 21 ms at 4K on a busy 16-thread machine, in the window's
       thread so the game does not wait)
 - [ ] OmniScale on Metal (macOS, iOS) seen running: built, not yet tried on a Mac
+- [x] Super-xBR (`scale = superxbr`; Hyllian's, MIT licence, from libretro's slang-shaders): the picture
+      doubled by its three passes (`platform/shaders/superxbr.glsl`), twice for a window at least three
+      times the picture's size, then enlarged linearly (`platform/src/chain.rs` plans the passes for every
+      path): SDL's GPU renderer (render targets), OpenGL (framebuffers), WebGL2 (`web/scale.js`) and the CPU
+      (`platform/src/superxbr.rs`, doubled once: about 11 ms a frame on a busy 16-thread laptop, twice
+      about 40). Checked on a level's frame at 1728 × 1080: Vulkan (lavapipe) and WebGL2 in headless
+      Firefox within 8 steps (0.007 % of the pixels more than 2 apart), OpenGL (VMware's SVGA3D) within 14
+      (0.2 %), the CPU's against the GPU's at the same doubling within 8 (0.06 %); not on the Switch or the
+      Vita
 - [x] The game's difficulty on the OPTIONS page (the game's variable, kept in its registry value as its dialog
       would); the frame rate shown in the window's top right corner (`show_fps`), natively over the scaled
       picture in a font of its own, in the browser by the page; the page's list scrolls once it outgrows the
@@ -464,6 +473,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | **On the Vita Start is Esc** (the pause menu); the picture sharp, no OmniScale (the OPTIONS page offers smooth and sharp) | the Vita has no keyboard; the maintainer's decision for the picture |
 | 2026-12-06 | **A gamepad's Start is Esc in a level, Enter elsewhere, on every system** (the pause menu; the intro's screens skipped), the game's opt-in (`rc_platform::pad::set_start_key`, set each frame by `frame.rs`; the HLE layer presses the key and lets the same one go), replacing the Switch's and the Vita's own rules | the game takes no gamepad button for its pause menu; Esc outside a level ends the game (on the Switch it looked like a crash) |
 | 2026-12-06 | **No OmniScale on the Switch** either (`rc_platform::render::OMNISCALE`): smooth or sharp, sharp by default | the maintainer's decision: the shader option misbehaved on the console |
+| 2026-12-06 | **Super-xBR as a fourth picture option** (not on the Switch or the Vita), libretro's three passes with its preset's settings (mode "Details", edge strength 3), the picture doubled once, or twice from three times its size, then enlarged linearly (the preset's jinc2 and deblur passes left out); one GLSL source for every path, the passes planned once (`chain`); pass 0 writes a picture of twice the size holding the texels and the centres, so each pass reads one texture (SDL's render states bind one); on the CPU doubled once | the maintainer's request; doubling twice on the CPU takes about 40 ms a frame on a 16-thread laptop |
 | 2026-12-06 | **The Vita's package carries its licences** (`LICENSES.txt` in the `.vpk`: the program's, `LICENSES/Vita.txt`, GeneralUser GS); pthread-embedded, linked statically, under the LGPL 2.1, the program's source and build script let it be linked again | the maintainer's decision; the LGPL's terms for a static link |
 | 2026-12-06 | **Vita packages from the converter, with a 32-bit ARM code generator of our own** (`rc_emit_native::arm32`, Rust, no LLVM at conversion time); the code in the program's text segment, the program signed by the converter as `vita-make-fself` does | the maintainer's decision: Cranelift has no 32-bit ARM back end; code in the program needs no executable memory at run time, and one signed program is what HENkaku loads |
 | 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |
