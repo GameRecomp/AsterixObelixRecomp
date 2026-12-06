@@ -1,18 +1,34 @@
 # SPDX-License-Identifier: MIT
 # The Linux AppImage's desktop entry, put into the template by `recomp template`, which adds
-# X-AppImage-Version.
+# X-AppImage-Version (docs/DEVELOPMENT.md, "Linux: AppStream and the desktop entry"); in the
+# game's six languages, as the AppStream metadata beside it.
 [Desktop Entry]
 Type=Application
 Version=1.5
 Name=Astérix & Obélix
 Name[de]=Asterix & Obelix
+Name[fr]=Astérix & Obélix
+Name[es]=Astérix & Obélix
+Name[it]=Asterix & Obelix
+Name[pt_BR]=Asterix & Obelix
 GenericName=Platform Game
-GenericName[de]=Jump 'n' Run
+GenericName[de]=Jump ’n’ Run
 GenericName[fr]=Jeu de plates-formes
+GenericName[es]=Juego de plataformas
+GenericName[it]=Gioco a piattaforme
+GenericName[pt_BR]=Jogo de plataforma
 Comment=The 1999 platform game, recompiled from your own copy
-Comment[de]=Das Jump 'n' Run von 1999, neu übersetzt aus deiner eigenen Kopie
+Comment[de]=Das Jump ’n’ Run von 1999, neu übersetzt aus deiner eigenen Kopie
 Comment[fr]=Le jeu de plates-formes de 1999, recompilé à partir de votre propre copie
-Keywords=Asterix;Obelix;Infogrames;platform;
+Comment[es]=El juego de plataformas de 1999, recompilado a partir de tu propia copia
+Comment[it]=Il gioco a piattaforme del 1999, ricompilato dalla tua copia
+Comment[pt_BR]=O jogo de plataforma de 1999, recompilado a partir da sua própria cópia
+Keywords=Asterix;Obelix;Infogrames;platform;jump and run;Gaul;
+Keywords[de]=Asterix;Obelix;Infogrames;Jump ’n’ Run;Plattformspiel;Gallier;
+Keywords[fr]=Astérix;Obélix;Infogrames;plates-formes;Gaulois;
+Keywords[es]=Astérix;Obélix;Infogrames;plataformas;galos;
+Keywords[it]=Asterix;Obelix;Infogrames;piattaforme;Galli;
+Keywords[pt_BR]=Asterix;Obelix;Infogrames;plataforma;gauleses;
 Exec=AppRun
 Icon=io.github.gamerecomp.asterixobelixrecomp
 Terminal=false

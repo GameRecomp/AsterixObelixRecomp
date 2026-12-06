@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: MIT -->
 <!-- The AppStream metadata of the Linux AppImage (usr/share/metainfo/), put into the template by
-     `recomp template`. The newest <release> is the workspace's version (a test in rc-cli checks it). -->
+     `recomp template` (docs/DEVELOPMENT.md, "Linux: AppStream and the desktop entry"), in the
+     game's six languages: English, German, French, Spanish, Italian, Brazilian Portuguese.
+     The newest <release> is the workspace's version (a test in rc-cli checks it). -->
 <component type="desktop-application">
   <id>io.github.gamerecomp.asterixobelixrecomp</id>
   <metadata_license>CC0-1.0</metadata_license>
@@ -9,10 +11,17 @@
 
   <name>Astérix &amp; Obélix</name>
   <name xml:lang="de">Asterix &amp; Obelix</name>
+  <name xml:lang="fr">Astérix &amp; Obélix</name>
+  <name xml:lang="es">Astérix &amp; Obélix</name>
+  <name xml:lang="it">Asterix &amp; Obelix</name>
+  <name xml:lang="pt_BR">Asterix &amp; Obelix</name>
 
   <summary>Platform game from 1999, recompiled from your own copy</summary>
-  <summary xml:lang="de">Jump 'n' Run von 1999, neu übersetzt aus deiner eigenen Kopie</summary>
+  <summary xml:lang="de">Jump ’n’ Run von 1999, neu übersetzt aus deiner eigenen Kopie</summary>
   <summary xml:lang="fr">Jeu de plates-formes de 1999, recompilé à partir de votre propre copie</summary>
+  <summary xml:lang="es">Juego de plataformas de 1999, recompilado a partir de tu propia copia</summary>
+  <summary xml:lang="it">Gioco a piattaforme del 1999, ricompilato dalla tua copia</summary>
+  <summary xml:lang="pt_BR">Jogo de plataforma de 1999, recompilado a partir da sua própria cópia</summary>
 
   <developer id="io.github.gamerecomp">
     <name>GameRecomp</name>
@@ -20,27 +29,199 @@
 
   <description>
     <p>
-      The Windows version of the side-scrolling platform game by Infogrames, recompiled to native code: no
-      emulator, no Wine. The game's files come from your own copy; the converter downloads it from archive.org
-      or takes the CD image you have.
+      Asterix and Obelix travel from their village in Gaul through Britain, Helvetia, Greece and
+      Egypt to Hispania, past Roman legionaries and pirates: 21 levels and their bonus levels,
+      alone or with a second player.
     </p>
     <p xml:lang="de">
-      Die Windows-Fassung des Jump 'n' Runs von Infogrames, neu übersetzt in nativen Code: kein Emulator, kein
-      Wine. Die Dateien des Spiels stammen aus deiner eigenen Kopie; der Konverter lädt sie von archive.org oder
-      nimmt dein CD-Abbild.
+      Asterix und Obelix reisen von ihrem Dorf in Gallien durch Britannien, Helvetien,
+      Griechenland und Ägypten nach Hispanien, vorbei an römischen Legionären und Piraten:
+      21 Level und ihre Bonuslevel, allein oder zu zweit.
     </p>
+    <p xml:lang="fr">
+      Astérix et Obélix partent de leur village gaulois pour la Bretagne, l’Helvétie, la Grèce et
+      l’Égypte, jusqu’en Hispanie, face aux légionnaires romains et aux pirates : 21 niveaux et
+      leurs niveaux bonus, seul ou à deux.
+    </p>
+    <p xml:lang="es">
+      Astérix y Obélix viajan desde su aldea de la Galia por Britania, Helvecia, Grecia y Egipto
+      hasta Hispania, entre legionarios romanos y piratas: 21 niveles y sus niveles de
+      bonificación, solo o con un segundo jugador.
+    </p>
+    <p xml:lang="it">
+      Asterix e Obelix partono dal loro villaggio in Gallia e attraversano la Britannia,
+      l’Elvezia, la Grecia e l’Egitto fino all’Hispania, tra legionari romani e pirati: 21
+      livelli e i loro livelli bonus, da soli o in due.
+    </p>
+    <p xml:lang="pt_BR">
+      Asterix e Obelix viajam de sua aldeia na Gália pela Britânia, Helvécia, Grécia e Egito até
+      a Hispânia, entre legionários romanos e piratas: 21 fases e suas fases de bônus, sozinho
+      ou com um segundo jogador.
+    </p>
+    <p>
+      This is the Windows version by Infogrames, recompiled to native code: no emulator, no Wine.
+      The game’s files come from your own copy: the converter downloads the CD image from
+      archive.org or takes the one you have. It plays in English, French, German, Spanish,
+      Italian and Brazilian Portuguese, with:
+    </p>
+    <p xml:lang="de">
+      Dies ist die Windows-Fassung von Infogrames, neu übersetzt in nativen Code: kein Emulator,
+      kein Wine. Die Dateien des Spiels stammen aus deiner eigenen Kopie: Der Konverter lädt das
+      CD-Abbild von archive.org oder nimmt deines. Gespielt wird auf Deutsch, Englisch,
+      Französisch, Spanisch, Italienisch und brasilianischem Portugiesisch, mit:
+    </p>
+    <p xml:lang="fr">
+      Il s’agit de la version Windows d’Infogrames, recompilée en code natif : ni émulateur, ni
+      Wine. Les fichiers du jeu viennent de votre propre copie : le convertisseur télécharge
+      l’image du CD depuis archive.org ou utilise la vôtre. Il se joue en français, anglais,
+      allemand, espagnol, italien et portugais du Brésil, avec :
+    </p>
+    <p xml:lang="es">
+      Es la versión para Windows de Infogrames, recompilada a código nativo: sin emulador y sin
+      Wine. Los archivos del juego proceden de tu propia copia: el conversor descarga la imagen
+      del CD de archive.org o usa la tuya. Se juega en español, inglés, francés, alemán,
+      italiano y portugués de Brasil, con:
+    </p>
+    <p xml:lang="it">
+      È la versione per Windows di Infogrames, ricompilata in codice nativo: niente emulatore,
+      niente Wine. I file del gioco provengono dalla tua copia: il convertitore scarica
+      l’immagine del CD da archive.org o usa la tua. Si gioca in italiano, inglese, francese,
+      tedesco, spagnolo e portoghese brasiliano, con:
+    </p>
+    <p xml:lang="pt_BR">
+      Esta é a versão para Windows da Infogrames, recompilada em código nativo: sem emulador e
+      sem Wine. Os arquivos do jogo vêm da sua própria cópia: o conversor baixa a imagem do CD
+      do archive.org ou usa a sua. Pode ser jogado em português do Brasil, inglês, francês,
+      alemão, espanhol e italiano, com:
+    </p>
+    <ul>
+      <li>Widescreen (16:9, 21:9 or as wide as the window): the level goes on beside the original picture</li>
+      <li xml:lang="de">Breitbild (16:9, 21:9 oder so breit wie das Fenster): Das Level geht neben dem Originalbild weiter</li>
+      <li xml:lang="fr">L’écran large (16:9, 21:9 ou aussi large que la fenêtre) : le niveau continue de part et d’autre de l’image d’origine</li>
+      <li xml:lang="es">Pantalla panorámica (16:9, 21:9 o tan ancha como la ventana): el nivel sigue a ambos lados de la imagen original</li>
+      <li xml:lang="it">Widescreen (16:9, 21:9 o largo quanto la finestra): il livello prosegue ai lati dell’immagine originale</li>
+      <li xml:lang="pt_BR">Tela panorâmica (16:9, 21:9 ou tão larga quanto a janela): a fase continua ao lado da imagem original</li>
+      <li>The picture smooth, sharp or redrawn by OmniScale at any size</li>
+      <li xml:lang="de">Das Bild weich, scharf oder von OmniScale in jeder Größe neu gezeichnet</li>
+      <li xml:lang="fr">L’image lissée, nette ou redessinée par OmniScale à toute taille</li>
+      <li xml:lang="es">La imagen suavizada, nítida o redibujada por OmniScale a cualquier tamaño</li>
+      <li xml:lang="it">L’immagine morbida, nitida o ridisegnata da OmniScale a qualsiasi dimensione</li>
+      <li xml:lang="pt_BR">A imagem suave, nítida ou redesenhada pelo OmniScale em qualquer tamanho</li>
+      <li>Gamepads with rumble, and on-screen controls for touch screens</li>
+      <li xml:lang="de">Gamepads mit Vibration und Bildschirmsteuerung für Touchscreens</li>
+      <li xml:lang="fr">Les manettes avec vibrations, et des commandes à l’écran pour les écrans tactiles</li>
+      <li xml:lang="es">Mandos con vibración y controles en pantalla para pantallas táctiles</li>
+      <li xml:lang="it">Gamepad con vibrazione e comandi sullo schermo per gli schermi tattili</li>
+      <li xml:lang="pt_BR">Controles com vibração e comandos na tela para telas sensíveis ao toque</li>
+      <li>Fast forward and rewind</li>
+      <li xml:lang="de">Schnelllauf und Zurückspulen</li>
+      <li xml:lang="fr">L’avance rapide et le retour arrière</li>
+      <li xml:lang="es">Avance rápido y rebobinado</li>
+      <li xml:lang="it">Avanti veloce e riavvolgimento</li>
+      <li xml:lang="pt_BR">Avanço rápido e retrocesso</li>
+      <li>The music played by a SoundFont synthesizer, its volume and the sound effects’ apart</li>
+      <li xml:lang="de">Die Musik von einem SoundFont-Synthesizer gespielt, ihre Lautstärke und die der Geräusche getrennt</li>
+      <li xml:lang="fr">La musique jouée par un synthétiseur SoundFont, son volume et celui des bruitages séparés</li>
+      <li xml:lang="es">La música tocada por un sintetizador SoundFont, su volumen y el de los efectos por separado</li>
+      <li xml:lang="it">La musica suonata da un sintetizzatore SoundFont, il suo volume e quello degli effetti separati</li>
+      <li xml:lang="pt_BR">A música tocada por um sintetizador SoundFont, seu volume e o dos efeitos separados</li>
+      <li>Options in the game’s own pause menu, a frame rate limit, and the game’s own debug menu for developers</li>
+      <li xml:lang="de">Optionen im Pausenmenü des Spiels, eine Begrenzung der Bildrate und das eigene Debug-Menü des Spiels für Entwickler</li>
+      <li xml:lang="fr">Des options dans le menu de pause du jeu, une limite d’images par seconde et le menu de débogage du jeu pour les développeurs</li>
+      <li xml:lang="es">Opciones en el menú de pausa del juego, un límite de fotogramas por segundo y el menú de depuración del propio juego para desarrolladores</li>
+      <li xml:lang="it">Opzioni nel menu di pausa del gioco, un limite di fotogrammi al secondo e il menu di debug del gioco per gli sviluppatori</li>
+      <li xml:lang="pt_BR">Opções no menu de pausa do jogo, um limite de quadros por segundo e o próprio menu de depuração do jogo para desenvolvedores</li>
+    </ul>
+    <p>The game is the property of its rights holders. This program contains no game code; it
+      runs the code of your copy.</p>
+    <p xml:lang="de">Das Spiel ist Eigentum seiner Rechteinhaber. Dieses Programm enthält keinen
+      Code des Spiels; es führt den Code deiner Kopie aus.</p>
+    <p xml:lang="fr">Le jeu appartient à ses ayants droit. Ce programme ne contient aucun code du
+      jeu ; il exécute le code de votre copie.</p>
+    <p xml:lang="es">El juego es propiedad de sus titulares de derechos. Este programa no contiene
+      código del juego; ejecuta el código de tu copia.</p>
+    <p xml:lang="it">Il gioco è proprietà dei rispettivi titolari dei diritti. Questo programma non
+      contiene codice del gioco; esegue il codice della tua copia.</p>
+    <p xml:lang="pt_BR">O jogo é propriedade dos seus detentores de direitos. Este programa não
+      contém código do jogo; ele executa o código da sua cópia.</p>
   </description>
 
   <launchable type="desktop-id">io.github.gamerecomp.asterixobelixrecomp.desktop</launchable>
-  <url type="homepage">https://github.com/GameRecomp/AsterixObelixRecomp</url>
+
+  <url type="homepage">https://gamerecomp.github.io/AsterixObelixRecomp/</url>
+  <url type="bugtracker">https://github.com/GameRecomp/AsterixObelixRecomp/issues</url>
+  <url type="vcs-browser">https://github.com/GameRecomp/AsterixObelixRecomp</url>
+  <url type="help">https://github.com/GameRecomp/AsterixObelixRecomp#readme</url>
+  <url type="contribute">https://github.com/GameRecomp/AsterixObelixRecomp/blob/main/CONTRIBUTING.md</url>
+
+  <categories>
+    <category>Game</category>
+    <category>ActionGame</category>
+  </categories>
+
+  <keywords>
+    <keyword>Asterix</keyword>
+    <keyword>Obelix</keyword>
+    <keyword>Infogrames</keyword>
+    <keyword>platform game</keyword>
+    <keyword>jump and run</keyword>
+    <keyword>Gaul</keyword>
+    <keyword>recompilation</keyword>
+    <keyword xml:lang="de">Jump ’n’ Run</keyword>
+    <keyword xml:lang="de">Plattformspiel</keyword>
+    <keyword xml:lang="de">Gallier</keyword>
+    <keyword xml:lang="fr">jeu de plates-formes</keyword>
+    <keyword xml:lang="fr">Gaulois</keyword>
+    <keyword xml:lang="es">juego de plataformas</keyword>
+    <keyword xml:lang="es">galos</keyword>
+    <keyword xml:lang="it">gioco a piattaforme</keyword>
+    <keyword xml:lang="it">Galli</keyword>
+    <keyword xml:lang="pt_BR">jogo de plataforma</keyword>
+    <keyword xml:lang="pt_BR">gauleses</keyword>
+  </keywords>
+
+  <!-- The game's languages (its texts; it asks with its flags). -->
+  <languages>
+    <lang>de</lang>
+    <lang>en</lang>
+    <lang>es</lang>
+    <lang>fr</lang>
+    <lang>it</lang>
+    <lang>pt_BR</lang>
+  </languages>
+
+  <requires>
+    <display_length compare="ge">360</display_length>
+    <internet>offline-only</internet>
+  </requires>
+  <recommends>
+    <control>keyboard</control>
+    <memory>512</memory>
+  </recommends>
+  <supports>
+    <control>gamepad</control>
+    <control>touch</control>
+  </supports>
+
   <content_rating type="oars-1.1">
     <content_attribute id="violence-cartoon">mild</content_attribute>
   </content_rating>
 
+  <!-- The icon's evening sky. -->
+  <branding>
+    <color type="primary" scheme_preference="light">#f2b05e</color>
+    <color type="primary" scheme_preference="dark">#2b5c8a</color>
+  </branding>
+
   <releases>
     <release version="0.1.0" date="2026-12-05" type="development">
       <description>
-        <p>The beginning: the CD image read, the game's code found and recompiled.</p>
+        <p>The beginning: the CD image read, the game’s code found and recompiled.</p>
+        <p xml:lang="de">Der Anfang: das CD-Abbild gelesen, der Code des Spiels gefunden und neu übersetzt.</p>
+        <p xml:lang="fr">Le début : l’image du CD lue, le code du jeu trouvé et recompilé.</p>
+        <p xml:lang="es">El comienzo: la imagen del CD leída, el código del juego encontrado y recompilado.</p>
+        <p xml:lang="it">L’inizio: l’immagine del CD letta, il codice del gioco trovato e ricompilato.</p>
+        <p xml:lang="pt_BR">O começo: a imagem do CD lida, o código do jogo encontrado e recompilado.</p>
       </description>
     </release>
   </releases>
