@@ -247,6 +247,59 @@ impl Screen {
         }
     }
 
+    /// The renderer opened anew on the same window, of the same kind (SDL's GPU renderer, OpenGL
+    /// or OpenGL ES, SDL's usual one): its graphics context or the window's surface was lost
+    /// (Android back from the background, a lost device), and with it everything drawn on it.
+    /// Where the kind no longer opens, SDL's usual renderer.
+    pub fn rebuild(self, video: &VideoSubsystem) -> Screen {
+        match self {
+            Screen::Renderer(s) => {
+                // SDL's GPU renderer is the one with the scalers' shaders.
+                let gpu = s.shaders.is_some();
+                let window = s.into_window();
+                if gpu && gpu::available() {
+                    let (canvas, shaders) = gpu::canvas(window);
+                    Screen::Renderer(RendererScreen::new(canvas, shaders))
+                } else {
+                    Screen::Renderer(RendererScreen::new(window.into_canvas(), None))
+                }
+            }
+            Screen::Gl(s) => {
+                let es = s.es;
+                match GlScreen::new(video, s.into_window(), es) {
+                    Ok(g) => Screen::Gl(Box::new(g)),
+                    Err((window, why)) => {
+                        eprintln!("SDL: no OpenGL again ({why}): SDL's renderer");
+                        Screen::Renderer(RendererScreen::new(window.into_canvas(), None))
+                    }
+                }
+            }
+        }
+    }
+
+    /// Whether the window has what a renderer needs: on Android its surface, which exists again
+    /// only some time after the app is back in the foreground.
+    pub fn surface_ready(&self) -> bool {
+        #[cfg(target_os = "android")]
+        {
+            // SAFETY: the window is alive; the property is SDL's, read only.
+            unsafe {
+                use sdl3::sys::properties::SDL_GetPointerProperty;
+                use sdl3::sys::video::{
+                    SDL_GetWindowProperties, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER,
+                };
+                !SDL_GetPointerProperty(
+                    SDL_GetWindowProperties(self.window().raw()),
+                    SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER,
+                    std::ptr::null_mut(),
+                )
+                .is_null()
+            }
+        }
+        #[cfg(not(target_os = "android"))]
+        true
+    }
+
     /// The textures and render targets made and filled again at the next drawing: SDL lost them
     /// (its render device or its targets reset; Android back from the background, where the
     /// screen stayed black: the frame's texture, the pictures over it and a scaler's passes
@@ -358,6 +411,21 @@ impl RendererScreen {
             shaders,
             targets: Vec::new(),
         }
+    }
+
+    /// The window back, the renderer and its textures gone. The texture creator lives on
+    /// (leaked, the textures borrow it) and holds SDL's renderer with it, so the renderer is
+    /// destroyed here: a new one is made for the window.
+    fn into_window(mut self) -> Window {
+        self.texture = None;
+        self.over = [None, None];
+        self.targets.clear();
+        let raw = self.canvas.raw();
+        let window = self.canvas.into_window();
+        // SAFETY: the renderer is the canvas's, whose textures are all destroyed above; nothing
+        // uses it after (the leaked creator is never used or dropped again).
+        unsafe { sdl3::sys::render::SDL_DestroyRenderer(raw) };
+        window
     }
 
     /// Pass `i`'s render target, of `size` (made again when its size changes).
@@ -501,6 +569,8 @@ pub struct GlScreen {
     programs: Vec<Option<Program>>,
     /// The framebuffers of a scaler's passes, one a pass: framebuffer, its texture, its size.
     targets: Vec<(glow::Framebuffer, glow::Texture, (u32, u32))>,
+    /// OpenGL ES (opened as such again by [`Screen::rebuild`]).
+    es: bool,
 }
 
 struct Program {
@@ -626,7 +696,21 @@ impl GlScreen {
             plain,
             programs,
             targets: Vec::new(),
+            es,
         })
+    }
+
+    /// The window back, the context and its objects gone (with the context, or lost already).
+    fn into_window(self) -> Window {
+        let GlScreen {
+            gl,
+            _context,
+            window,
+            ..
+        } = self;
+        drop(gl);
+        drop(_context);
+        window
     }
 
     /// Pass `i`'s framebuffer and its texture, of `size` (made again when its size changes).
