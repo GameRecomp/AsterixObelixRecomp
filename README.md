@@ -138,6 +138,7 @@ PASSWORD takes to start from that level. The program keeps nothing but its setti
 - Played on an Android phone and a Nintendo Switch; the PlayStation Vita only in an emulator so far
   (experimental); macOS and iOS not on devices (the macOS app is not notarized, the iOS app needs a
   sideloading tool).
+- Android: after the app was in the background the picture can stay black; restarting the app brings it back.
 - The game's own settings dialog (a Windows property sheet) is answered as cancelled: its options are on the
   OPTIONS page or in the game's menus.
 - The shaders have been compared on Vulkan, OpenGL and WebGL2, not yet on Metal or on many real GPUs.

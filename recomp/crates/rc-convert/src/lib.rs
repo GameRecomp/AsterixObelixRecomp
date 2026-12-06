@@ -527,8 +527,9 @@ fn exe_program<'t, 'a>(
 /// `data/game/`, which `game` hands to the sink it gets (directories first, then one file after
 /// the other). For an Android template the result is an APK signed with `key` (the converter's
 /// built-in one if none), entries aligned as zipalign does, without directory entries, and an
-/// index `files.txt` (a line per file: its size and path; directories end in `/`) that the app
-/// unpacks from on its first start (rc_plat_bundled_data). `progress` hears the bytes of each
+/// index `files.txt` (a line per file: its size and path; directories end in `/`; last a `#`
+/// line with the code's checksum) that the app unpacks from on its first start, and again when
+/// the index differs (rc_plat_bundled_data). `progress` hears the bytes of each
 /// game file written.
 ///
 /// For an AppImage template `plan` must list the game's files the sink will get (directories and
@@ -571,10 +572,24 @@ pub fn package<W: Write>(
         }
     };
     let mut z = zip::ZipWriter::new(apk::Chunked::new(out));
-    let list = write_contents(&mut z, tpl, blobs, game, 4, progress)?;
+    let mut list = write_contents(&mut z, tpl, blobs, game, 4, progress)?;
+    // The code's checksum: the app unpacks again when the index changes, and a package
+    // converted again has the same game files and its code often the same length.
+    list.push_str(&format!("# code {}\n", code_checksum(blobs)));
     z.file_aligned(&format!("{}files.txt", tpl.data), 0o644, list.as_bytes(), 4)
         .map_err(io)?;
     apk::finish(z, key).map_err(io)
+}
+
+/// The SHA-256 of the packages' code (every blob's target and bytes), in hex.
+fn code_checksum(blobs: &[(Target, String, Vec<u8>)]) -> String {
+    use sha2::{Digest, Sha256};
+    let mut h = Sha256::new();
+    for (target, exe, bytes) in blobs {
+        h.update(format!("{target:?} {exe} {}\n", bytes.len()).as_bytes());
+        h.update(bytes);
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// The game's files into the zip below `prefix`, each collected whole first (the zip writer
