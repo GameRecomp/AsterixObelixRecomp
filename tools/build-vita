@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Build the PlayStation Vita program: a homebrew package (.vpk) with SDL3, the game program, its
+# icon and its system file (param.sfo).
+#
+#   tools/build-vita OUT.vpk [CARGO_PROFILE]
+#
+# With the lifted code in generated/ (`recomp lift`) the game's code is compiled into the
+# program, as in a desktop build; without it the program only says so. The game's files are
+# read from ux0:data/AsterixObelixRecomp/game (docs/DEVELOPMENT.md, PlayStation Vita). The
+# converter makes no Vita packages: Cranelift has no 32-bit ARM back end, so the native code it
+# makes for the other systems cannot run here. RC_VITA_RUSTFLAGS adds flags for the program's
+# Rust (std included), e.g. `-C target-feature=-neon`.
+#
+# Runs inside VitaSDK's Docker image (arm-vita-eabi-gcc, newlib, the Vita's stub libraries,
+# vita-elf-create, vita-make-fself, vita-mksfoex, vita-pack-vpk; pinned in docs/DEVELOPMENT.md
+# and .github/workflows/templates.yml), with curl and a network:
+#   - SDL3 from the sdl3-src crate's source (the version the sdl3 crate binds, pinned by
+#     Cargo.lock), built as a static library with VitaSDK's CMake toolchain;
+#   - rustup (installed into CARGO_HOME if missing) and the nightly of vita/rust-toolchain.toml;
+#   - Rust's std built for armv7-sony-vita-newlibeabihf (tier 3, -Zbuild-std);
+#   - the game program linked by VitaSDK's gcc with SDL3 and the Vita's system libraries.
+# No C of ours: SDL3 is the one C dependency, newlib and the stubs are the Vita's system
+# libraries.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+out=${1:?output .vpk}
+case "$out" in /*) ;; *) out=$root/$out ;; esac
+profile=${2:-dist}
+: "${VITASDK:?run inside the vitasdk/vitasdk image (docs/DEVELOPMENT.md, Systems)}"
+export PATH=$VITASDK/bin:$PATH
+export CARGO_HOME=${CARGO_HOME:-$HOME/.cargo}
+export PATH=$CARGO_HOME/bin:$PATH
+target=armv7-sony-vita-newlibeabihf
+work=$root/build/vita
+mkdir -p "$work"
+
+# Rust: the pinned nightly (vita/rust-toolchain.toml, chosen by running cargo from vita/).
+if ! command -v rustup > /dev/null; then
+    curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none \
+        --no-modify-path > /dev/null
+fi
+cd "$root/vita"
+rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" \
+    --profile minimal --component rust-src > /dev/null
+
+# SDL3 from the sdl3-src crate's source: the version the bindings are made for.
+manifest=$(cargo metadata --manifest-path "$root/Cargo.toml" --format-version 1 |
+    python3 -c 'import json, sys; m = json.load(sys.stdin); print(next(p["manifest_path"] for p in m["packages"] if p["name"] == "sdl3-src"))')
+src=$(dirname "$manifest")/SDL
+sdl=$work/sdl
+stamp="$(basename "$(dirname "$manifest")") $(cat "$VITASDK/version_info.txt" | head -1)"
+if [ "$(cat "$sdl/stamp" 2>/dev/null)" != "$stamp" ]; then
+    rm -rf "$sdl"
+    mkdir -p "$sdl"
+    cmake -S "$src" -B "$sdl/build" -G "Unix Makefiles" \
+        -DCMAKE_TOOLCHAIN_FILE="$VITASDK/share/vita.toolchain.cmake" -DCMAKE_BUILD_TYPE=Release \
+        -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \
+        -DSDL_EXAMPLES=OFF -DCMAKE_INSTALL_PREFIX="$sdl/install" > "$sdl/cmake.log"
+    cmake --build "$sdl/build" -j "$(nproc)" > "$sdl/build.log"
+    cmake --install "$sdl/build" > /dev/null
+    echo "$stamp" > "$sdl/stamp"
+fi
+
+# The game program, linked by VitaSDK's gcc (the target's linker) with SDL3 and what its Vita
+# backend uses.
+libs=(SDL3 SceGxm_stub SceDisplay_stub SceCtrl_stub SceAppMgr_stub SceAppUtil_stub SceAudio_stub
+    SceAudioIn_stub SceSysmodule_stub SceIofilemgr_stub SceCommonDialog_stub SceTouch_stub
+    SceHid_stub SceMotion_stub ScePower_stub SceProcessmgr_stub SceCamera_stub pthread m)
+flags="-L native=$sdl/install/lib ${RC_VITA_RUSTFLAGS:-}"
+for l in "${libs[@]}"; do
+    flags="$flags -C link-arg=-l$l"
+done
+dir=$profile
+[ "$profile" = dev ] && dir=debug
+env "CARGO_TARGET_ARMV7_SONY_VITA_NEWLIBEABIHF_RUSTFLAGS=$flags" \
+    cargo build --manifest-path "$root/Cargo.toml" --profile "$profile" -p asterix --bin asterix \
+    --no-default-features --features window --target "$target" \
+    -Zbuild-std=std,panic_unwind --target-dir "$root/target/vita"
+elf=$root/target/vita/$target/$dir/asterix.elf
+# The converter's command line, for the icon (built here, by the same toolchain).
+cargo build --manifest-path "$root/Cargo.toml" --profile "$profile" -p rc-cli \
+    --target-dir "$root/target/vita" > /dev/null
+recomp=$root/target/vita/$dir/recomp
+cd "$root"
+
+# The Vita's program (eboot.bin), its system file and icon (128 pixels, drawn by `recomp icon`;
+# the Vita takes only 8-bit palette PNGs), packed into the .vpk.
+vita-elf-create "$elf" "$work/asterix.velf" > /dev/null
+vita-make-fself -s -c "$work/asterix.velf" "$work/eboot.bin" > /dev/null
+version=$(cut -d. -f1-2 VERSION)
+vita-mksfoex -s TITLE_ID=ASTX00001 -s APP_VER="$(printf '%05.2f' "$version")" \
+    -d ATTRIBUTE2=12 "Astérix & Obélix" "$work/param.sfo"
+"$recomp" icon --icon tools/icons/asterix.svg -o "$work/icon0.png" --system vita 128
+mkdir -p "$(dirname "$out")"
+vita-pack-vpk -s "$work/param.sfo" -b "$work/eboot.bin" -a "$work/icon0.png=sce_sys/icon0.png" \
+    "$out" > /dev/null
+echo "build-vita: $out ($(du -h "$out" | cut -f1))"
