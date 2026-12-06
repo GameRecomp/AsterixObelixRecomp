@@ -1076,32 +1076,32 @@ mod tests {
         change(&mut v, Entry::Fps, 1);
         change(&mut v, Entry::Fps, 1);
         assert_eq!(value(&v, Entry::Fps, 1), "30");
-        assert_eq!(value(&v, Entry::Smooth, 2), "AN");
+        assert_eq!(value(&v, Entry::Smooth, 1), "ON");
         change(&mut v, Entry::Smooth, 1);
         assert_eq!(value(&v, Entry::Smooth, 1), "OFF");
         change(&mut v, Entry::FullScreen, 1);
-        assert_eq!(value(&v, Entry::FullScreen, 2), "AN");
+        assert_eq!(value(&v, Entry::FullScreen, 1), "ON");
         v.settings.scale = Scale::Smooth;
         change(&mut v, Entry::Picture, -1);
         assert_eq!(value(&v, Entry::Picture, 0), "OMNISCALE");
         change(&mut v, Entry::Picture, 1);
         assert_eq!(value(&v, Entry::Picture, 1), "SMOOTH");
-        assert_eq!(value(&v, Entry::Widescreen, 2), "FENSTER");
+        assert_eq!(value(&v, Entry::Widescreen, 1), "WINDOW");
         v.settings.widescreen = Widescreen::Off;
         change(&mut v, Entry::Widescreen, -1);
-        assert_eq!(value(&v, Entry::Widescreen, 2), "FENSTER");
+        assert_eq!(value(&v, Entry::Widescreen, 1), "WINDOW");
         change(&mut v, Entry::Widescreen, 1);
         change(&mut v, Entry::Widescreen, 1);
         assert_eq!(value(&v, Entry::Widescreen, 1), "16:9");
         change(&mut v, Entry::ShowFps, 1);
         assert_eq!(value(&v, Entry::ShowFps, 1), "ON");
-        assert_eq!(value(&v, Entry::Difficulty, 2), "MITTEL");
+        assert_eq!(value(&v, Entry::Difficulty, 1), "MEDIUM");
         change(&mut v, Entry::Difficulty, 1);
         assert_eq!(value(&v, Entry::Difficulty, 1), "HARD");
         change(&mut v, Entry::Difficulty, 1);
         assert_eq!(
-            (v.difficulty, value(&v, Entry::Difficulty, 0)),
-            (0, "FACILE".into())
+            (v.difficulty, value(&v, Entry::Difficulty, 1)),
+            (0, "EASY".into())
         );
         change(&mut v, Entry::Difficulty, -1);
         assert_eq!(v.difficulty, 2);
@@ -1112,11 +1112,11 @@ mod tests {
         change(&mut v, Entry::Lives, 1);
         assert_eq!(value(&v, Entry::Lives, 1), "04");
         change(&mut v, Entry::Rewind, 1);
-        assert_eq!(value(&v, Entry::Rewind, 2), "AN");
+        assert_eq!(value(&v, Entry::Rewind, 1), "ON");
         assert_eq!(value(&v, Entry::FastForward, 1), "ON");
         assert_eq!(value(&v, Entry::Touch, 1), "AUTO");
         change(&mut v, Entry::Touch, -1);
-        assert_eq!(value(&v, Entry::Touch, 2), "AUS");
+        assert_eq!(value(&v, Entry::Touch, 1), "OFF");
     }
 
     #[test]
