@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! The window's renderer: SDL's GPU renderer where it runs with Vulkan or Metal, so that
-//! OmniScale (`scale = omniscale`) is drawn by its shader (`shaders/omniscale.glsl`, translated
-//! by `build.rs`) at the window's size; elsewhere SDL's usual renderer, and OmniScale on the CPU
-//! (`omniscale.rs`).
+//! SDL's GPU renderer where it runs with Vulkan or Metal, so that OmniScale (`scale =
+//! omniscale`) is drawn by its shader (`shaders/omniscale.glsl`, translated by `build.rs`) at
+//! the window's size: the first choice of `screen`.
 //!
 //! The renderer is told it will be given SPIR-V and MSL shaders: SDL then makes its GPU device
 //! for those (Vulkan on Windows, Linux and Android, Metal on macOS and iOS) with the settings it
 //! picks for the widest range of hardware. Where there is no such device (no Vulkan driver, a
-//! Direct3D 12 only Windows, the Switch's OpenGL) SDL's usual renderer is made instead.
-//! `RC_RENDERER=sdl` skips the GPU renderer (`SDL_RENDER_DRIVER` still picks among the rest).
+//! Direct3D 12 only Windows, the Switch) `screen` tries OpenGL next.
 
 use sdl3::render::{FRect, Texture, WindowCanvas};
 use sdl3::sys;
@@ -26,12 +24,17 @@ pub struct OmniScale {
     state: *mut sys::render::SDL_GPURenderState,
 }
 
+/// Whether SDL's GPU API has a device for SPIR-V or MSL here (Vulkan or Metal).
+pub fn available() -> bool {
+    use sys::gpu::*;
+    let formats = SDL_GPUShaderFormat(SDL_GPU_SHADERFORMAT_SPIRV.0 | SDL_GPU_SHADERFORMAT_MSL.0);
+    // SAFETY: a query; SDL is initialised.
+    unsafe { SDL_GPUSupportsShaderFormats(formats, std::ptr::null()) }
+}
+
 /// The window's canvas (GPU renderer when it can be had) and, on the GPU renderer, OmniScale's
 /// shader ready to draw.
 pub fn canvas(window: Window) -> (WindowCanvas, Option<OmniScale>) {
-    if std::env::var("RC_RENDERER").is_ok_and(|v| v == "sdl") {
-        return (window.into_canvas(), None);
-    }
     // SAFETY: SDL is initialised and `window` is alive; the properties are SDL's own, made and
     // destroyed here, their names SDL's constants.
     let renderer = unsafe {

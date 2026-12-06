@@ -7,6 +7,7 @@
 //! thread, as SDL wants it) runs the event loop and shows each frame the guest hands over
 //! (`crate::submit_frame`).
 
+use crate::screen::{Draw, Screen};
 use crate::{audio, input, letterbox, pad, render, Input};
 use sdl3::audio::{AudioCallback, AudioFormat, AudioSpec, AudioStream};
 use sdl3::event::{Event, WindowEvent};
@@ -14,9 +15,7 @@ use sdl3::gamepad::{Axis, Button, Gamepad};
 use sdl3::joystick::JoystickId;
 use sdl3::keyboard::Scancode;
 use sdl3::mouse::MouseButton;
-use sdl3::pixels::PixelFormat;
 use sdl3::render::FRect;
-use sdl3::render::ScaleMode;
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -154,16 +153,8 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
     sdl3::hint::set("SDL_RENDER_VSYNC", "1");
     let sdl = sdl3::init().map_err(|x| e(&x))?;
     let video = sdl.video().map_err(|x| e(&x))?;
-    let window = video
-        .window(title, 1280, 960)
-        .position_centered()
-        .resizable()
-        .high_pixel_density()
-        .build()
-        .map_err(|x| e(&x))?;
-    // SDL's GPU renderer with OmniScale's shader where it can be had (`gpu`).
-    let (mut canvas, gpu_omniscale) = crate::gpu::canvas(window);
-    let creator = canvas.texture_creator();
+    // The window and its renderer: GPU (Vulkan, Metal), OpenGL or SDL's usual (`screen`).
+    let mut screen = Screen::open(&video, title, (1280, 960))?;
 
     // The sound: silent when there is no device.
     let audio_sub = sdl.audio().map_err(|x| e(&x))?;
@@ -194,8 +185,6 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
         })
         .map_err(|x| e(&x))?;
 
-    let mut texture: Option<sdl3::render::Texture> = None;
-    let mut tex_size = (0, 0);
     let mut shown = 0u64;
     let mut fullscreen = false;
     let mut scale = render::scale();
@@ -257,7 +246,7 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
                         dx: xrel as i32,
                         dy: yrel as i32,
                     });
-                    if let Some(p) = to_frame(&canvas, frame_size, x, y) {
+                    if let Some(p) = to_frame(&screen, frame_size, x, y) {
                         input(Input::Cursor { x: p.0, y: p.1 });
                     }
                 }
@@ -307,13 +296,12 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
         }
         if want != fullscreen {
             fullscreen = want;
-            let _ = canvas.window_mut().set_fullscreen(fullscreen);
+            let _ = screen.window_mut().set_fullscreen(fullscreen);
             shown = 0;
         }
-        // The picture's scaling changed (the options page): the texture made again.
+        // The picture's scaling changed (the options page): drawn again.
         if render::scale() != scale {
             scale = render::scale();
-            texture = None;
             shown = 0;
         }
 
@@ -330,11 +318,11 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
             continue;
         }
         frame_size = (fw, fh);
-        let output = canvas.output_size().map_err(|x| e(&x))?;
-        // OmniScale: on the GPU its shader is given the game's picture; on the CPU the picture
-        // is drawn at the window's size here.
+        let output = screen.output_size();
+        // OmniScale: where its shader runs it is given the game's picture; else the picture is
+        // drawn at the window's size here, on the CPU.
         let omniscale = scale == render::Scale::OmniScale;
-        let on_gpu = omniscale && gpu_omniscale.is_some();
+        let on_gpu = omniscale && screen.omniscale();
         let (pixels, w, h) = if on_gpu {
             crate::omniscale::picture(rgba, fw, fh)
         } else if omniscale {
@@ -342,29 +330,10 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
         } else {
             (rgba, fw, fh)
         };
-        if tex_size != (w, h) || texture.is_none() {
-            let mut t = creator
-                .create_texture_streaming(PixelFormat::RGBA32, w, h)
-                .map_err(|x| e(&x))?;
-            // OmniScale's pictures are drawn pixel for pixel (or read texel by texel).
-            t.set_scale_mode(if scale == render::Scale::Smooth {
-                ScaleMode::Linear
-            } else {
-                ScaleMode::Nearest
-            });
-            texture = Some(t);
-            tex_size = (w, h);
-        }
-        texture
-            .as_mut()
-            .expect("texture")
-            .update(None, &pixels, w as usize * 4)
-            .map_err(|x| e(&x))?;
-        let Some(t) = &texture else { continue };
         let (ow, oh) = output;
         let dst = if omniscale {
             // Whole pixels, centred: the CPU's picture as drawn (with no room to enlarge, the
-            // frame itself shown smaller), the GPU's at the size that fits.
+            // frame itself shown smaller), the shader's at the size that fits.
             let (dw, dh) = if !on_gpu && w <= ow && h <= oh {
                 (w, h)
             } else {
@@ -381,19 +350,23 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
             let (x, y, w, h) = letterbox(w, h, ow, oh);
             FRect::new(x, y, w, h)
         };
-        canvas.set_draw_color((0, 0, 0));
-        canvas.clear();
-        match (&gpu_omniscale, on_gpu) {
-            (Some(g), true) => g.copy(&mut canvas, t, dst)?,
-            _ => canvas.copy(t, None, dst).map_err(|x| e(&x))?,
-        }
+        let how = match scale {
+            render::Scale::Smooth => Draw::Smooth,
+            render::Scale::OmniScale if on_gpu => Draw::OmniScale,
+            // Sharp, and the CPU's OmniScale (pixel for pixel).
+            _ => Draw::Sharp,
+        };
+        screen.draw(&pixels, (w, h), dst, how)?;
         if let Some((at, path)) = &window_shot {
             if n >= *at {
-                save_shot(&canvas, path);
+                match screen.save(path) {
+                    Ok(()) => eprintln!("SDL: the window's picture (frame {n}) in {path}"),
+                    Err(x) => eprintln!("SDL: {path}: {x}"),
+                }
                 window_shot = None;
             }
         }
-        canvas.present();
+        screen.present();
     }
 }
 
@@ -405,22 +378,9 @@ fn window_shot() -> Option<(u64, String)> {
     Some((n.parse().ok()?, path.to_string()))
 }
 
-fn save_shot(canvas: &sdl3::render::WindowCanvas, path: &str) {
-    match canvas.read_pixels(None).and_then(|s| s.save_bmp(path)) {
-        Ok(()) => eprintln!("SDL: the window's picture in {path}"),
-        Err(x) => eprintln!("SDL: {path}: {x}"),
-    }
-}
-
 /// A point of the window (in window coordinates) in the frame's pixels.
-fn to_frame(
-    canvas: &sdl3::render::WindowCanvas,
-    frame: (u32, u32),
-    x: f32,
-    y: f32,
-) -> Option<(i32, i32)> {
-    let output = canvas.output_size().ok()?;
-    map_point(frame, canvas.window().size(), output, x, y)
+fn to_frame(screen: &Screen, frame: (u32, u32), x: f32, y: f32) -> Option<(i32, i32)> {
+    map_point(frame, screen.window().size(), screen.output_size(), x, y)
 }
 
 /// A point of a `window`-sized window (in window coordinates) in a `frame`-sized frame shown

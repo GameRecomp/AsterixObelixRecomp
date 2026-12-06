@@ -22,6 +22,8 @@ pub const OMNISCALE_GLSL: &str = include_str!("../shaders/omniscale.glsl");
 pub mod gpu;
 pub mod overlay;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
+pub mod screen;
+#[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod sdl_app;
 #[cfg(windows)]
 pub mod windows;

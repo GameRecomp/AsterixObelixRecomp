@@ -8,8 +8,8 @@
 // texel by texel) and calls scale(position in the picture 0..1, the picture's size, the size it
 // is drawn at), which returns the colour in linear light (raise it to 1 / GAMMA). Its users:
 // platform/build.rs (GLSL 450 for Vulkan's SPIR-V and Metal's MSL, through naga, for SDL's GPU
-// renderer) and web/omniscale.js (GLSL ES 3.00 for WebGL2, the text from the player's
-// rc_omniscale_glsl). The language is what both take: GLSL ES 3.00 and GLSL 4.50 alike.
+// renderer), platform/src/screen.rs (GLSL 3.30 or ES 3.00 for OpenGL) and web/omniscale.js (GLSL ES 3.00 for WebGL2, the text from the player's
+// rc_omniscale_glsl). The language is what all take: GLSL ES 3.00, 3.30 and 4.50 alike.
 
 const float GAMMA = 2.2;
 
