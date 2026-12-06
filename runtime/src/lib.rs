@@ -14,7 +14,8 @@
 //! - [`threads`]: cooperative guest threads (one host thread each, a baton).
 //! - [`vfs`]: Windows paths onto the install, the virtual CD drive, the user directory.
 //! - [`vm`]: page regions and heaps in guest memory.
-//! - [`clock`]: real and virtual time.
+//! - [`clock`]: real and virtual time, faster (fast forward) or set back (rewind).
+//! - [`rewind`]: the guest's states kept frame by frame, to go back to.
 //! - [`host`]: files, clocks and sleeping from the host (`std`, or the browser player's imports).
 //! - [`lifted`]: what generated code imports.
 //!
@@ -29,6 +30,7 @@ pub mod host;
 pub mod imports;
 pub mod native;
 pub mod process;
+pub mod rewind;
 pub mod threads;
 pub mod vfs;
 pub mod vm;

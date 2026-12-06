@@ -86,6 +86,40 @@ pub fn region_size(addr: u32) -> Option<(u32, u32)> {
     (addr < b + n).then_some((b, n))
 }
 
+/// The bookkeeping as it is, to be put back with [`restore`] (rewind: the guest memory it
+/// describes is put back with it).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Snapshot {
+    regions: BTreeMap<u32, u32>,
+    used: BTreeMap<u32, u32>,
+    free: BTreeMap<u32, u32>,
+    lo: u32,
+}
+
+pub fn snapshot() -> Snapshot {
+    let s = SPACE.lock().expect("vm");
+    Snapshot {
+        regions: s.regions.clone(),
+        used: s.used.clone(),
+        free: s.free.clone(),
+        lo: s.lo,
+    }
+}
+
+pub fn restore(snap: &Snapshot) {
+    let mut s = SPACE.lock().expect("vm");
+    s.regions = snap.regions.clone();
+    s.used = snap.used.clone();
+    s.free = snap.free.clone();
+    s.lo = snap.lo;
+}
+
+/// The reserved regions (base, size), in address order.
+pub fn regions() -> Vec<(u32, u32)> {
+    let s = SPACE.lock().expect("vm");
+    s.regions.iter().map(|(&b, &n)| (b, n)).collect()
+}
+
 const ALIGN: u32 = 16;
 const CHUNK: u32 = 0x0010_0000;
 
