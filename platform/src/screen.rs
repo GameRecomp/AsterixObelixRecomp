@@ -261,7 +261,7 @@ impl Screen {
                     let (canvas, shaders) = gpu::canvas(window);
                     Screen::Renderer(RendererScreen::new(canvas, shaders))
                 } else {
-                    Screen::Renderer(RendererScreen::new(window.into_canvas(), None))
+                    Screen::Renderer(RendererScreen::new(canvas_for(window), None))
                 }
             }
             Screen::Gl(s) => {
@@ -270,7 +270,7 @@ impl Screen {
                     Ok(g) => Screen::Gl(Box::new(g)),
                     Err((window, why)) => {
                         eprintln!("SDL: no OpenGL again ({why}): SDL's renderer");
-                        Screen::Renderer(RendererScreen::new(window.into_canvas(), None))
+                        Screen::Renderer(RendererScreen::new(canvas_for(window), None))
                     }
                 }
             }
@@ -398,6 +398,21 @@ pub struct RendererScreen {
     shaders: Option<gpu::Shaders>,
     /// The render targets of a scaler's passes, one a pass, each with its size.
     targets: Vec<(Texture<'static>, (u32, u32))>,
+}
+
+/// SDL's usual renderer for `window`: tried again for a while where it does not open at once (a
+/// window whose surface or device is still coming back), never given up silently.
+pub fn canvas_for(window: Window) -> WindowCanvas {
+    for _ in 0..50 {
+        // SAFETY: the window is alive; a renderer it gets is handed to the canvas, which owns it.
+        let raw = unsafe { sdl3::sys::render::SDL_CreateRenderer(window.raw(), std::ptr::null()) };
+        if !raw.is_null() {
+            // SAFETY: a renderer just made for this window.
+            return unsafe { WindowCanvas::from_window_and_renderer(window, raw) };
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("SDL: no renderer for the window ({})", sdl3::get_error());
 }
 
 impl RendererScreen {

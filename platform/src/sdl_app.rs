@@ -301,8 +301,10 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
     let mut rumbled = crate::rumble::latest().0;
     // The key Android's back button pressed (it acts as a gamepad's Start).
     let mut back_as: Option<(u8, u32)> = None;
-    // When to open the renderer anew (its context or the window's surface was lost).
+    // When to open the renderer anew (its context or the window's surface was lost), and whether
+    // the app went to the background (Android) since.
     let mut rebuild: Option<std::time::Instant> = None;
+    let mut backgrounded = false;
     // The device's own vibration, for a player who plays by touch (opened when first wanted).
     let mut device: Option<Option<crate::device_haptic::Device>> = None;
     // The Switch: its controllers' rumble and its touch screen, through libnx (SDL's Switch
@@ -482,7 +484,13 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                 // window's surface and the renderer's context were gone: the renderer opened
                 // anew once the surface is back (below).
                 Event::RenderDeviceReset { .. } => rebuild = Some(std::time::Instant::now()),
-                Event::AppDidEnterForeground { .. } if cfg!(target_os = "android") => {
+                // Only after the app was in the background: SDL reports the foreground at the
+                // start too, where the renderer has just been opened (and opening it again at
+                // once can fail).
+                Event::AppDidEnterBackground { .. } => backgrounded = true,
+                Event::AppDidEnterForeground { .. }
+                    if cfg!(target_os = "android") && std::mem::take(&mut backgrounded) =>
+                {
                     rebuild = Some(std::time::Instant::now());
                 }
                 // The window shown again: its surface may be new, the last frame drawn on it at

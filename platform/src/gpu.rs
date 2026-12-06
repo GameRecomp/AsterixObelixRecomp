@@ -69,7 +69,7 @@ pub fn canvas(window: Window) -> (WindowCanvas, Option<Shaders>) {
             "SDL: no GPU renderer ({}): the scalers on the CPU",
             sdl3::get_error()
         );
-        return (window.into_canvas(), None);
+        return (crate::screen::canvas_for(window), None);
     }
     // SAFETY: `renderer` was just made for `window`; the canvas owns it from here on.
     let canvas = unsafe { WindowCanvas::from_window_and_renderer(window, renderer) };
