@@ -32,7 +32,8 @@ played through (by scripted input so far); a playthrough by hand and the window,
 by hand are open. Windows, Linux, macOS and Android packages and the browser are made by the converter (the
 Android app built and checked, not yet run on a device); iOS is prepared (its shell compiles) but not yet
 built or tried; the Nintendo Switch package is built and plays the first level, but has not yet run on a
-console. See [docs/PLAN.md](docs/PLAN.md).
+console. A PlayStation Vita program (homebrew `.vpk`) builds from source and plays the first level, but has
+not yet run on a console; the converter does not make it. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Keys
 
@@ -56,6 +57,13 @@ the homebrew menu (best opened over a game, holding R, which gives it the consol
 code and files are inside the `.nro`; settings and saves go to `/switch/AsterixObelixRecomp/`. The stick or
 the d-pad moves, A jumps, B punches, X runs, + opens the pause menu, ZR held fast forwards, ZL rewinds.
 
+**On a PlayStation Vita** that runs homebrew: the converter does not make the Vita's package (it has no code
+generator for the Vita's 32-bit processor); build it from source with the lifted game code
+(`tools/build-vita`, [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)), install the `.vpk` and copy the game's files
+to `ux0:data/AsterixObelixRecomp/game/`. Settings and saves go to `ux0:data/AsterixObelixRecomp/`. The d-pad
+or the stick moves, Cross jumps, Circle punches (and chooses in menus), Square runs, Start opens the pause
+menu; the picture is sharp, every pixel a square (no OmniScale on the Vita).
+
 ## Improvements over the original
 
 The game logic is the original's; around it the program adds options of its own:
@@ -63,7 +71,7 @@ The game logic is the original's; around it the program adds options of its own:
 - **OPTIONS in the pause menu** (Esc in a level), in the game's font and language: the music's and the sound
   effects' volume, full screen, the picture by **OmniScale** (the default: the pixel art redrawn at exactly
   the window's size, its edges smooth: a shader on the GPU, Vulkan, Metal, OpenGL or WebGL2, and the same
-  algorithm on the CPU where there is none), smooth or sharp (the Switch's default), the frame rate's limit, the frame rate shown in the top
+  algorithm on the CPU where there is none), smooth or sharp (the Switch's and the Vita's default), the frame rate's limit, the frame rate shown in the top
   right corner, and the game's difficulty (easy, medium, hard; otherwise only in its Windows settings
   dialog). They are kept in `AsterixObelixRecomp.cfg` in the user directory, the difficulty in the game's
   registry.
@@ -89,7 +97,8 @@ The game logic is the original's; around it the program adds options of its own:
 - **Packages**: Windows as one program, Linux as an AppImage (with its desktop entry and AppStream
   metadata in the game's six languages), macOS as an app with its icon, Android as an app (the whole screen,
   touch controls, gamepads, the back button for the pause menu), iOS as an app (unsigned, for sideloading),
-  the Nintendo Switch as a homebrew program (`.nro`); and the browser.
+  the Nintendo Switch as a homebrew program (`.nro`); and the browser. The PlayStation Vita as a homebrew
+  program (`.vpk`), built from source.
 
 ## For developers
 

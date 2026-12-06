@@ -74,7 +74,7 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 start): `language` (`en`, `fr`, `de`, `es`, `it`, `pt`: chosen with the game's flags at the first start and kept, then
 the flags are skipped; `ask` shows them again; the OPTIONS page's LANGUAGE changes it;
 `games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`omniscale`, the default, `smooth` or
-`sharp`, the Switch's default; `omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
+`sharp`, the Switch's and the PlayStation Vita's default (the Vita has no OmniScale); `omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
 `platform/shaders/omniscale.glsl`: natively on SDL's GPU renderer (Vulkan or Metal; `platform/src/gpu.rs`),
 else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`, where there is neither on the
 CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser by WebGL2
@@ -151,6 +151,8 @@ level: the game loads its font in levels only, so the label is shown from the fi
   code into the program's `__TEXT,__rcode` section; the IPA is unsigned (a sideloading tool signs it).
 - **Nintendo Switch** (homebrew): one `.nro`, `tools/build-switch` (below); the converter writes the code into
   the program's own code section and the game's files into its RomFS.
+- **PlayStation Vita** (homebrew): a `.vpk` built from source with the lifted code, `tools/build-vita` (below).
+  The converter makes no Vita packages: Cranelift has no 32-bit ARM back end.
 
 ### Nintendo Switch (homebrew)
 
@@ -192,6 +194,46 @@ and its copy of `OBELIX.EPF` (the game opens it for writing), `log.txt` (what th
 The controls are the pad's own: the stick or the d-pad moves, A jumps (SDL's backend reports the Switch's A
 as the south button), B punches, X runs, + is Esc (the pause menu), ZR held fast forwards, ZL rewinds (with
 the setting on). The picture is the whole screen, drawn with OpenGL ES 3 over Mesa (`platform/src/screen.rs`).
+
+### PlayStation Vita (homebrew)
+
+The Vita's program is built inside VitaSDK's Docker image, pinned by digest (as the workflows' jobs `vita`
+do); `tools/build-vita` takes the rest: SDL3 from the sdl3-src crate's source (the version `Cargo.lock` pins
+for the `sdl3` crate), built as a static library with VitaSDK's `vita.toolchain.cmake`; rustup and the
+nightly of `vita/rust-toolchain.toml`; std built for Rust's own `armv7-sony-vita-newlibeabihf` (tier 3,
+`-Zbuild-std`, no patches); the program (`--no-default-features --features window`) linked by VitaSDK's gcc
+with SDL3 and the Vita's stub libraries; `vita-elf-create`, `vita-make-fself`, `vita-mksfoex` (title id
+`ASTX00001`, "Astérix & Obélix", extended memory) and `vita-pack-vpk` with the icon (`recomp icon --system
+vita`: the Vita takes only 8-bit palette PNGs). With the lifted code in `generated/` (`recomp lift`) the
+game's code is compiled into the program, as in a desktop build; without it (CI) the program only says so.
+The converter makes no Vita packages: its native code comes from Cranelift, which has no 32-bit ARM back
+end, so a `.vpk` is built from source by whoever owns the game.
+
+```sh
+cargo run -p rc-cli --release -- lift orig/asterix/cd-multi       # generated/asterix/
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD:/src" -w /src \
+  vitasdk/vitasdk@sha256:670d6569aac2e316195372568adde3a9ce2d84aae600167321dbfab4fa7993de \
+  tools/build-vita build/Asterix.vpk                      # about 12 MB; build/vita/, target/vita/
+```
+
+`tools/build-vita OUT.vpk release` keeps the symbols (`arm-vita-eabi-addr2line` on
+`target/vita/armv7-sony-vita-newlibeabihf/release/asterix.elf`); `RC_VITA_RUSTFLAGS` adds flags for the
+program's Rust, std included (`-C target-feature=-neon` builds it without NEON).
+
+Install the `.vpk` (VitaShell) and copy the game's files, the install as `recomp extract` makes it
+(`orig/asterix/cd-multi/`, with `cd/`), to `ux0:data/AsterixObelixRecomp/game/`. That folder,
+`ux0:data/AsterixObelixRecomp/`, is the user directory: the settings, the game's registry and its copy of
+`OBELIX.EPF`, `log.txt` (what the program prints) and `crash.log`. The LiveArea passes no environment:
+`env.txt` there sets the run-time options below, a `NAME=value` a line (`#` comments). The program asks for
+192 MiB of heap (newlib's, `_newlib_heap_size_user`), of which the guest's memory takes 96 MiB from the start
+(`rc_abi::mem::GUEST_TOP`; the game uses about 40 of its address space), and the extended memory mode.
+
+The controls are the Vita's own buttons as a gamepad: the d-pad or the left stick moves, Cross jumps,
+Circle punches (and confirms in the game's menus, as its punch does), Square runs, Start is Esc (the pause
+menu). The picture is sharp, every pixel a square (the default; smooth on the OPTIONS page, no OmniScale on
+the Vita), at 960 × 544 with the wide view as wide as the screen, drawn by SDL's renderer on the Vita's GPU
+(GXM). The guest's thread runs at a lower priority than the program's others (`rc_platform::vita`): the game
+polls its clock in loops that never wait.
 
 ### Linux: AppStream and the desktop entry
 

@@ -51,7 +51,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | M5  | Picture and input | 🔶 | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
 | M6  | Sound and music | 🔶 | DirectSound effects; the MIDI music (MCI) played by a SoundFont synthesizer (`rustysynth`). |
 | M7  | In game | 🔶 | Every level can be played through; settings and progress kept. |
-| M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS, Nintendo Switch and browser builds. |
+| M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS, Nintendo Switch and browser builds; the PlayStation Vita built from source. |
 | M9  | **Release v1.0** | ⬜ | Played through on Linux, Windows and in the browser; release notes. |
 
 ### M0 – Foundation
@@ -307,6 +307,22 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       there): the game's copy of `OBELIX.EPF` in the user directory was empty, now copied by its bytes
 - [ ] The Switch package on a real console (**(open)**: none here): its speed, memory in applet mode, rumble
       and touch (the backend has neither), the music's and effects' sound
+- [x] PlayStation Vita (homebrew `.vpk`, decision log 2026-12-06): Rust's own `armv7-sony-vita-newlibeabihf`
+      (std with `-Zbuild-std`, the nightly of `vita/rust-toolchain.toml`, no patches); SDL3 from the
+      sdl3-src crate's source with VitaSDK's CMake toolchain, its GXM renderer; `tools/build-vita` in
+      VitaSDK's pinned image, the lifted code compiled into the program; 96 MiB of guest memory (checked, as
+      on 32-bit hosts) in a 192 MiB newlib heap, smaller stacks; `ux0:data/AsterixObelixRecomp` for the
+      game's files (`game/`), settings, saves, `log.txt` (stderr through newlib's descriptor table) and
+      `env.txt`; Start as Esc; the guest's thread below the others; sharp pixels by default, no OmniScale;
+      the icon as an 8-bit palette PNG (`recomp icon --system vita`); jobs `vita` in the templates and CI
+      workflows (the shell, without lifted code). **Not run on GitHub yet**
+- [x] The Vita program started (not on a console): the logos, the flags, the intro, the attract demo, the
+      title's menu, by the buttons 1 PLAYER START, the first level (walking), the pause menu by
+      Start; the game at 30–43 frames a second (`RC_TRACE=fps`)
+- [ ] The Vita program on a real console (**(open)**: none here): its speed (the picture's presentation,
+      the music's synthesizer on 444 MHz), memory, the touch screen, the sound
+- [ ] Vita packages from the converter (**(open)**: the maintainer's decision): Cranelift has no 32-bit ARM
+      back end, so the converter has no code for the Vita; options in the decision log
 - [ ] Every system checked by hand (the maintainer)
 
 ### M9 – Release v1.0
@@ -416,4 +432,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | **The Switch runs the game's code from the program's text segment** (an 8 MiB section `.text.rcode` marked `RCSPACE`, the iOS section's directory inside), the game's files from the `.nro`'s RomFS (a RomFS with directories: `game/` as a package's `data/game/`) | homebrew gets no memory it may make executable; the RomFS is read-only, and the game's writes go to the user directory anyway (`rc_runtime::vfs`); the Linux ARM64 code runs unchanged (the same calling convention, x18 left alone as Android needs) |
 | 2026-12-06 | **128 MiB of guest memory on the Switch, checked**, instead of the whole 4 GiB address space | Horizon commits memory as it is allocated (no pages on first touch); the game uses about 40 MiB (the image, allocations from 32 MiB, the information blocks below the top); the Rust side checks every access as in the browser, the converter's code does not (the game stays inside, as it does on Windows) |
 | 2026-12-06 | **On the Switch + is Esc** (the pause menu, OPTIONS) besides the game's button 8; `env.txt` in the user directory for the run-time options | the Switch has no keyboard, and the game takes no button for its pause menu; the homebrew menu starts programs without an environment |
+| 2026-12-06 | **The PlayStation Vita as a homebrew `.vpk` built from source**: Rust's tier-3 `armv7-sony-vita-newlibeabihf` with `-Zbuild-std`, SDL3 (the sdl3-src crate's) with VitaSDK's toolchain, `tools/build-vita` in VitaSDK's image pinned by digest; the lifted code compiled into the program | the converter's native code is Cranelift's, which has no 32-bit ARM back end; a Vita package needs the game's code built for ARMv7. Open for the maintainer: an ARMv7 back end of our own, the WebAssembly code run by an interpreter (too slow on a 444 MHz Cortex-A9), or the Vita built from source only (as now) |
+| 2026-12-06 | **96 MiB of guest memory on the Vita, 192 MiB of newlib heap**, the guest's thread with an 8 MiB stack (others 2 MiB) and a lower priority | the Vita commits memory as it is allocated; the game uses about 40 MiB of its address space; its scheduler gives a core to the highest priority until it waits, and the game polls its clock without waiting |
+| 2026-12-06 | **On the Vita Start is Esc** (the pause menu); the picture sharp, no OmniScale (the OPTIONS page offers smooth and sharp) | the Vita has no keyboard; the maintainer's decision for the picture |
 | 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |

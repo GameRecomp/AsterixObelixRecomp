@@ -253,3 +253,33 @@ libc patch as WarioLand3Recomp's RESEARCH.md describes them):
   runs on the GPU when it is chosen (SDL's GPU renderer has no Switch driver; `sharp` is the default there).
 - **(open)** The real console: the frame rate with OmniScale's shader at 1280 × 720 or 1920 × 1080 (docked),
   memory in applet mode (the program's use not measured), the sound's latency.
+
+## The PlayStation Vita (homebrew)
+
+Found while porting (2026-12-06; docs/PLAN.md M8 and decision log):
+
+- **No converter code for 32-bit ARM**: the converter's native code is Cranelift's (x86-64, ARM64), and
+  Cranelift has no ARMv7 back end; the WebAssembly code would need an interpreter. So the Vita program is
+  built from source with the lifted Rust, which `rustc` compiles for `armv7-sony-vita-newlibeabihf` (Thumb-2,
+  NEON) as for any other target: 1566 functions, a program of about 15 MB of code with std and SDL3.
+- **std on the Vita**: Rust's own tier-3 target builds std with `-Zbuild-std` from a nightly, unpatched; the
+  libc crate knows the Vita, so the workspace's crates need nothing. memmap2 has no `mmap` there and is left
+  out (the converter's loader is not needed). `setlocale`'s `LC_CTYPE` is missing from the libc crate's
+  Vita module (the X11 title's workaround is left out there).
+- **Guest memory**: a 32-bit host, so the region is checked as in the browser; newlib's heap is one block
+  of `_newlib_heap_size_user` taken at the start (192 MiB here, with the extended memory mode), and the guest's
+  96 MiB are allocated from it at once. The game's regions end at 0x2460000 in the first level (about 4.4 MiB
+  above 32 MiB); a desktop run's whole process stays below 40 MB resident.
+- **stderr**: VitaSDK's newlib has no `dup2` and hands out descriptors from 3 up; `log.txt` takes stderr by
+  pointing descriptor 2's entry of its table (`__vita_fdmap`) at the file's.
+- **Threads**: the game polls `GetTickCount` and `PeekMessageA` in loops that never wait; the Vita's
+  scheduler keeps a core with the highest-priority thread until it waits, so the guest's thread runs below
+  the window's and SDL's (`sceKernelChangeThreadPriority`). The guest's stack is 8 MiB (64 elsewhere).
+- **SDL3's Vita backend**: the GXM renderer (SDL's GPU renderer and OpenGL are not there); its present
+  queues the frame on the display (`sceGxmDisplayQueueAddEntry`). The Vita's buttons are SDL's gamepad:
+  Cross south (jump), Circle east (punch, which also chooses in the game's menus), Square west (run); the
+  game takes no button for its pause menu, so Start sends Esc.
+- **Icon**: the Vita takes only 8-bit palette PNGs for `sce_sys/icon0.png` (`recomp icon --system vita`).
+- **(open)** The real console: the frame rate (the lifted code's checked memory accesses, the frame's
+  conversion, the music's synthesizer on a 444 MHz Cortex-A9), the touch screen (SDL's Vita touch to the
+  on-screen controls), the sound's latency.

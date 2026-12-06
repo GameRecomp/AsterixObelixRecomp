@@ -4,7 +4,9 @@
 # packed by `recomp template` into Asterix-SYSTEM.zip (artifact template-SYSTEM), and with it the
 # converter of that system, README and LICENSE (artifact converter-SYSTEM); Android's (an APK,
 # tools/build-android), iOS's (the program with its code section) and the Switch's (an .nro with its
-# code section, tools/build-switch in devkitPro's container) as templates only.
+# code section, tools/build-switch in devkitPro's container) as templates only; the PlayStation
+# Vita's program (tools/build-vita in VitaSDK's container) as a shell only (artifact shell-vita):
+# the converter makes no Vita packages (no code for 32-bit ARM).
 name: templates
 on:
   workflow_call:
@@ -164,3 +166,18 @@ jobs:
         with:
           name: template-switch
           path: build/templates
+
+  vita:
+    # The PlayStation Vita program (a homebrew .vpk) without lifted code, in VitaSDK's image,
+    # pinned by digest: SDL3 from the sdl3-src crate's source and Rust's std built for
+    # armv7-sony-vita-newlibeabihf from the nightly of vita/rust-toolchain.toml.
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk@sha256:670d6569aac2e316195372568adde3a9ce2d84aae600167321dbfab4fa7993de
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/build-vita build/Asterix-shell.vpk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shell-vita
+          path: build/Asterix-shell.vpk

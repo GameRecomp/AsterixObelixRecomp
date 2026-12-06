@@ -41,3 +41,7 @@ What the converter makes from the CD (`platforms.json` switches them on the page
 | `ios` | IPA (unsigned) | `arm64-apple`, in the program |
 | `switch` | homebrew `.nro` | `arm64-linux`, in the program; the game's files in its RomFS |
 | `web` | stored in the browser | WebAssembly |
+
+The PlayStation Vita (`vita`, off in `platforms.json`) is not among them: the converter has no code for its
+32-bit ARM processor (Cranelift has no such back end). Its homebrew `.vpk` is built from source with the lifted
+code (`tools/build-vita`, docs/DEVELOPMENT.md).

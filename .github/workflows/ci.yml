@@ -110,3 +110,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: tools/build-switch build/Asterix-shell.nro
+
+  vita:
+    # In VitaSDK's image, pinned by digest as in templates.yml (tools/build-vita).
+    runs-on: ubuntu-latest
+    container:
+      image: vitasdk/vitasdk@sha256:670d6569aac2e316195372568adde3a9ce2d84aae600167321dbfab4fa7993de
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/build-vita build/Asterix-shell.vpk
