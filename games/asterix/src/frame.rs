@@ -124,6 +124,7 @@ fn level_frame(c: &mut Cpu) {
         };
         rc_hle::mixer::set_effects_volume(volume);
     }
+    crate::smooth::set_rewinding(back);
     if back {
         // One frame back (the oldest stays), and that frame drawn and shown.
         r.history.back();

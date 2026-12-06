@@ -88,6 +88,18 @@ pub fn set_menu(open: bool) {
     MENU.store(open, Ordering::Relaxed);
 }
 
+/// Rewind shows the frames gone back to: drawn as they were, not between steps (the steps kept
+/// are the ones rewound past), and the frame's blended camera dropped, or the wide view's sides
+/// would be drawn with it beside the restored picture (a seam at its edges).
+static REWINDING: AtomicBool = AtomicBool::new(false);
+
+pub fn set_rewinding(on: bool) {
+    REWINDING.store(on, Ordering::Relaxed);
+    if on {
+        *FRAME.lock().expect("frame") = None;
+    }
+}
+
 /// Keep a step's result; one kept already for that step stays unless `replace` (the one after
 /// the frame's steps, the step's true end).
 fn keep(s: State, replace: bool) {
@@ -195,7 +207,10 @@ pub fn frame_done() {
 
 /// The blend for the frame the level's loop is making now.
 fn blend_now(m: Mem) -> Option<Blend> {
-    if !ON.load(Ordering::Relaxed) || MENU.load(Ordering::Relaxed) {
+    if !ON.load(Ordering::Relaxed)
+        || MENU.load(Ordering::Relaxed)
+        || REWINDING.load(Ordering::Relaxed)
+    {
         return None;
     }
     let done = m.ld32(DONE);
