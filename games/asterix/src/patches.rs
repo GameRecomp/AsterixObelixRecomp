@@ -3,10 +3,12 @@
 //!
 //! The pause menu (Esc in a level) gets an entry in the middle, OPTIONS, which opens a page of
 //! the program's settings: the music's and the sound effects' volume, full screen, the picture
-//! smooth, sharp or by OmniScale, the frame rate's limit. The page is drawn by the game's own routines in its
-//! font and works as its menus do (up and down choose, left and right or a button change); the
-//! choices apply at once and are kept in `AsterixObelixRecomp.cfg` (`settings`). Its texts are in
-//! the game's six languages, written in the font's own letters ([`font`]).
+//! smooth, sharp or by OmniScale, the frame rate's limit and its display; and the game's own
+//! difficulty. The page is drawn by the game's own routines in its font and works as its menus
+//! do (up and down choose, left and right or a button change; a list longer than the screen
+//! scrolls); the choices apply at once and are kept: the program's in `AsterixObelixRecomp.cfg`
+//! (`settings`), the difficulty where the game keeps it, its registry. Its texts are in the
+//! game's six languages, written in the font's own letters ([`font`]).
 //!
 //! Addresses are of the one supported executable; docs/RESEARCH.md ("The pause menu") describes
 //! the routines and data.
@@ -56,6 +58,12 @@ const EXIT_TEXTS: u32 = 0x0043_1cb0;
 /// What the original sets when the menu closes: the frame counter and a pause flag; on EXIT
 /// also the level's end (the same stores as the original's).
 const PAUSED: u32 = 0x0042_c221;
+/// The difficulty: 0 easy, 1 medium (the executable's default), 2 hard. Read at the start from
+/// the registry value `Difficulty` of `REGISTRY_KEY` (written by the game's settings dialog).
+const DIFFICULTY: u32 = 0x0043_51a7;
+const REGISTRY_KEY: &str = "HKEY_CURRENT_USER\\Software\\Infogrames\\Asterix & Obelix";
+/// REG_DWORD.
+const REG_DWORD: u32 = 4;
 const EXIT_STORES: [(u32, u32); 4] = [
     (0x0043_30ac, 0xffff_ffff),
     (0x0043_3160, 0xffff_ffff),
@@ -143,6 +151,32 @@ const NO_LIMIT: Texts = [
     "SIN LÍMITE",
     "SEM LIMITE",
     "ILLIMITATI",
+];
+const SHOW_FPS: Texts = [
+    "AFFICHER LES IPS",
+    "SHOW FRAME RATE",
+    "BILDRATE ZEIGEN",
+    "MOSTRAR FPS",
+    "MOSTRAR FPS",
+    "MOSTRA FPS",
+];
+const DIFFICULTY_TEXT: Texts = [
+    "DIFFICULTÉ",
+    "DIFFICULTY",
+    "SCHWIERIGKEIT",
+    "DIFICULTAD",
+    "DIFICULDADE",
+    "DIFFICOLTÀ",
+];
+const EASY: Texts = ["FACILE", "EASY", "LEICHT", "FÁCIL", "FÁCIL", "FACILE"];
+const MEDIUM: Texts = ["MOYEN", "MEDIUM", "MITTEL", "MEDIO", "MÉDIO", "MEDIO"];
+const HARD: Texts = [
+    "DIFFICILE",
+    "HARD",
+    "SCHWER",
+    "DIFÍCIL",
+    "DIFÍCIL",
+    "DIFFICILE",
 ];
 const ON: Texts = ["OUI", "ON", "AN", "SÍ", "SIM", "ATTIVO"];
 const OFF: Texts = ["NON", "OFF", "AUS", "NO", "NÃO", "SPENTO"];
@@ -315,27 +349,44 @@ fn pause_menu(c: &mut Cpu) {
 const VOLUME_STEP: f32 = 0.1;
 
 /// The page's entries.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, PartialEq, Debug)]
 enum Entry {
     Music,
     Effects,
     FullScreen,
     Picture,
     Fps,
+    ShowFps,
+    Difficulty,
     Back,
 }
 
-const ENTRIES: [Entry; 6] = [
+/// The entries in their order; BACK, the last, stays below the list.
+const ENTRIES: [Entry; 8] = [
     Entry::Music,
     Entry::Effects,
     Entry::FullScreen,
     Entry::Picture,
     Entry::Fps,
+    Entry::ShowFps,
+    Entry::Difficulty,
     Entry::Back,
 ];
 
+/// The entries above BACK shown at once: more scroll (the 200-line screen has room for these
+/// between the title and BACK).
+const VISIBLE: usize = 7;
+
+/// What the page changes: the program's settings and the game's difficulty.
+#[derive(Clone, Debug, PartialEq)]
+struct Values {
+    settings: Settings,
+    difficulty: u32,
+}
+
 /// Change entry `e` one step in direction `dir` (-1, 1; a button: 1).
-fn change(s: &mut Settings, e: Entry, dir: i32) {
+fn change(v: &mut Values, e: Entry, dir: i32) {
+    let s = &mut v.settings;
     let step = |v: f32| {
         ((v + dir as f32 * VOLUME_STEP) * 10.0)
             .round()
@@ -356,17 +407,21 @@ fn change(s: &mut Settings, e: Entry, dir: i32) {
             let n = rc_platform::render::FRAME_LIMITS.len() as i32;
             s.frame_limit = (i32::from(s.frame_limit) + dir).rem_euclid(n) as u8;
         }
+        Entry::ShowFps => s.show_fps = !s.show_fps,
+        Entry::Difficulty => v.difficulty = (v.difficulty.min(2) as i32 + dir).rem_euclid(3) as u32,
         Entry::Back => {}
     }
 }
 
 /// The value shown beside entry `e`.
-fn value(s: &Settings, e: Entry, lang: usize) -> String {
+fn value(v: &Values, e: Entry, lang: usize) -> String {
+    let s = &v.settings;
     let volume = |v: f32| format!("{}", (v * 100.0).round() as u32);
+    let on_off = |b: bool| (if b { ON } else { OFF })[lang].to_string();
     match e {
         Entry::Music => volume(s.music_volume),
         Entry::Effects => volume(s.effects_volume),
-        Entry::FullScreen => (if s.fullscreen { ON } else { OFF })[lang].to_string(),
+        Entry::FullScreen => on_off(s.fullscreen),
         Entry::Picture => match s.scale {
             Scale::Smooth => SMOOTH[lang].to_string(),
             Scale::Sharp => SHARP[lang].to_string(),
@@ -376,6 +431,8 @@ fn value(s: &Settings, e: Entry, lang: usize) -> String {
             0 => NO_LIMIT[lang].to_string(),
             f => f.to_string(),
         },
+        Entry::ShowFps => on_off(s.show_fps),
+        Entry::Difficulty => [EASY, MEDIUM, HARD][v.difficulty.min(2) as usize][lang].to_string(),
         Entry::Back => String::new(),
     }
 }
@@ -387,15 +444,37 @@ fn label(e: Entry, lang: usize) -> &'static str {
         Entry::FullScreen => FULL_SCREEN[lang],
         Entry::Picture => PICTURE[lang],
         Entry::Fps => FPS[lang],
+        Entry::ShowFps => SHOW_FPS[lang],
+        Entry::Difficulty => DIFFICULTY_TEXT[lang],
         Entry::Back => BACK[lang],
     }
 }
 
+/// The first entry of the list shown, `first` before, with `chosen` chosen: the list moves only
+/// as far as needed to show it (BACK, below the list, moves it not).
+fn scrolled(first: usize, chosen: usize) -> usize {
+    let list = ENTRIES.len() - 1;
+    if chosen >= list {
+        first
+    } else if chosen < first {
+        chosen
+    } else if chosen >= first + VISIBLE {
+        chosen + 1 - VISIBLE
+    } else {
+        first
+    }
+    .min(list.saturating_sub(VISIBLE))
+}
+
 /// The options page, until BACK or Esc; the settings applied and kept as they change.
 fn options_page(c: &mut Cpu) {
-    let mut s = settings::current();
+    let mut v = Values {
+        settings: settings::current(),
+        difficulty: c.mem().ld32(DIFFICULTY),
+    };
     let mut controls = Controls { held: 0xffff };
     let mut chosen = 0usize;
+    let mut first = 0usize;
     loop {
         let (pressed, esc) = controls.read(c);
         if esc {
@@ -408,6 +487,7 @@ fn options_page(c: &mut Cpu) {
         if pressed & DOWN != 0 {
             chosen = (chosen + 1).min(ENTRIES.len() - 1);
         }
+        first = scrolled(first, chosen);
         let dir = if pressed & LEFT != 0 {
             -1
         } else if pressed & (RIGHT | BUTTONS) != 0 {
@@ -420,10 +500,20 @@ fn options_page(c: &mut Cpu) {
                 if pressed & BUTTONS != 0 {
                     break;
                 }
+            } else if e == Entry::Difficulty {
+                change(&mut v, e, dir);
+                // Where the game keeps it: in effect at once, read again at its next start.
+                c.mem().st32(DIFFICULTY, v.difficulty);
+                rc_hle::advapi32::set_value(
+                    REGISTRY_KEY,
+                    "Difficulty",
+                    REG_DWORD,
+                    &v.difficulty.to_le_bytes(),
+                );
             } else {
-                change(&mut s, e, dir);
-                settings::apply(&s);
-                settings::save(&s);
+                change(&mut v, e, dir);
+                settings::apply(&v.settings);
+                settings::save(&v.settings);
             }
         }
         call_guest(c, DRAW_SCENE, &[]);
@@ -431,24 +521,35 @@ fn options_page(c: &mut Cpu) {
         let w = wobble(c);
         let title = font::encode(OPTIONS[lang]);
         draw(c, 0, centred(&title), 0x2a, &title);
-        for (i, &e) in ENTRIES.iter().enumerate() {
-            let y = 0x40 + 12 * i as u32 + if e == Entry::Back { 8 } else { 0 };
+        let list = ENTRIES.len() - 1;
+        let shown = (first..list.min(first + VISIBLE)).chain([list]);
+        for (row, i) in shown.enumerate() {
+            let e = ENTRIES[i];
+            let y = 0x40 + 12 * row as u32 + if e == Entry::Back { 8 } else { 0 };
             let x = if e == Entry::Back { 0x88 } else { 0x20 };
             let shift = if i == chosen { w } else { 0 };
             draw(
                 c,
-                1 + 2 * i as u32,
+                1 + 2 * row as u32,
                 shifted(x, shift),
                 y,
                 &font::encode(label(e, lang)),
             );
             draw(
                 c,
-                2 + 2 * i as u32,
+                2 + 2 * row as u32,
                 0xd8,
                 y,
-                &font::encode(&value(&s, e, lang)),
+                &font::encode(&value(&v, e, lang)),
             );
+        }
+        // More entries above or below: dots at the list's edge.
+        let more = font::encode("...");
+        if first > 0 {
+            draw(c, 14, centred(&more), 0x37, &more);
+        }
+        if first + VISIBLE < list {
+            draw(c, 15, centred(&more), 0x40 + 12 * VISIBLE as u32 - 4, &more);
         }
         call_guest(c, PRESENT, &[]);
     }
@@ -482,6 +583,11 @@ mod tests {
             ON,
             OFF,
             BACK,
+            SHOW_FPS,
+            DIFFICULTY_TEXT,
+            EASY,
+            MEDIUM,
+            HARD,
         ] {
             for s in t {
                 let e = font::encode(s);
@@ -503,27 +609,58 @@ mod tests {
 
     #[test]
     fn values_step_and_wrap() {
-        let mut s = Settings::default();
-        change(&mut s, Entry::Music, -1);
-        assert_eq!(s.music_volume, 0.9);
+        let mut v = Values {
+            settings: Settings::default(),
+            difficulty: 1,
+        };
+        change(&mut v, Entry::Music, -1);
+        assert_eq!(v.settings.music_volume, 0.9);
         for _ in 0..20 {
-            change(&mut s, Entry::Music, 1);
+            change(&mut v, Entry::Music, 1);
         }
-        assert_eq!(s.music_volume, 1.0);
-        change(&mut s, Entry::Fps, -1);
-        assert_eq!(s.frame_limit, 1);
-        s.frame_limit = 0;
-        change(&mut s, Entry::Fps, -1);
+        assert_eq!(v.settings.music_volume, 1.0);
+        change(&mut v, Entry::Fps, -1);
+        assert_eq!(v.settings.frame_limit, 1);
+        v.settings.frame_limit = 0;
+        change(&mut v, Entry::Fps, -1);
         assert_eq!(
-            usize::from(s.frame_limit),
+            usize::from(v.settings.frame_limit),
             rc_platform::render::FRAME_LIMITS.len() - 1
         );
-        assert_eq!(value(&s, Entry::Fps, 1), "120");
-        change(&mut s, Entry::FullScreen, 1);
-        assert_eq!(value(&s, Entry::FullScreen, 2), "AN");
-        change(&mut s, Entry::Picture, -1);
-        assert_eq!(value(&s, Entry::Picture, 0), "OMNISCALE");
-        change(&mut s, Entry::Picture, 1);
-        assert_eq!(value(&s, Entry::Picture, 1), "SMOOTH");
+        assert_eq!(value(&v, Entry::Fps, 1), "120");
+        change(&mut v, Entry::FullScreen, 1);
+        assert_eq!(value(&v, Entry::FullScreen, 2), "AN");
+        change(&mut v, Entry::Picture, -1);
+        assert_eq!(value(&v, Entry::Picture, 0), "OMNISCALE");
+        change(&mut v, Entry::Picture, 1);
+        assert_eq!(value(&v, Entry::Picture, 1), "SMOOTH");
+        change(&mut v, Entry::ShowFps, 1);
+        assert_eq!(value(&v, Entry::ShowFps, 1), "ON");
+        assert_eq!(value(&v, Entry::Difficulty, 2), "MITTEL");
+        change(&mut v, Entry::Difficulty, 1);
+        assert_eq!(value(&v, Entry::Difficulty, 1), "HARD");
+        change(&mut v, Entry::Difficulty, 1);
+        assert_eq!(
+            (v.difficulty, value(&v, Entry::Difficulty, 0)),
+            (0, "FACILE".into())
+        );
+        change(&mut v, Entry::Difficulty, -1);
+        assert_eq!(v.difficulty, 2);
+    }
+
+    #[test]
+    fn the_list_scrolls_as_far_as_needed() {
+        let list = ENTRIES.len() - 1;
+        let top = list.saturating_sub(VISIBLE);
+        // Down to the list's end: the chosen entry always shown.
+        let mut first = 0;
+        for chosen in 0..list {
+            first = scrolled(first, chosen);
+            assert!(first <= chosen && chosen < first + VISIBLE);
+        }
+        assert_eq!(first, top);
+        // BACK keeps the list where it is; up again scrolls back.
+        assert_eq!(scrolled(first, list), first);
+        assert_eq!(scrolled(first, 0), 0);
     }
 }

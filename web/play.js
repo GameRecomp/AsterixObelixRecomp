@@ -307,6 +307,28 @@ function setPointer(canvas, rgba, w, h, hx, hy, scaleMilli = 1000) {
   pointerPlace();
 }
 
+/* The frame rate in the page's top right corner (the settings' show_fps), as the window has
+   it; updated twice a second. */
+let fpsLabel = null;
+let fpsShown = 0;
+function showFps(fps) {
+  if (fps === null) {
+    if (fpsLabel) fpsLabel.style.display = 'none';
+    return;
+  }
+  if (!fpsLabel) {
+    fpsLabel = document.createElement('div');
+    fpsLabel.className = 'fps';
+    document.body.appendChild(fpsLabel);
+  }
+  fpsLabel.style.display = '';
+  const now = performance.now();
+  if (now - fpsShown >= 500) {
+    fpsShown = now;
+    fpsLabel.textContent = `${Math.round(fps)} FPS`;
+  }
+}
+
 function layout() {
   const c = $('canvas');
   const f = Math.min(window.innerWidth / c.width, window.innerHeight / c.height);
@@ -509,6 +531,7 @@ async function start() {
       fs,
       env,
       present(rgba, w, h, scale) {
+        showFps(player.fps());
         // OmniScale: drawn on the GPU at the size the picture is shown in (device pixels), then
         // copied onto the page's canvas.
         if (scale === 2 && omni !== null) {

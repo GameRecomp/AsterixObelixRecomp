@@ -3,7 +3,8 @@
 //! setting, `key = value`, `#` for comments. Written with its defaults and explanations at the first
 //! start, and again when the pause menu's OPTIONS page changes them (`patches`); command-line
 //! options and `RC_*` variables take precedence. The game's own settings (controls, sound,
-//! difficulty) are the game's, kept in its registry (`registry.txt`).
+//! difficulty) are the game's, kept in its registry (`registry.txt`; the pause menu's difficulty
+//! is written there, `patches`).
 //!
 //! Files go through `rc_runtime::host`, so the browser player keeps the settings too.
 
@@ -25,6 +26,8 @@ pub struct Settings {
     pub scale: Scale,
     /// Index into `rc_platform::render::FRAME_LIMITS` (0: no limit).
     pub frame_limit: u8,
+    /// The frame rate shown in the window's top right corner.
+    pub show_fps: bool,
     pub music_volume: f32,
     pub effects_volume: f32,
 }
@@ -36,6 +39,7 @@ impl Default for Settings {
             fullscreen: false,
             scale: Scale::Smooth,
             frame_limit: 2,
+            show_fps: false,
             music_volume: 1.0,
             effects_volume: 1.0,
         }
@@ -66,6 +70,9 @@ scale = {}
 # Frames a second at most: 30, 60, 90, 120, or 0 for as many as the game draws.
 fps = {}
 
+# The frame rate shown in the window's top right corner: yes or no.
+show_fps = {}
+
 # The volumes, 0 to 100: the music, and the sound effects.
 music_volume = {}
 effects_volume = {}
@@ -78,6 +85,7 @@ effects_volume = {}
             Scale::OmniScale => "omniscale",
         },
         rc_platform::render::FRAME_LIMITS[usize::from(s.frame_limit)],
+        yes(s.show_fps),
         percent(s.music_volume),
         percent(s.effects_volume),
     )
@@ -117,6 +125,7 @@ pub fn parse(text: &str) -> Settings {
                     .position(|f| f.to_string() == v)
                     .map_or(2, |i| i as u8)
             }
+            "show_fps" => s.show_fps = yes,
             "music_volume" => s.music_volume = volume(&v),
             "effects_volume" => s.effects_volume = volume(&v),
             _ => rc_runtime::log!("asterix: {FILE}: unknown setting {k}"),
@@ -157,7 +166,7 @@ pub fn current() -> Settings {
 }
 
 /// Put `s` into effect: the volumes, the frame limit (not under the virtual clock: a scripted
-/// run goes as fast as it can), the picture's scaling and full screen.
+/// run goes as fast as it can), the picture's scaling, the frame rate's display and full screen.
 pub fn apply(s: &Settings) {
     rc_hle::music::set_volume(s.music_volume);
     rc_hle::mixer::set_effects_volume(s.effects_volume);
@@ -165,6 +174,7 @@ pub fn apply(s: &Settings) {
         rc_platform::render::set_frame_limit(s.frame_limit);
     }
     rc_platform::render::set_scale(s.scale);
+    rc_platform::render::set_show_fps(u8::from(s.show_fps));
     rc_platform::render::set_fullscreen(s.fullscreen);
     if let Some(c) = CURRENT.lock().expect("settings").as_mut() {
         c.1 = s.clone();
@@ -209,6 +219,7 @@ mod tests {
             fullscreen: true,
             scale: Scale::OmniScale,
             frame_limit: 0,
+            show_fps: true,
             music_volume: 0.3,
             effects_volume: 0.7,
         };
@@ -225,5 +236,6 @@ mod tests {
         assert_eq!(s.music_volume, 0.5);
         assert_eq!(s.effects_volume, 1.0);
         assert_eq!(parse("fps = 120").frame_limit, 4);
+        assert!(parse("show_fps = yes").show_fps && !s.show_fps);
     }
 }

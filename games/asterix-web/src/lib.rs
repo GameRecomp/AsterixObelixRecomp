@@ -19,6 +19,7 @@
 //! | `rc_thread_main(id)` | guest thread `id`'s body (suspends) |
 //! | `rc_key(scan, vk, down)`, `rc_mouse(dx, dy)`, `rc_button(b, down)`, `rc_wheel(dz)`, `rc_cursor(x, y)`, `rc_pad(buttons, x, y)`, `rc_pad_connected(on)` | input |
 //! | `rc_mix(ptr, n)` | `n` interleaved stereo f32 samples at 44.1 kHz into `ptr` |
+//! | `rc_show_fps() -> u32`, `rc_fps() -> f32` | the frame rate, and whether to show it |
 //! | `rc_scale() -> u32` | how the picture is enlarged: 0 smooth, 1 sharp, 2 OmniScale |
 //! | `rc_omniscale_glsl() -> ptr`, `rc_omniscale_glsl_len() -> n` | OmniScale's shader body (UTF-8) |
 //!
@@ -215,6 +216,18 @@ mod web {
     #[no_mangle]
     pub extern "C" fn rc_scale() -> u32 {
         rc_platform::render::scale() as u32
+    }
+
+    /// Whether the frame rate is shown (the settings' `show_fps`): 1 yes, 0 no.
+    #[no_mangle]
+    pub extern "C" fn rc_show_fps() -> u32 {
+        u32::from(rc_platform::render::show_fps() > 0)
+    }
+
+    /// The game's frame rate, frames a second.
+    #[no_mangle]
+    pub extern "C" fn rc_fps() -> f32 {
+        rc_platform::fps::get()
     }
 
     /// OmniScale's shader body (`platform/shaders/omniscale.glsl`, the native GPU renderer's
