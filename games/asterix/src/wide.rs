@@ -2,7 +2,10 @@
 //! The wide view (`widescreen` in the settings: 16:9, 21:9 or as wide as the window): in a
 //! level the picture is wider than the original's 320 × 200, the level going on beside it, as
 //! WarioLand3Recomp's and WarioLandVirtualBoyRecomp's wider views have it. The original's
-//! picture is not changed; the game's state is only read.
+//! picture is not changed away from a level's ends; the game's state is only read. Near its start
+//! or end, where the view cannot reach as far on one side and the original picture lies off its
+//! middle, the background planes and the status bar follow the middle instead
+//! ([`Layout::shift`]), so they keep still while the view's world does.
 //!
 //! How: the game draws a level's frame into its own 8-bit buffer (`DRAW_SCENE`, the camera at
 //! `CAMERA_X`), then hands it to DirectDraw (`UPLOAD`). Before that, the patch draws the scene
@@ -23,7 +26,7 @@ use rc_runtime::dispatch::{call_guest, call_original, hook};
 use rc_runtime::imports::ret_stdcall;
 use rc_runtime::mem::Mem;
 use rc_runtime::Cpu;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::Mutex;
 
 /// Hands the game's frame (its buffer's 320 × 200 view) to DirectDraw.
@@ -95,6 +98,8 @@ fn width() -> u32 {
 
 /// The scene was drawn for the frame being made (not a side drawing).
 static DRAWN: AtomicBool = AtomicBool::new(false);
+/// The frame's [`Layout::shift`] (0 with no wide view), set as its scene is drawn.
+static SHIFT: AtomicI32 = AtomicI32::new(0);
 /// A side picture is being drawn.
 static SIDE: AtomicBool = AtomicBool::new(false);
 
@@ -109,7 +114,19 @@ struct Sides {
     right: Vec<u8>,
     right_w: u32,
     black_right: u32,
+    /// The status bar, to be moved to the middle (with a shift).
+    hud: Option<Hud>,
 }
+
+/// The status bar as drawn over the original picture (its palette entries where it drew, and
+/// what lay beneath), and the wide view's column it is moved to.
+struct Hud {
+    bar: Vec<Option<u8>>,
+    under: Vec<u8>,
+    at: u32,
+}
+
+static HUD: Mutex<Option<Hud>> = Mutex::new(None);
 
 static SIDES: Mutex<Option<Sides>> = Mutex::new(None);
 
@@ -159,6 +176,15 @@ impl Layout {
     /// a picture whose first column is the wide view's `at`.
     fn centring(&self, at: u32) -> i32 {
         (self.wide / 2) as i32 - (W / 2) as i32 - at as i32
+    }
+
+    /// How far the original picture lies right of the wide view's middle (0 within a level,
+    /// negative near its start, where the view cannot reach left). The view's world stays where
+    /// it is while the camera moves within this, so what is fixed to the screen (the status bar)
+    /// and what scrolls with the camera's own factor (background planes) follow the middle
+    /// instead: they are laid out as for a picture there, whose camera is the frame's less this.
+    fn shift(&self) -> i32 {
+        -self.centring(self.original())
     }
 }
 
@@ -252,7 +278,15 @@ fn sides(c: &mut Cpu, l: Layout) -> Sides {
         right: Vec::new(),
         right_w: l.right,
         black_right: l.black_right,
+        hud: None,
     };
+    let hud = HUD.lock().expect("hud").take();
+    if l.shift() != 0 {
+        s.hud = hud.map(|h| Hud {
+            at: l.centring(0) as u32,
+            ..h
+        });
+    }
     if l.left + l.right == 0 {
         return s;
     }
@@ -399,6 +433,21 @@ fn frame(_m: Mem, rgba: &[u8], w: u32, h: u32) -> Option<(Vec<u8>, u32, u32)> {
     }
     let wide = s.black_left + s.left_w + W + s.right_w + s.black_right;
     let ow = 2 * wide as usize;
+    if let Some(hud) = &s.hud {
+        // The whole view from its palette entries, the status bar moved.
+        let idx = wide_indices(&s, hud, wide);
+        let mut out = Vec::with_capacity(ow * 2 * H as usize * 4);
+        for row in idx.chunks(wide as usize) {
+            for _ in 0..2 {
+                for &i in row {
+                    let c = i.map_or([0, 0, 0, 255], |i| colour[usize::from(i)]);
+                    out.extend_from_slice(&c);
+                    out.extend_from_slice(&c);
+                }
+            }
+        }
+        return Some((out, ow as u32, 2 * H));
+    }
     let mut out = vec![0u8; ow * 2 * H as usize * 4];
     let o = out.as_chunks_mut::<4>().0;
     for p in o.iter_mut() {
@@ -426,31 +475,149 @@ fn frame(_m: Mem, rgba: &[u8], w: u32, h: u32) -> Option<(Vec<u8>, u32, u32)> {
     Some((out, ow as u32, 2 * H))
 }
 
+/// The wide view's palette entries (`None` black) for sides with a status bar to move: the
+/// sides and the original picture, where the bar still shows in it what lay beneath, then the
+/// bar at its column.
+fn wide_indices(s: &Sides, hud: &Hud, wide: u32) -> Vec<Option<u8>> {
+    let (w, original) = (wide as usize, (s.black_left + s.left_w) as usize);
+    let mut out = vec![None; w * H as usize];
+    for (y, row) in out.chunks_mut(w).enumerate() {
+        let x = s.black_left as usize;
+        let lw = s.left_w as usize;
+        for (o, &i) in row[x..x + lw].iter_mut().zip(&s.left[y * lw..(y + 1) * lw]) {
+            *o = Some(i);
+        }
+        for x in 0..W as usize {
+            let p = y * W as usize + x;
+            let i = s.centre[p];
+            row[original + x] = Some(if hud.bar[p] == Some(i) {
+                hud.under[p]
+            } else {
+                i
+            });
+        }
+        let (x, rw) = (original + W as usize, s.right_w as usize);
+        for (o, &i) in row[x..x + rw]
+            .iter_mut()
+            .zip(&s.right[y * rw..(y + 1) * rw])
+        {
+            *o = Some(i);
+        }
+        for x in 0..W as usize {
+            if let Some(i) = hud.bar[y * W as usize + x] {
+                row[hud.at as usize + x] = Some(i);
+            }
+        }
+    }
+    out
+}
+
 /// The scene drawn: the game's frame (not a side drawing's) is a level's.
 fn draw_scene(c: &mut Cpu) {
     if !SIDE.load(Ordering::Relaxed) {
         DRAWN.store(true, Ordering::Relaxed);
+        let shift = layout(c.mem()).map_or(0, |l| l.shift());
+        SHIFT.store(shift, Ordering::Relaxed);
+        *HUD.lock().expect("hud") = None;
     }
     call_original(c, DRAW_SCENE);
+}
+
+/// The status bar is being drawn to find where it draws.
+static CAPTURING: AtomicBool = AtomicBool::new(false);
+
+/// The status bar: skipped in a side drawing; with a shift, where it draws found first (drawn
+/// over black and over white, the game's data and buffer put back after each), to be moved to
+/// the middle ([`frame`]), then drawn as the game draws it.
+fn status_bar(c: &mut Cpu) {
+    if SIDE.load(Ordering::Relaxed) {
+        return not_beside(c, STATUS_BAR);
+    }
+    if CAPTURING.load(Ordering::Relaxed) || SHIFT.load(Ordering::Relaxed) == 0 {
+        return call_original(c, STATUS_BAR);
+    }
+    CAPTURING.store(true, Ordering::Relaxed);
+    let m = c.mem();
+    let mut data = vec![0u8; (DATA.1 - DATA.0) as usize];
+    m.read(DATA.0, &mut data);
+    let (buf, size) = (m.ld32(BUFFER), m.ld32(PITCH) * m.ld32(BUFFER_HEIGHT));
+    let mut buffer = vec![0u8; size as usize];
+    m.read(buf, &mut buffer);
+    let under = view_columns(m, 0, W);
+    let regs = c.r;
+    let over = |c: &mut Cpu, fill: u8| {
+        let m = c.mem();
+        let (pitch, vx, vy) = (m.ld32(PITCH), m.ld32(VIEW_X), m.ld32(VIEW_Y));
+        let row = [fill; W as usize];
+        for y in 0..H {
+            m.write(buf + (vy + y) * pitch + vx, &row);
+        }
+        call_guest(c, STATUS_BAR, &[]);
+        let drawn = view_columns(c.mem(), 0, W);
+        c.r = regs;
+        let m = c.mem();
+        m.write(DATA.0, &data);
+        m.write(buf, &buffer);
+        drawn
+    };
+    let (black, white) = (over(c, 0), over(c, 0xff));
+    CAPTURING.store(false, Ordering::Relaxed);
+    *HUD.lock().expect("hud") = Some(Hud {
+        bar: bar_pixels(&black, &white),
+        under,
+        at: 0,
+    });
+    call_original(c, STATUS_BAR);
+}
+
+/// Where a picture drawn over black (0) and over white (255) drew, and what.
+fn bar_pixels(black: &[u8], white: &[u8]) -> Vec<Option<u8>> {
+    black
+        .iter()
+        .zip(white)
+        .map(|(&b, &w)| match (b, w) {
+            (0, 0xff) => None,
+            (_, 0xff) => Some(b),
+            _ => Some(w),
+        })
+        .collect()
 }
 
 /// A background plane in a side drawing: its rows as the picture has them (the frame's camera,
 /// the waves as they are), moved by the side's offset. Its rows scroll slower or faster than the
 /// camera (parallax), so with the camera moved instead they would not meet the picture's.
+///
+/// With a shift ([`Layout::shift`]: near a level's start or end) the rows of every drawing,
+/// the original picture's too, are laid out for the picture in the wide view's middle and
+/// moved from there: the planes then stay still while the view's world does, as the camera
+/// moves within the shift.
 fn background(c: &mut Cpu) {
-    if !SIDE.load(Ordering::Relaxed) {
+    let side = SIDE.load(Ordering::Relaxed);
+    let shift = SHIFT.load(Ordering::Relaxed);
+    if !side && shift == 0 {
         return call_original(c, BACKGROUND);
     }
     let table = c.r[ECX];
     let m = c.mem();
     let (camera, scroll) = (m.ld32(CAMERA_X), m.ld32(SCROLL));
-    m.st32(CAMERA_X, FRAME_CAMERA.load(Ordering::Relaxed));
-    m.st32(SCROLL, scroll | 1);
+    let (frame_camera, offset) = if side {
+        (
+            FRAME_CAMERA.load(Ordering::Relaxed),
+            SIDE_OFFSET.load(Ordering::Relaxed) as i32,
+        )
+    } else {
+        (camera, 0)
+    };
+    m.st32(CAMERA_X, frame_camera.wrapping_add_signed(-shift));
+    if side {
+        // The waves are nudged once a frame, by the original picture's drawing.
+        m.st32(SCROLL, scroll | 1);
+    }
     call_original(c, BACKGROUND);
     let m = c.mem();
     m.st32(SCROLL, scroll);
     m.st32(CAMERA_X, camera);
-    let offset = SIDE_OFFSET.load(Ordering::Relaxed) as i32;
+    let offset = offset + shift;
     let (buf, pitch) = (m.ld32(BUFFER), m.ld32(PITCH));
     for row in 0..BACKGROUND_ROWS {
         let e = table + 8 * row;
@@ -491,7 +658,7 @@ pub fn register() {
     hook(DRAW_SCENE, draw_scene);
     hook(PALETTE_CYCLE, |c| not_beside(c, PALETTE_CYCLE));
     hook(TILE_ANIMATION, |c| not_beside(c, TILE_ANIMATION));
-    hook(STATUS_BAR, |c| not_beside(c, STATUS_BAR));
+    hook(STATUS_BAR, status_bar);
     hook(SPAWNER, spawner);
     hook(BACKGROUND, background);
     rc_hle::ddraw::set_frame_fn(frame);
@@ -580,6 +747,80 @@ mod tests {
             black_right: 0,
         };
         assert_eq!(m.centring(m.original()), 0);
+    }
+
+    #[test]
+    fn near_a_levels_start_the_middle_leads() {
+        // 474 wide at a level's start: the original picture at column 2 (the right side
+        // reaches 150, 2 black beside), 75 left of the middle; the camera moved 30 in: 47.
+        let at = |camera| {
+            let (black_left, left, right, black_right) = reach(154, camera, 5000);
+            Layout {
+                wide: 474,
+                black_left,
+                left,
+                right,
+                black_right,
+            }
+        };
+        assert_eq!(at(0).shift(), -75);
+        assert_eq!(at(30).shift(), -47);
+        assert_eq!(at(77).shift(), 0);
+        assert_eq!(at(2000).shift(), 0);
+        // At its end: right of the middle (a side reaches 150 at most, 2 black beyond).
+        assert_eq!(at(5000 - 320).shift(), 75);
+        // The middle's picture: the frame's camera less the shift, the same at each.
+        assert_eq!(30 - at(30).shift(), 50 - at(50).shift());
+        // A level narrower than the view: in the middle.
+        assert_eq!(
+            {
+                let (black_left, left, right, black_right) = reach(154, 0, 320);
+                Layout {
+                    wide: 474,
+                    black_left,
+                    left,
+                    right,
+                    black_right,
+                }
+            }
+            .shift(),
+            0
+        );
+    }
+
+    #[test]
+    fn the_bar_is_found_and_moved() {
+        // Drawn over black and white: nothing, its colour 7, black (0), white (255).
+        assert_eq!(
+            bar_pixels(&[0, 7, 0, 255], &[255, 7, 0, 255]),
+            vec![None, Some(7), Some(0), Some(255)]
+        );
+        // A view 4 wider than the picture, the picture at column 0, the bar moved to column 2.
+        let n = (W * H) as usize;
+        let mut centre = vec![1u8; n];
+        let mut bar = vec![None; n];
+        bar[0] = Some(9);
+        bar[1] = Some(9);
+        centre[0] = 9; // the bar as drawn
+        centre[1] = 5; // drawn over by an overlay
+        let s = Sides {
+            centre,
+            black_left: 0,
+            left: Vec::new(),
+            left_w: 0,
+            right: vec![3; 4 * H as usize],
+            right_w: 4,
+            black_right: 0,
+            hud: None,
+        };
+        let hud = Hud {
+            bar,
+            under: vec![2; n],
+            at: 2,
+        };
+        let v = wide_indices(&s, &hud, W + 4);
+        assert_eq!(&v[..5], &[Some(2), Some(5), Some(9), Some(9), Some(1)]);
+        assert_eq!(&v[W as usize..W as usize + 4], &[Some(3); 4]);
     }
 
     #[test]

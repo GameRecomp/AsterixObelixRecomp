@@ -120,6 +120,13 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   A background plane's rows scroll with their own factors, so in a side drawing they are laid out for the
   frame's camera and moved by the side's offset (`0x40d354`'s table: a cell of a 64-cell ring and the row's
   place less the sub-cell offset).
+- **The wide view near a level's start or end**: the view cannot reach as far on one side, so the original picture
+  lies off its middle and moves across it while the camera moves (the world in the view keeping still). The
+  background planes of every drawing, the original picture's too, are then laid out for the camera of a picture in
+  the middle and moved from there, and the status bar is moved to the middle (where it draws found by drawing it
+  over black and over white, the game's data and buffer put back; what it covered taken from the picture before
+  it): neither moves on its own any longer. Away from the ends the frame is the original's as before **(open:
+  not yet checked in a run)**.
 - **Objects**: 64 slots of 0x94 bytes at `0x435d08` (type at +0, −1 free; x at +6, y at +0xc; the level's entry
   at +0x60), made by `0x418186` (x, y, type). The spawner (`0x4178f0`) scans, each step, two strips chosen by the
   low two bits of `0x431c48` (the way the camera moves): left x −150…−64, right 384…470, above and below
