@@ -45,7 +45,7 @@ CD (or choose your own `Asterix.iso`), then
   next time (it needs WebAssembly stack switching, JSPI: a current Firefox, Chrome or Edge); or
 - **build for your system**: Windows (`.exe`, x86-64 or ARM64), macOS (an app, Apple silicon and Intel),
   Linux (AppImage, x86-64 or ARM64), Android (APK), iOS (IPA, to sideload), the Nintendo Switch (homebrew
-  `.nro`) or the PlayStation Vita (homebrew `.vpk`).
+  `.nro`) or the PlayStation Vita (homebrew `.vpk`, **experimental**).
 
 **On your machine**: download the converter for your system from the
 [releases](https://github.com/GameRecomp/AsterixObelixRecomp/releases), unpack it and run
@@ -62,7 +62,8 @@ starts as it is, or with `--appimage-extract-and-run` where FUSE is missing.
 it from the homebrew menu (best opened over a game, holding R, which gives it the console's full memory). The
 game's code and files are inside the `.nro`.
 
-**On a PlayStation Vita** that runs homebrew (HENkaku or Enso): copy `Asterix-vita.vpk` to the memory card and
+**On a PlayStation Vita** (experimental: its code comes from our own 32-bit ARM code generator, and it has
+not yet run on a console) that runs homebrew (HENkaku or Enso): copy `Asterix-vita.vpk` to the memory card and
 install it with VitaShell; the game's code and files are inside it.
 
 **On macOS** the app is not notarized: the first time, open it with right-click → Open (or run
