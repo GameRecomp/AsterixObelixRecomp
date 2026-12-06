@@ -71,8 +71,8 @@ The game logic is the original's; around it the program adds options of its own:
   version, commit, build time, system and code.
 - **The music** played by a SoundFont's instruments (as Windows' General MIDI synthesizer played it).
 - **Packages**: Windows as one program, Linux as an AppImage (with its desktop entry and AppStream
-  metadata in the game's six languages), macOS as an app with its icon, Android as an app (touch controls,
-  gamepads, the back button for the pause menu), iOS as an app (unsigned, for sideloading); and the browser.
+  metadata in the game's six languages), macOS as an app with its icon, Android as an app (the whole screen,
+  touch controls, gamepads, the back button for the pause menu), iOS as an app (unsigned, for sideloading); and the browser.
 
 ## For developers
 

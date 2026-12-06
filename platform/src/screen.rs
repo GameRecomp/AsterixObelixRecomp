@@ -11,6 +11,9 @@
 //! `SDL_RENDER_DRIVER`); `gles` is `gl` with OpenGL ES 3.0, as on phones.
 
 use crate::gpu;
+
+/// Android and iOS: the window is the whole screen, always.
+pub const MOBILE: bool = cfg!(any(target_os = "android", target_os = "ios"));
 use glow::HasContext;
 use sdl3::pixels::PixelFormat;
 use sdl3::render::{FRect, ScaleMode, Texture, TextureCreator, WindowCanvas};
@@ -42,6 +45,12 @@ impl Screen {
         let build = |opengl: bool| {
             let mut b = video.window(title, size.0, size.1);
             b.position_centered().resizable().high_pixel_density();
+            // Android and iOS: the whole screen from the start (SDL hides the system bars,
+            // sticky immersive, only for a fullscreen window), never a window: a switch later
+            // resizes the surface while the game draws.
+            if MOBILE {
+                b.fullscreen();
+            }
             if opengl {
                 b.opengl();
             }

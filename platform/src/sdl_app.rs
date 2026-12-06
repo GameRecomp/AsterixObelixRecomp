@@ -238,14 +238,10 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         })
         .map_err(|x| e(&x))?;
 
-    // Android and iOS: always the whole screen (SDL hides the system bars for a fullscreen
-    // window).
-    if cfg!(any(target_os = "android", target_os = "ios")) {
-        render::set_fullscreen(true);
-    }
     let mut shown = 0u64;
     let mut rumbled = crate::rumble::latest().0;
-    let mut fullscreen = false;
+    // Android and iOS: opened as the whole screen and kept so (`screen::MOBILE`).
+    let mut fullscreen = crate::screen::MOBILE;
     let mut scale = render::scale();
     // The game's frame size (the texture's may be larger: OmniScale), for the pointer.
     let mut frame_size = (0, 0);
@@ -404,6 +400,10 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         let mut want = render::take_fullscreen_request().unwrap_or(fullscreen);
         if render::take_fullscreen_toggle() {
             want = !want;
+        }
+        // Android and iOS: the settings' and F11's requests ignored.
+        if crate::screen::MOBILE {
+            want = true;
         }
         if want != fullscreen {
             fullscreen = want;

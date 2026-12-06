@@ -457,10 +457,12 @@ enum Entry {
 /// The entries in their order (the developer's when on); BACK, the last, stays below the list.
 fn entries(developer: bool) -> Vec<Entry> {
     use Entry::*;
-    let mut v = vec![
-        Music,
-        Effects,
-        FullScreen,
+    let mut v = vec![Music, Effects];
+    // Android and iOS: always the whole screen.
+    if !cfg!(any(target_os = "android", target_os = "ios")) {
+        v.push(FullScreen);
+    }
+    v.extend([
         Picture,
         Widescreen,
         Fps,
@@ -471,7 +473,7 @@ fn entries(developer: bool) -> Vec<Entry> {
         Touch,
         Difficulty,
         Developer,
-    ];
+    ]);
     if developer {
         v.extend([Level, Lives, Immortal]);
     }
