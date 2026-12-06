@@ -178,7 +178,11 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       same picture; 11 ms a frame at 1080p, 21 ms at 4K on a busy 16-thread machine, in the window's
       thread so the game does not wait)
 - [ ] OmniScale on Metal (macOS, iOS) seen running: built, not yet tried on a Mac
-- [ ] The game's own settings (its property sheet: keys, joystick buttons, difficulty) offered too
+- [x] The game's difficulty on the OPTIONS page (the game's variable, kept in its registry value as its dialog
+      would); the frame rate shown in the window's top right corner (`show_fps`), natively over the scaled
+      picture in a font of its own, in the browser by the page; the page's list scrolls once it outgrows the
+      screen (seven entries above BACK fit)
+- [ ] The game's other settings (its property sheet: keys, joystick buttons) offered too
 - [ ] Further improvements decided one by one (decision log), each an option with the original as one choice
 
 ### M6 – Sound and music

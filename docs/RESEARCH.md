@@ -109,6 +109,11 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   coordinates) at (128, 100) and (144, 110); the chosen one wobbles by an offset from the table at
   `0x431c58` by the frame counter (`0x42ab7e`). A button (0x70) ends it: CONTINUE resumes the music
   (`0x408bdb`), EXIT sets the level's end (`0x4330ac`, `0x433160`, `0x443a10`, `0x443a14`).
+- **The difficulty**: the dword at `0x4351a7`, 0 easy, 1 medium (the executable's initial value), 2 hard. Read
+  at the start from the registry value `Difficulty` (`RegQueryValueExA` into `0x44583c`, copied only when the
+  query succeeds, as every value of the key is: a missing value keeps its default). Read while playing (a
+  speed of 0x22000, 0x23000, 0x25000 by difficulty; `difficulty + 3` stored per object), so a change takes
+  effect without a restart.
 - **The controls' bits**: left 1, right 2, up 4, down 8, run 0x10, jump 0x20, punch 0x40 (Enter and Space set
   0x40 too); player 1's keys are (scan code, bit) pairs at `0x43443e`, the joystick's bits are OR-ed in.
 - **The font**: proportional (each glyph sets the advance at `0x42be50`), capitals, digits and some

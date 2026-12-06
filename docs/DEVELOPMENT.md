@@ -77,10 +77,12 @@ start): `language` (`system` or `en`, `fr`, `de`, …), `fullscreen` (`yes`/`no`
 else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`, where there is neither on the
 CPU's threads (`platform/src/omniscale.rs`, the same algorithm); in the browser by WebGL2
 (`web/omniscale.js`)),
-`fps` (30, 60, 90, 120, 0 for no limit), `music_volume` and `effects_volume` (0–100). `--language` and
+`fps` (30, 60, 90, 120, 0 for no limit), `show_fps` (`yes`/`no`: the frame rate in the window's top right
+corner, drawn by the window over the scaled picture, `platform/src/hud.rs`; in the browser by the page), `music_volume` and `effects_volume` (0–100). `--language` and
 `RC_LANGUAGE` take precedence. The pause menu's OPTIONS page (Esc in a level) changes all but the language
 and writes the file at once (`games/asterix/src/patches.rs`).
-The game's own settings (controls, sound, difficulty) stay in its registry, `registry.txt` beside it.
+The game's own settings (controls, sound, difficulty) stay in its registry, `registry.txt` beside it; the
+OPTIONS page's DIFFICULTY is the game's, written there (the key made if the game never wrote it).
 
 ## Run-time options
 

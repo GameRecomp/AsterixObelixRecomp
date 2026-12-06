@@ -32,8 +32,10 @@ The game logic is the original's; around it the program adds options of its own:
 - **OPTIONS in the pause menu** (Esc in a level), in the game's font and language: the music's and the sound
   effects' volume, full screen, the picture smooth, sharp or by **OmniScale** (the pixel art redrawn at
   exactly the window's size, its edges smooth: a shader on the GPU, Vulkan, Metal, OpenGL or WebGL2, and the
-  same algorithm on the CPU where there is none), the frame rate's limit. They are kept in
-  `AsterixObelixRecomp.cfg` in the user directory.
+  same algorithm on the CPU where there is none), the frame rate's limit, the frame rate shown in the top
+  right corner, and the game's difficulty (easy, medium, hard; otherwise only in its Windows settings
+  dialog). They are kept in `AsterixObelixRecomp.cfg` in the user directory, the difficulty in the game's
+  registry.
 - **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
 - **Gamepads** as the game's joystick (South jumps, East punches, West runs).
 - **The music** played by a SoundFont's instruments (as Windows' General MIDI synthesizer played it).
