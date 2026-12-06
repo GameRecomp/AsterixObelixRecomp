@@ -64,3 +64,49 @@ jobs:
       # The converter for the page and the browser player's runtime module (no SDL there).
       - run: cargo clippy --target wasm32-unknown-unknown -p rc-web -p asterix-web -p rc-platform -- -D warnings
       - run: cargo build --release --target wasm32-unknown-unknown -p rc-web -p asterix-web
+
+  # The ports' shells built on every push, as the templates workflow builds them for the page and
+  # the releases (templates.yml): the same steps, without the templates.
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: tools/build-android build/Asterix-shell.apk
+
+  ios:
+    runs-on: macos-latest
+    env:
+      IPHONEOS_DEPLOYMENT_TARGET: "14.0"
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ios
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --profile dist -p asterix --target aarch64-apple-ios
+
+  switch:
+    # In devkitPro's devkita64 image, pinned by digest as in templates.yml (tools/build-switch).
+    runs-on: ubuntu-latest
+    container:
+      image: devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282
+    steps:
+      - uses: actions/checkout@v4
+      - run: tools/build-switch build/Asterix-shell.nro

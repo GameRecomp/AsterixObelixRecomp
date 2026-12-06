@@ -64,8 +64,9 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [x] `tools/audit.sh` and hooks for this game's file types; icon (`tools/icons/asterix.svg`, our own drawing)
 - [x] Workspace tests, `cargo fmt`, clippy clean
 - [x] CI workflow (`.github/workflows/ci.yml`, after WarioLand3Recomp's): audit; fmt, clippy and tests on
-      Linux (the oldest runner), Windows and macOS with SDL3 built from source; the wasm crates (its checks pass
-      here; the first run on GitHub is the maintainer's push)
+      Linux (the oldest runner), Windows and macOS with SDL3 built from source; the wasm crates; the ports'
+      shells (Android, iOS, the Switch in devkitPro's container) built on every push (its checks pass here;
+      the first run on GitHub is the maintainer's push)
 - [x] The pages and release workflows, sharing `templates.yml` (the desktop shells and converters, SDL3 built
       from source on each runner); each system on or off in `platforms.json` (all on); the
       Windows code cross-checked here (`cargo check --target x86_64-pc-windows-msvc`, without SDL)
