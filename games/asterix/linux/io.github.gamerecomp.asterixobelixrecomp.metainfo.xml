@@ -125,12 +125,12 @@
       <li xml:lang="es">La música tocada por un sintetizador SoundFont, su volumen y el de los efectos por separado</li>
       <li xml:lang="it">La musica suonata da un sintetizzatore SoundFont, il suo volume e quello degli effetti separati</li>
       <li xml:lang="pt_BR">A música tocada por um sintetizador SoundFont, seu volume e o dos efeitos separados</li>
-      <li>Options in the game’s own pause menu, a frame rate limit, and the game’s own debug menu for developers</li>
-      <li xml:lang="de">Optionen im Pausenmenü des Spiels, eine Begrenzung der Bildrate und das eigene Debug-Menü des Spiels für Entwickler</li>
-      <li xml:lang="fr">Des options dans le menu de pause du jeu, une limite d’images par seconde et le menu de débogage du jeu pour les développeurs</li>
-      <li xml:lang="es">Opciones en el menú de pausa del juego, un límite de fotogramas por segundo y el menú de depuración del propio juego para desarrolladores</li>
-      <li xml:lang="it">Opzioni nel menu di pausa del gioco, un limite di fotogrammi al secondo e il menu di debug del gioco per gli sviluppatori</li>
-      <li xml:lang="pt_BR">Opções no menu de pausa do jogo, um limite de quadros por segundo e o próprio menu de depuração do jogo para desenvolvedores</li>
+      <li>Options in the game’s own pause menu, the language among them, a frame rate limit, and the game’s own debug switches for developers</li>
+      <li xml:lang="de">Optionen im Pausenmenü des Spiels, darunter die Sprache, eine Begrenzung der Bildrate und die eigenen Debug-Schalter des Spiels für Entwickler</li>
+      <li xml:lang="fr">Des options dans le menu de pause du jeu, dont la langue, une limite d’images par seconde et les options de débogage du jeu pour les développeurs</li>
+      <li xml:lang="es">Opciones en el menú de pausa del juego, entre ellas el idioma, un límite de fotogramas por segundo y las opciones de depuración del propio juego para desarrolladores</li>
+      <li xml:lang="it">Opzioni nel menu di pausa del gioco, tra cui la lingua, un limite di fotogrammi al secondo e le opzioni di debug del gioco per gli sviluppatori</li>
+      <li xml:lang="pt_BR">Opções no menu de pausa do jogo, entre elas o idioma, um limite de quadros por segundo e as próprias opções de depuração do jogo para desenvolvedores</li>
     </ul>
     <p>The game is the property of its rights holders. This program contains no game code; it
       runs the code of your copy.</p>
