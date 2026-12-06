@@ -117,6 +117,14 @@ fn icon_png(svg: &[u8], px: u32) -> Result<Vec<u8>, String> {
     pixmap.encode_png().map_err(|e| format!("the icon: {e}"))
 }
 
+/// `recomp icon --icon I.svg -o OUT.png SIZE`: the icon as a PNG of `size` pixels a side.
+pub fn icon(svg: &Path, size: u32, out: &Path) -> Result<ExitCode, String> {
+    let svg = fs::read(svg).map_err(|e| format!("{}: {e}", svg.display()))?;
+    let png = icon_png(&svg, size.clamp(16, 4096))?;
+    fs::write(out, png).map_err(|e| format!("{}: {e}", out.display()))?;
+    Ok(ExitCode::SUCCESS)
+}
+
 /// The macOS app's icon (`.icns`, `rc_convert::MACOS_ICON_SIZES`): the emblem as drawn, with
 /// the transparency around it (macOS shows icons as they are).
 fn macos_icns(svg: &[u8]) -> Result<Vec<u8>, String> {

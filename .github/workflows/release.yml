@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 # A release (a tag v*): for every desktop system the converter `recomp` with that system's shell
-# template, README and LICENSE, as AsterixObelixRecomp-converter-<system>.zip on the release.
+# template, Android's and iOS's, README and LICENSE, as AsterixObelixRecomp-converter-<system>.zip
+# on the release.
 name: release
 on:
   push:
@@ -20,10 +21,17 @@ jobs:
         with:
           pattern: converter-*
           path: converters
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: template-*
+          merge-multiple: true
+          path: templates
       - name: Package
         run: |
           for d in converters/converter-*; do
             system=${d#converters/converter-}
+            # Every converter makes Android's and iOS's packages too.
+            cp templates/Asterix-android.zip templates/Asterix-ios.zip "$d/templates/" 2>/dev/null || true
             (cd "$d" && chmod +x recomp 2>/dev/null; zip -qr "$GITHUB_WORKSPACE/AsterixObelixRecomp-converter-$system.zip" .)
           done
           ls -la AsterixObelixRecomp-converter-*.zip

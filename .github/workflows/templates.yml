@@ -2,8 +2,8 @@
 # The shell templates of the desktop systems, one runner per machine (called by pages.yml and
 # release.yml): the shell built without lifted code, SDL3 built from source and linked statically,
 # packed by `recomp template` into Asterix-SYSTEM.zip (artifact template-SYSTEM), and with it the
-# converter of that system, README and LICENSE (artifact converter-SYSTEM). Android and iOS follow
-# later (docs/PLAN.md, M8).
+# converter of that system, README and LICENSE (artifact converter-SYSTEM); Android's (an APK,
+# tools/build-android) and iOS's (the program with its code section) as templates only.
 name: templates
 on:
   workflow_call:
@@ -83,3 +83,52 @@ jobs:
         with:
           name: converter-${{ matrix.system }}
           path: build/converter
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,x86_64-linux-android
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: tools/build-android build/Asterix-shell.apk
+      - run: |
+          mkdir -p build/templates
+          target/dist/recomp template --game asterix --system android \
+            --shell build/Asterix-shell.apk -o build/templates/Asterix-android.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-android
+          path: build/templates
+
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ios
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo build --profile dist -p asterix --target aarch64-apple-ios
+      - run: cargo build --profile dist -p rc-cli
+      - run: |
+          mkdir -p build/templates
+          target/dist/recomp template --game asterix --system ios --icon tools/icons/asterix.svg \
+            --shell target/aarch64-apple-ios/dist/asterix -o build/templates/Asterix-ios.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: template-ios
+          path: build/templates

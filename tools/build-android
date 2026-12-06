@@ -1,0 +1,92 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
+# Build the Android shell: an unsigned APK holding SDL3 (libSDL3.so, built from SDL's source with
+# the NDK), the game program without lifted code (libmain.so) for arm64-v8a and x86_64, SDL's
+# SDLActivity (its Java from SDL's source, compiled to classes.dex: no Java in this repository),
+# the manifest (android/) and the launcher icon (tools/icons/asterix.svg drawn as PNGs by
+# `recomp icon`). The converter adds the game's code and files as assets and signs it
+# (`recomp template --system android --shell OUT.apk`, then `recomp convert`).
+#
+#   tools/build-android OUT.apk [CARGO_PROFILE]
+#
+# Needs the Android SDK (ANDROID_HOME: a platform and build-tools, for aapt2 and d8), the NDK
+# (ANDROID_NDK_LATEST_HOME or ANDROID_NDK_HOME, else the newest in the SDK), a JDK (javac),
+# CMake, rustup and zip; GitHub's Linux runners have them. As WarioLand3Recomp's.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+out=${1:?output apk}
+profile=${2:-dist}
+sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Android/Sdk}}
+ndk=${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* 2>/dev/null | sort -V | tail -1)}}
+[ -d "$ndk" ] || { echo "build-android: no NDK (set ANDROID_NDK_HOME)" >&2; exit 1; }
+api=26
+platform=$(ls -d "$sdk"/platforms/android-* | sort -V | tail -1)
+tools=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)
+bin=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin | head -1)
+work=$PWD/build/android
+rm -rf "$work"
+mkdir -p "$work/apk" "$work/res"
+
+# SDL's source: the sdl3-src crate's copy, the one sdl3-sys builds from.
+manifest=$(cargo metadata --format-version 1 |
+    python3 -c 'import json, sys; m = json.load(sys.stdin); print(next(p["manifest_path"] for p in m["packages"] if p["name"] == "sdl3-src"))')
+sdl=$(dirname "$manifest")/SDL
+
+for pair in arm64-v8a:aarch64-linux-android x86_64:x86_64-linux-android; do
+    abi=${pair%%:*}
+    triple=${pair#*:}
+    # SDL3 as a shared library: SDLActivity loads libSDL3.so, then libmain.so.
+    cmake -S "$sdl" -B "$work/sdl-$abi" -G "Unix Makefiles" \
+        -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+        -DANDROID_ABI="$abi" -DANDROID_PLATFORM="android-$api" -DCMAKE_BUILD_TYPE=Release \
+        -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF \
+        -DCMAKE_SHARED_LINKER_FLAGS="-Wl,-z,max-page-size=16384" > /dev/null
+    cmake --build "$work/sdl-$abi" -j "$(nproc)" > /dev/null
+    rustup target add "$triple" > /dev/null
+    var=$(printf '%s' "$triple" | tr 'a-z-' 'A-Z_')
+    # The program as a library, linked against that libSDL3.so (not SDL built in).
+    env "CARGO_TARGET_${var}_LINKER=$bin/$triple$api-clang" \
+        "CARGO_TARGET_${var}_RUSTFLAGS=-L native=$work/sdl-$abi -C link-arg=-Wl,-z,max-page-size=16384" \
+        "CC_$triple=$bin/$triple$api-clang" "AR_$triple=$bin/llvm-ar" \
+        RC_NO_GENERATED=1 \
+        cargo rustc --profile "$profile" -p asterix --lib --crate-type cdylib \
+        --no-default-features --features window --target "$triple" --target-dir target/android
+    dir=$profile
+    [ "$profile" = dev ] && dir=debug
+    mkdir -p "$work/apk/lib/$abi"
+    "$bin/llvm-strip" --strip-unneeded -o "$work/apk/lib/$abi/libmain.so" \
+        "target/android/$triple/$dir/libasterix.so"
+    "$bin/llvm-strip" --strip-unneeded -o "$work/apk/lib/$abi/libSDL3.so" "$work/sdl-$abi/libSDL3.so"
+done
+
+# SDL's Java: SDLActivity and its helpers, to classes.dex.
+mkdir -p "$work/classes"
+javac -nowarn -source 11 -target 11 -cp "$platform/android.jar" -d "$work/classes" \
+    $(find "$sdl/android-project/app/src/main/java" -name '*.java')
+"$tools/d8" --min-api "$api" --lib "$platform/android.jar" --output "$work/apk" \
+    $(find "$work/classes" -name '*.class')
+
+# The launcher icon at Android's densities, drawn from the SVG.
+cargo build --profile "$profile" -p rc-cli > /dev/null
+recomp=target/$profile/recomp
+[ "$profile" = dev ] && recomp=target/debug/recomp
+for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
+    mkdir -p "$work/res/mipmap-${d%%:*}"
+    "$recomp" icon --icon tools/icons/asterix.svg -o "$work/res/mipmap-${d%%:*}/ic_launcher.png" "${d#*:}"
+done
+
+version=$(git describe --tags --always --dirty 2>/dev/null || cat VERSION)
+IFS=. read -r v_major v_minor v_patch < VERSION
+version_code=$(( ${v_major:-0} * 10000 + ${v_minor:-0} * 100 + ${v_patch:-0} ))
+version_code=$(( version_code > 0 ? version_code : 1 ))
+sed -e "s/android:versionCode=\"1\"/android:versionCode=\"$version_code\"/" \
+    -e "s/android:versionName=\"1\.0\"/android:versionName=\"${version#v}\"/" \
+    android/AndroidManifest.xml > "$work/AndroidManifest.xml"
+"$tools/aapt2" compile --dir "$work/res" -o "$work/res.zip"
+"$tools/aapt2" link -o "$work/base.apk" -I "$platform/android.jar" \
+    --manifest "$work/AndroidManifest.xml" --min-sdk-version "$api" --target-sdk-version 35 \
+    -R "$work/res.zip" --auto-add-overlay
+(cd "$work/apk" && zip -q -0 -r "$work/base.apk" lib classes.dex)
+mkdir -p "$(dirname "$out")"
+cp "$work/base.apk" "$out"
+echo "build-android: $out ($(du -h "$out" | cut -f1))"

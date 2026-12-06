@@ -91,8 +91,11 @@ fn lifted() -> &'static [&'static rc_runtime::lifted::GeneratedBinary] {
 }
 
 /// A converter package's `data/`: beside this program, or (Windows: one `.exe`) appended to it
-/// and unpacked on the first start.
+/// and unpacked on the first start, or (Android) unpacked from the app's assets.
 fn data_dir() -> Option<PathBuf> {
+    #[cfg(all(target_os = "android", feature = "window"))]
+    return rc_platform::android::bundled_data();
+    #[allow(unreachable_code)]
     let exe = std::env::current_exe().ok()?;
     if let Some(d) = unpacked(&exe) {
         return Some(d.join("data"));
@@ -142,6 +145,17 @@ fn run(a: &Args) -> Result<ExitCode, String> {
             b.variant,
             b.table.len()
         ),
+        None if code_in_program(EXE).is_some() => {
+            // An iOS package: the code in the program itself.
+            let blob = code_in_program(EXE).expect("checked");
+            let l = rc_runtime::native::load_in_place(blob)
+                .map_err(|e| format!("the program's code: {e}"))?;
+            eprintln!(
+                "asterix: native code in the program, {} functions",
+                l.functions
+            );
+            patches::set_code_kind("CRANELIFT");
+        }
         None => {
             // A package: data/code-<target>-obelixw.exe.bin beside the program.
             let target =
@@ -236,11 +250,55 @@ fn system_language() -> String {
         .unwrap_or_else(|| "en".to_string())
 }
 
+/// iOS runs only code the program was signed with: the converter writes the game's code into
+/// this section of the program (`rc_convert::macho`; `rc_runtime::native::section_blob` reads
+/// it), and a sideloading tool signs the program with it. Zeros in the shell: 8 MiB, page
+/// aligned (the game's ARM64 code is about 2 MB).
+#[cfg(target_os = "ios")]
+#[repr(C, align(16384))]
+struct CodeSection([u8; 8 << 20]);
+
+#[cfg(target_os = "ios")]
+#[used]
+#[link_section = "__TEXT,__rcode,regular,pure_instructions"]
+static CODE_SECTION: CodeSection = CodeSection([0; 8 << 20]);
+
+/// The game's code the converter put into the program (iOS), if any.
+fn code_in_program(exe: &str) -> Option<&'static [u8]> {
+    #[cfg(target_os = "ios")]
+    {
+        // Read through a volatile pointer: the compiler sees zeros in the static, the program
+        // file holds what the converter wrote.
+        let section: &'static [u8] = {
+            let p = std::ptr::addr_of!(CODE_SECTION.0);
+            // SAFETY: the static lives for the program; reading it is all that happens.
+            unsafe { &*std::ptr::read_volatile(&p) }
+        };
+        rc_runtime::native::section_blob(section, exe)
+    }
+    #[cfg(not(target_os = "ios"))]
+    {
+        let _ = exe;
+        None
+    }
+}
+
 /// Where the game's settings and saves go: `$XDG_DATA_HOME/asterixobelixrecomp` or the
-/// platform's equivalent (`RC_USER_DIR` overrides it).
+/// platform's equivalent (Android: the app's own storage; iOS: the app's Documents, which the
+/// Files app shows); `RC_USER_DIR` overrides it.
 fn user_dir() -> Option<PathBuf> {
+    #[cfg(all(target_os = "android", feature = "window"))]
+    let app = rc_platform::android::internal_dir();
+    #[cfg(not(all(target_os = "android", feature = "window")))]
+    let app: Option<PathBuf> = None;
+    let app = app.or_else(|| {
+        cfg!(target_os = "ios")
+            .then(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Documents")))
+            .flatten()
+    });
     let base = std::env::var_os("RC_USER_DIR")
         .map(PathBuf::from)
+        .or(app)
         .or_else(|| {
             if cfg!(windows) {
                 std::env::var_os("APPDATA").map(PathBuf::from)
@@ -296,6 +354,19 @@ fn title() -> String {
         env!("CARGO_PKG_VERSION"),
         env!("RC_COMMIT")
     )
+}
+
+/// Android: SDL's `SDLActivity` loads the program as `libmain.so` and calls this on its own
+/// thread.
+#[cfg(all(target_os = "android", feature = "window"))]
+#[no_mangle]
+pub extern "C" fn SDL_main(
+    _argc: std::ffi::c_int,
+    _argv: *mut *mut std::ffi::c_char,
+) -> std::ffi::c_int {
+    rc_platform::android::log_to_file();
+    let _ = main();
+    0
 }
 
 /// The program: the game in a window (or headless, see [`Args`]).

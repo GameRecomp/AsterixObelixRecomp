@@ -8,5 +8,12 @@
 fn main() -> std::process::ExitCode {
     #[cfg(windows)]
     rc_platform::windows::attach_console();
+    // iOS: UIKit runs the app, and the program inside it.
+    #[cfg(all(target_os = "ios", feature = "window"))]
+    return std::process::ExitCode::from(rc_platform::ios::run_app(|| {
+        let _ = asterix::main();
+        0
+    }) as u8);
+    #[allow(unreachable_code)]
     asterix::main()
 }

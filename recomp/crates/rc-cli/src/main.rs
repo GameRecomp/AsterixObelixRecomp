@@ -63,13 +63,17 @@ USAGE:
                                             ios; from
                                             DIR, by default templates/ beside
                                             recomp), with the game's files: <Game>-SYSTEM.zip
-                                            (.apk for android, .ipa for ios; .AppImage for a Linux template
-                                            made with --runtime: one file holding everything)
-                                            in the current folder
+                                            (.exe for windows, .apk for android, .ipa for ios;
+                                            .AppImage for a Linux template made with --runtime:
+                                            one file holding everything) in the current folder
     recomp template --game ID --system SYSTEM --shell PROGRAM [--runtime R --icon I.svg]
                     --out T.zip                 a shell template; on Linux with the AppImage
                                             runtime (type2-runtime) and the game's icon, its
-                                            packages are AppImages
+                                            packages are AppImages; for macos and ios --icon
+                                            alone gives the app its icon
+    recomp icon --icon I.svg -o OUT.png SIZE
+                                            the icon drawn as a PNG of SIZE pixels a side (an
+                                            Android app's launcher icons, tools/build-android)
     recomp download [--games DIR] [--dest DIR] GAME LANGUAGE
                                             download the game's medium in that language
                                             (asterix: multi) and the media that supplement
@@ -266,6 +270,19 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             rc_convert::apk::verify(&mut f)?;
             println!("{}: the APK signature (v2) is valid", apk.display());
             Ok(ExitCode::SUCCESS)
+        }
+        "icon" => {
+            let o = parse_opts(rest)?;
+            let svg = o.icon.as_deref().ok_or("icon needs --icon I.svg")?;
+            let out = o.out.as_deref().ok_or("icon needs --out FILE")?;
+            let [size] = o.paths.as_slice() else {
+                return Err("icon needs a size in pixels".into());
+            };
+            let size: u32 = size
+                .to_string_lossy()
+                .parse()
+                .map_err(|_| "icon: the size is a number of pixels")?;
+            package::icon(svg, size, out)
         }
         "template" => {
             let o = parse_opts(rest)?;

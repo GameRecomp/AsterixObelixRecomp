@@ -238,6 +238,11 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         })
         .map_err(|x| e(&x))?;
 
+    // Android and iOS: always the whole screen (SDL hides the system bars for a fullscreen
+    // window).
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        render::set_fullscreen(true);
+    }
     let mut shown = 0u64;
     let mut rumbled = crate::rumble::latest().0;
     let mut fullscreen = false;

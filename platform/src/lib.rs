@@ -20,8 +20,12 @@ pub mod touch;
 /// OmniScale's shader source, the body both GPU versions share (`shaders/omniscale.glsl`): the
 /// browser's player hands it to `web/omniscale.js`.
 pub const OMNISCALE_GLSL: &str = include_str!("../shaders/omniscale.glsl");
+#[cfg(all(feature = "sdl", target_os = "android"))]
+pub mod android;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod gpu;
+#[cfg(all(feature = "sdl", target_os = "ios"))]
+pub mod ios;
 pub mod overlay;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod screen;
