@@ -132,18 +132,20 @@ impl Screen {
         }
     }
 
-    /// A black screen with `pixels` (RGBA, `w × h`) drawn into `dst` (output pixels).
+    /// A screen of colour `bars` (the letterbox's) with `pixels` (RGBA, `w × h`) drawn into
+    /// `dst` (output pixels).
     pub fn draw(
         &mut self,
         pixels: &[u8],
         (w, h): (u32, u32),
         dst: FRect,
         how: Draw,
+        bars: [u8; 3],
     ) -> Result<(), String> {
         match self {
-            Screen::Renderer(s) => s.draw(pixels, (w, h), dst, how),
+            Screen::Renderer(s) => s.draw(pixels, (w, h), dst, how, bars),
             Screen::Gl(s) => {
-                s.draw(pixels, (w, h), dst, how);
+                s.draw(pixels, (w, h), dst, how, bars);
                 Ok(())
             }
         }
@@ -223,6 +225,7 @@ impl RendererScreen {
         size: (u32, u32),
         dst: FRect,
         how: Draw,
+        bars: [u8; 3],
     ) -> Result<(), String> {
         let e = |x: &dyn std::fmt::Display| x.to_string();
         if self.texture.as_ref().is_none_or(|t| t.1 != size) {
@@ -240,7 +243,7 @@ impl RendererScreen {
         });
         t.update(None, pixels, size.0 as usize * 4)
             .map_err(|x| e(&x))?;
-        self.canvas.set_draw_color((0, 0, 0));
+        self.canvas.set_draw_color((bars[0], bars[1], bars[2]));
         self.canvas.clear();
         match (&self.omniscale, how) {
             (Some(o), Draw::OmniScale) => o.copy(&mut self.canvas, t, dst),
@@ -413,7 +416,7 @@ impl GlScreen {
         })
     }
 
-    fn draw(&mut self, pixels: &[u8], (w, h): (u32, u32), dst: FRect, how: Draw) {
+    fn draw(&mut self, pixels: &[u8], (w, h): (u32, u32), dst: FRect, how: Draw, bars: [u8; 3]) {
         let gl = &self.gl;
         let (ow, oh) = self.window.size_in_pixels();
         let program = match (&self.omniscale, how) {
@@ -432,7 +435,8 @@ impl GlScreen {
         // `w × h` RGBA pixels, read with an alignment of one.
         unsafe {
             gl.viewport(0, 0, ow as i32, oh as i32);
-            gl.clear_color(0.0, 0.0, 0.0, 1.0);
+            let c = |v: u8| f32::from(v) / 255.0;
+            gl.clear_color(c(bars[0]), c(bars[1]), c(bars[2]), 1.0);
             gl.clear(glow::COLOR_BUFFER_BIT);
             gl.active_texture(glow::TEXTURE0);
             gl.bind_texture(glow::TEXTURE_2D, Some(self.texture));

@@ -351,6 +351,22 @@ function showFps(fps) {
   }
 }
 
+/* The letterbox's colour, as the window has it: the frame's edge's where it is one colour all
+   round (the game's first screens: beige, white, grey), else black. */
+let barsColour = '';
+function fillBars(rgba, w, h) {
+  const at = (x, y) => (y * w + x) * 4;
+  const same = (i, j) => rgba[i] === rgba[j] && rgba[i + 1] === rgba[j + 1] && rgba[i + 2] === rgba[j + 2];
+  let one = w > 0 && h > 0;
+  for (let x = 0; one && x < w; x += 1) one = same(at(x, 0), 0) && same(at(x, h - 1), 0);
+  for (let y = 0; one && y < h; y += 1) one = same(at(0, y), 0) && same(at(w - 1, y), 0);
+  const colour = one ? `rgb(${rgba[0]}, ${rgba[1]}, ${rgba[2]})` : '';
+  if (colour !== barsColour) {
+    barsColour = colour;
+    document.querySelector('.stage').style.backgroundColor = colour;
+  }
+}
+
 /* The on-screen controls: a layer over the whole page (in the bars beside or below the picture
    too), its picture from the game's player when it changed. */
 let touchLayer = null;
@@ -595,6 +611,7 @@ async function start() {
       present(rgba, w, h, scale) {
         showFps(player.fps());
         showTouch();
+        fillBars(rgba, w, h);
         // OmniScale: drawn on the GPU at the size the picture is shown in (device pixels), then
         // copied onto the page's canvas.
         if (scale === 2 && omni !== null) {

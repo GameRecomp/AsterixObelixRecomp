@@ -614,6 +614,25 @@ fn screenshot_if_asked(n: u64) {
     }
 }
 
+/// The colour of a frame's edge (RGBA, `w × h`) when it is one all round (its top and bottom
+/// rows, its left and right columns): the letterbox bars take it, so a screen of one colour
+/// (the game's first ones: beige, white, grey) fills the window. None for a picture whose edge
+/// is not one colour (a level's).
+pub fn border_colour(rgba: &[u8], w: u32, h: u32) -> Option<[u8; 3]> {
+    let (w, h) = (w as usize, h as usize);
+    if w == 0 || h == 0 || rgba.len() < w * h * 4 {
+        return None;
+    }
+    let px = |x: usize, y: usize| {
+        let i = (y * w + x) * 4;
+        [rgba[i], rgba[i + 1], rgba[i + 2]]
+    };
+    let c = px(0, 0);
+    let rows = (0..w).all(|x| px(x, 0) == c && px(x, h - 1) == c);
+    let columns = (0..h).all(|y| px(0, y) == c && px(w - 1, y) == c);
+    (rows && columns).then_some(c)
+}
+
 /// Where a `fw` × `fh` frame sits in a `ww` × `wh` output, scaled with its proportions kept
 /// (pixels of 1:1, black bars where the output is wider or taller): x, y, width, height.
 pub fn letterbox(fw: u32, fh: u32, ww: u32, wh: u32) -> (f32, f32, f32, f32) {
@@ -628,6 +647,19 @@ pub fn letterbox(fw: u32, fh: u32, ww: u32, wh: u32) -> (f32, f32, f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_screen_of_one_colour_gives_the_bars_its_colour() {
+        // A 4 × 3 frame, beige all round, a picture inside.
+        let beige = [198, 125, 66, 255];
+        let mut f: Vec<u8> = std::iter::repeat_n(beige, 12).flatten().collect();
+        f[(4 + 1) * 4..(4 + 1) * 4 + 4].copy_from_slice(&[0, 0, 0, 255]);
+        assert_eq!(border_colour(&f, 4, 3), Some([198, 125, 66]));
+        // One pixel of the edge otherwise: none.
+        f[(2 * 4 + 3) * 4] = 0;
+        assert_eq!(border_colour(&f, 4, 3), None);
+        assert_eq!(border_colour(&[], 0, 0), None);
+    }
 
     #[test]
     fn letterbox_keeps_the_proportions() {

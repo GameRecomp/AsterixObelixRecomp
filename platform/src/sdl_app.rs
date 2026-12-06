@@ -464,6 +464,8 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         if fw == 0 || fh == 0 {
             continue;
         }
+        // The letterbox's colour: the frame's edge's where it is one colour, else black.
+        let bars = crate::border_colour(&rgba, fw, fh).unwrap_or([0, 0, 0]);
         frame_size = (fw, fh);
         let output = screen.output_size();
         render::set_output_size(output.0, output.1);
@@ -504,7 +506,7 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
             // Sharp, and the CPU's OmniScale (pixel for pixel).
             _ => Draw::Sharp,
         };
-        screen.draw(&pixels, (w, h), dst, how)?;
+        screen.draw(&pixels, (w, h), dst, how, bars)?;
         // The on-screen controls over the whole window (in the bars beside or below the
         // picture where there are some), made again only when they change.
         crate::touch::set_frame(ow, oh);
