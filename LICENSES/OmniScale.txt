@@ -1,5 +1,5 @@
-OmniScale (platform/src/omniscale.rs, the scaler of `scale = omniscale`, by way of WarioLand3Recomp, and
-web/omniscale.js, its WebGL2 shader for the browser) is ported from SameBoy's
+OmniScale (platform/shaders/omniscale.glsl, the shader of `scale = omniscale` for SDL's GPU renderer and
+WebGL2, and platform/src/omniscale.rs, the same on the CPU by way of WarioLand3Recomp) is ported from SameBoy's
 Shaders/OmniScale.fsh (https://github.com/LIJI32/SameBoy), under the Expat licence:
 
 Copyright (c) 2015-2026 Lior Halphon

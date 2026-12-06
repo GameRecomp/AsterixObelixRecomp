@@ -72,9 +72,10 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 
 `AsterixObelixRecomp.cfg` in the user directory (written with its defaults and explanations at the first
 start): `language` (`system` or `en`, `fr`, `de`, …), `fullscreen` (`yes`/`no`), `scale` (`smooth`, `sharp` or
-`omniscale`: the pixel art redrawn at the window's size: natively `platform/src/omniscale.rs` on the CPU's
-threads, up to six times the game's 320×200 and smoothly the rest of the way; in the browser
-`web/omniscale.js`, the same algorithm as a WebGL2 shader at the shown size),
+`omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
+`platform/shaders/omniscale.glsl`: natively on SDL's GPU renderer (Vulkan or Metal; `platform/src/gpu.rs`),
+where there is none on the CPU's threads (`platform/src/omniscale.rs`, the same algorithm), in the browser
+by WebGL2 (`web/omniscale.js`)),
 `fps` (30, 60, 90, 120, 0 for no limit), `music_volume` and `effects_volume` (0–100). `--language` and
 `RC_LANGUAGE` take precedence. The pause menu's OPTIONS page (Esc in a level) changes all but the language
 and writes the file at once (`games/asterix/src/patches.rs`).
@@ -93,6 +94,8 @@ The game's own settings (controls, sound, difficulty) stay in its registry, `reg
 | `RC_FRAMES=n` | end after `n` frames |
 | `RC_INPUT` | scripted input by frame: `150:esc 400:enter 450-500:right 520:v 540:click@320,240 600:pad-south` (keys: any letter or digit, `enter`, `esc`, `space`, `ctrl`, `alt`, `tab`, arrows, `f1`…`f4`, `f11`, `f12`) |
 | `RC_SCREENSHOT=file.ppm`, `RC_SCREENSHOT_FRAME=n` | frame `n` as a PPM picture |
+| `RC_WINDOW_SHOT=n:file.bmp` | the window's picture as drawn (scaled, OmniScale included) from frame `n` |
+| `RC_RENDERER=sdl` | not SDL's GPU renderer but its usual choice (`SDL_RENDER_DRIVER`): OmniScale on the CPU |
 | `RC_PAD=1` | a gamepad is connected from the start (for `RC_INPUT`'s `pad-…` in headless runs) |
 | `RC_AUDIO_DUMP=file.wav` | headless: the mixer's output (effects and music) recorded as a WAV file |
 | `RC_LANGUAGE=de` | the language (as `--language`): `en`, `fr`, `de`, `es`, `it`, `pt`, `nl`, `sv`, … |
