@@ -7,25 +7,24 @@ Static recompilation of Infogrames' *Astérix & Obélix* (Windows, the 2001 re-r
 runtime, the HLE layer, the converter and the conventions; WarioLand3Recomp for the SDL3 platform. Start here,
 then read `docs/PLAN.md` (milestones, decision log), `docs/RESEARCH.md` and `docs/TARGETS.md`.
 
-## State (2026-12-06)
+## State (2026-12-06, version 1.0.0, not yet tagged)
 
-M0–M4 and M2 done, M5–M8 far along (docs/PLAN.md). The game plays: the title, the menus, level 1 completed
-and level 2 by scripted input (arrows, C run, V jump, B punch; the gamepad: South jump, East punch, West run),
+M0–M4 done, M5–M8 far along (docs/PLAN.md); release docs written (README after WarioLand3Recomp's,
+CHANGELOG.md). The game plays: the title, the menus, level 1 completed and level 2 by scripted input (arrows,
+C run, V jump, B punch; the gamepad: South jump, East punch, West run, Start: Esc in a level, Enter elsewhere),
 with the DirectSound effects and the MIDI music (`rustysynth`, a GeneralUser GS subset built in). Discovery
-classifies 99.82 % (the rest unreferenced). The converter makes a Linux package from the ISO in seconds
-(Cranelift), and the page converts the ISO and plays the game in the browser (checked in headless Firefox).
-Added around the game: widescreen, OmniScale, fast forward (Tab), rewind (Backspace, `frame.rs`), rumble,
-touch controls (`platform/src/touch.rs`), the game's own debug menu and developer entries (`developer.rs`), an
-INFORMATION page. Packages: Windows one `.exe`, Linux AppImage (AppStream in six languages), macOS app with
-icon, Android APK (`tools/build-android`, SDL's own SDLActivity; built, not yet run on a device), iOS (CI job,
-on in platforms.json and the page, not yet tried on a Mac), Nintendo Switch homebrew `.nro` (`tools/build-switch` in
-devkitPro's Docker image, `switch/` target and std; the code in the program's section, the game's files in its
-RomFS; plays the first level, not yet run on a console), PlayStation Vita homebrew `.vpk` (`tools/build-vita
---shell` in VitaSDK's Docker image; the converter's code from our own 32-bit ARM code generator,
-`rc_emit_native::arm32`, after the IR's clean-ups `rc_ir::opt`, in the program's section, the program signed as
-`vita-make-fself` does; plays the first level, not yet run on a console; also buildable from source). CI, pages and release workflows written (not yet run on GitHub).
-Open: the game's settings dialog (a property sheet, answered as cancelled: how to offer it is the
-maintainer's decision), a playthrough by hand, the window, the sound and a gamepad tried by hand.
+classifies 99.82 %. The converter makes every package from the ISO in seconds (Cranelift for x86-64/ARM64, our
+own `rc_emit_native::arm32` for the Vita, our WebAssembly emitter for the page), each with `LICENSES.txt`.
+Around the game: widescreen (levels, the intro's forest, the main menu), smooth motion, scalers (OmniScale,
+Super-xBR, MMPX, CRT-Lottes, sharp-bilinear; `platform/src/chain.rs`), fast forward, rewind (`frame.rs`), rumble
+(also for blows landed, `haptics.rs`; the phone's motor when played by touch, `device_haptic.rs`), touch
+controls (`platform/src/touch.rs`), the language asked once (`language.rs`), the OPTIONS page with developer
+switches and INFORMATION. Packages: Windows `.exe`, Linux AppImage, macOS app, Android APK (run on a phone),
+iOS IPA (not yet tried on a device), Nintendo Switch `.nro` (`tools/build-switch`; rumble and touch through
+libnx, `horizon_hid.rs`; emulator only), PlayStation Vita `.vpk` (`tools/build-vita`; emulator only). The Switch
+and the Vita have only smooth and sharp. CI, pages and release workflows written (not yet run on GitHub).
+Open: the game's settings dialog (a property sheet, answered as cancelled), a playthrough by hand, the consoles
+and Apple devices tried by hand.
 
 ```sh
 cargo run -p rc-cli --release -- extract orig/Asterix.iso     # orig/asterix/cd-multi/

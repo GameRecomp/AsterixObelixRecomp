@@ -2,128 +2,175 @@
 
 <p align="center"><img src="tools/icons/asterix.svg" width="128" height="128" alt=""></p>
 
-**Play *Astérix & Obélix* (Infogrames, 2001) natively on Windows, Linux, macOS, Android and the Nintendo Switch
-(homebrew), or right in your browser.** The game is abandonware and archived on [archive.org](https://archive.org/details/asterix_202012); the
-converter downloads its multilingual CD from there (or takes your own copy) and builds the game from it, on your
-machine.
+<p align="center"><b><i>Astérix &amp; Obélix</i> (Infogrames, 2001), rebuilt as a native program:<br>
+widescreen, smooth, sharp at any size, its music played by real instruments.</b></p>
 
-**→ [Open the converter in your browser](https://gamerecomp.github.io/AsterixObelixRecomp/)**: it builds the game
-for your system, or lets you play it right there.
+<p align="center"><b>→ <a href="https://gamerecomp.github.io/AsterixObelixRecomp/">Open the converter in your browser</a> ←</b><br>
+It downloads the game's CD from <a href="https://archive.org/details/asterix_202012">archive.org</a> (abandonware) or
+takes your own copy, and builds the game for Windows, macOS, Linux, Android, iOS, the Nintendo Switch or the
+PlayStation Vita (homebrew), or plays it right there.</p>
 
-The game's code is translated ahead of time ("static recompilation") into Rust and runs on a small replacement
-for the parts of Windows and DirectX it uses, with SDL3 for the window, input and sound: no emulator, no Wine.
+> Unofficial fan project, not affiliated with or endorsed by Infogrames, Atari, East Point Software or the
+> rights holders of Astérix. This repository contains **no game code and no game data**.
 
-It is the seventh project on the toolchain of [TechnoMageRecomp](https://github.com/GameRecomp/TechnoMageRecomp)
-and its sister projects at [GameRecomp](https://github.com/GameRecomp).
+## What it is
 
-> Unofficial fan project. Not affiliated with Infogrames, Atari, East Point Software or the rights holders of
-> Astérix. This repository contains **no game code and no game data**.
+AsterixObelixRecomp is not an emulator, and no Wine. The game's own code (the Windows version of 2001) is
+translated ahead of time ("static recompilation") into native code and runs on a small replacement for the
+parts of Windows and DirectX it uses, written in Rust, with SDL3 for the window, input and sound. The game
+plays as the original; around it comes what the original could not do:
 
-## Supported release
+- **Widescreen**: in a level the view as wide as your window (or 16:9, 21:9), the level going on beside the
+  original 320 × 200 picture; the intro's forest and the main menu too. Menus keep their proportions.
+- **Smooth**: scrolling and figures drawn between the game's steps, at your display's refresh.
+- **Sharp at any size**: the pixel art redrawn at your screen's resolution by **OmniScale** (the default),
+  **Super-xBR** or **MMPX**, as a **CRT** monitor, or as even square pixels.
+- **Music by instruments**: the game's MIDI music played by a SoundFont's instruments (one comes built in), as
+  Windows' synthesizer played it.
+- **Comfort**: an OPTIONS page in the game's pause menu, in its font and its six languages; fast forward and
+  rewind; gamepads with rumble; touch controls (and the phone's vibration); the language asked once and kept.
 
-| Game | Medium |
-|------|--------|
-| Astérix & Obélix (Windows) | the multilingual European CD of the 2001 re-release (`Asterix.iso`), pinned by its checksum ([docs/TARGETS.md](docs/TARGETS.md)) |
+Every one of these is a setting. Switched off, you get the original's picture and timing.
 
-## State
+## Getting started
 
-**Playable, in development.** The game starts, its menus, levels, sound effects and music work, and levels are
-played through (by scripted input so far); a playthrough by hand and the window, the sound and a gamepad tried
-by hand are open. Windows, Linux, macOS and Android packages and the browser are made by the converter (the
-Android app built and checked, not yet run on a device); iOS is prepared (its shell compiles) but not yet
-built or tried; the Nintendo Switch package is built and plays the first level, but has not yet run on a
-console. The PlayStation Vita package (homebrew `.vpk`), with the game's code from our own 32-bit ARM code
-generator, is made by the converter and plays the first level, but has not yet run on a console. See
-[docs/PLAN.md](docs/PLAN.md).
+**You need** the multilingual European CD of the 2001 re-release, `Asterix.iso` (61 483 008 bytes, SHA-256
+`33892b34…52aacb`). The converter downloads it from archive.org, or takes your own copy; it is checked by its
+checksum and never leaves your machine.
 
-## Keys
+**In the browser** (easiest): open the [converter page](https://gamerecomp.github.io/AsterixObelixRecomp/), click the
+CD (or choose your own `Asterix.iso`), then
 
-| Key | In the game |
-|-----|-------------|
-| Arrows | move |
-| C, V, B | run, jump, punch |
-| Enter | choose (menus) |
-| Esc | the pause menu (CONTINUE, OPTIONS, EXIT) |
-| Tab (held) | fast forward |
-| Backspace (held) | rewind (with the setting on) |
-| F1 | the game's own debug menu in a level (with the developer setting on) |
-| F11, Alt+Enter | full screen |
+- **play in the browser**: the game is converted and kept in your browser, the download too, ready for the
+  next time (it needs WebAssembly stack switching, JSPI: a current Firefox, Chrome or Edge); or
+- **build for your system**: Windows (`.exe`, x86-64 or ARM64), macOS (an app, Apple silicon and Intel),
+  Linux (AppImage, x86-64 or ARM64), Android (APK), iOS (IPA, to sideload), the Nintendo Switch (homebrew
+  `.nro`) or the PlayStation Vita (homebrew `.vpk`).
 
-A gamepad: the stick or the directional buttons move, South jumps, East punches, West runs, Start opens the
-pause menu in a level and is Enter elsewhere (it skips the intro's screens, starts from the main menu); the right trigger fast forwards, the left trigger rewinds. On a touch screen the controls appear on the picture.
+**On your machine**: download the converter for your system from the
+[releases](https://github.com/GameRecomp/AsterixObelixRecomp/releases), unpack it and run
 
-**On a Nintendo Switch** that runs homebrew: convert the game for `switch` (the page's "Nintendo Switch", or
-`recomp convert --system switch`), copy `Asterix-switch.nro` to `/switch/` on the SD card and start it from
-the homebrew menu (best opened over a game, holding R, which gives it the console's full memory). The game's
-code and files are inside the `.nro`; settings and saves go to `/switch/AsterixObelixRecomp/`. The stick or
-the d-pad moves, A jumps, B punches, X runs, + opens the pause menu in a level (and skips the intro's screens
-elsewhere), ZR held fast forwards, ZL rewinds; the Joy-Cons and a Pro Controller rumble, and in handheld mode
-the touch screen has the on-screen controls; the picture is sharp or smooth (none of the pixel art scalers on the Switch).
+```sh
+recomp convert --system linux Asterix.iso
+recomp convert --system linux --download asterix --language multi    # or fetch the CD from archive.org first
+```
 
-**On a PlayStation Vita** that runs homebrew (HENkaku or Enso): copy the `.vpk` to the memory card and install
-it with VitaShell; the game's code and files are inside it. Settings and saves go to
-`ux0:data/AsterixObelixRecomp/`. The d-pad or the stick moves, Cross jumps, Circle punches (and chooses in
-menus), Square runs, Start opens the pause menu; the picture is sharp, every pixel a square (none of the
-pixel art scalers on the Vita).
+(or `windows`, `windows-arm64`, `macos`, `linux-arm64`, `android`, `ios`, `switch`, `vita`). A Linux AppImage
+starts as it is, or with `--appimage-extract-and-run` where FUSE is missing.
 
-## Improvements over the original
+**On a Nintendo Switch** that runs homebrew: copy `Asterix-switch.nro` to `/switch/` on the SD card and start
+it from the homebrew menu (best opened over a game, holding R, which gives it the console's full memory). The
+game's code and files are inside the `.nro`.
 
-The game logic is the original's; around it the program adds options of its own:
+**On a PlayStation Vita** that runs homebrew (HENkaku or Enso): copy `Asterix-vita.vpk` to the memory card and
+install it with VitaShell; the game's code and files are inside it.
 
-- **OPTIONS in the pause menu** (Esc in a level), in the game's font and language: the music's and the sound
-  effects' volume, full screen, the picture by **OmniScale** (the default: the pixel art redrawn at exactly
-  the window's size, its edges smooth: a shader on the GPU, Vulkan, Metal, OpenGL or WebGL2, and the same
-  algorithm on the CPU where there is none), by **Super-xBR** (Hyllian's: the pixel art doubled, twice for a
-  large window, its edges smooth, then enlarged smoothly; on the GPU as OmniScale, on the CPU doubled once),
-  by **MMPX** (McGuire's and Gagiu's: the pixel art doubled in its own colours, its lines and shapes kept,
-  twice for a large window, then enlarged smoothly; GPU and CPU alike), as a **CRT** monitor (Timothy
-  Lottes' shader: scanlines, a shadow mask, a slightly curved screen; only where the shaders run, else
-  OmniScale),
-  smooth, or sharp (the Switch's and the Vita's default: every pixel an even square at any size, enlarged by
-  whole pixels and then smoothly, sharp-bilinear), the frame rate's limit, the frame rate shown in the top
-  right corner, and the game's difficulty (easy, medium, hard; otherwise only in its Windows settings
-  dialog). They are kept in `AsterixObelixRecomp.cfg` in the user directory, the difficulty in the game's
-  registry.
-- **Widescreen**: in a level the view 16:9, 21:9 or as wide as the window, the level going on beside the original
-  picture (which stays as it was; near a level's ends, where the view cannot reach as far on one side, the
-  status bar and the background keep to the view's middle); menus keep their proportions. As wide as the window by default (off on the
-  OPTIONS page for the original's 320 × 200).
-- **Smooth motion**: scrolling and figures drawn between the game's logic steps, at the display's refresh
-  (vsync), where the original advanced them unevenly. On by default.
-- **Any window size**, the picture scaled with its proportions kept; F11 or Alt+Enter for full screen.
-- **Gamepads** as the game's joystick (South jumps, East punches, West runs), with **rumble** when the player
-  is hit or loses a life, and lightly when a punch lands or an enemy is beaten; played by touch, the phone
-  vibrates instead.
-- **Touch controls** on the picture (a pad, jump, punch, run, OK, the menu; rewind and fast forward): shown
-  once the screen is touched (`touch = auto`), or always, or never.
-- **Fast forward** (four times as fast) while Tab or the right trigger is held, and **rewind** (off by
-  default) while Backspace or the left trigger is held: back frame by frame through some minutes of the
-  level.
-- **The developer's tools** (off by default): on the OPTIONS page, in the game's six languages, the level to
-  go to, the lives and the switches of the game's own debug menu (invincibility, moving with Tab, collision
-  boxes, enemy types, the bonus level each time), which the original hides behind a code at its logos and F1. An INFORMATION page tells the program's
-  version, commit, build time, system and code.
-- **The music** played by a SoundFont's instruments (as Windows' General MIDI synthesizer played it).
-- **Packages**: Windows as one program, Linux as an AppImage (with its desktop entry and AppStream
-  metadata in the game's six languages), macOS as an app with its icon, Android as an app (the whole screen,
-  touch controls, gamepads, the back button for the pause menu), iOS as an app (unsigned, for sideloading),
-  the Nintendo Switch as a homebrew program (`.nro`), the PlayStation Vita as a homebrew package (`.vpk`,
-  the game's code from our own 32-bit ARM code generator); and the browser.
+**On macOS** the app is not notarized: the first time, open it with right-click → Open (or run
+`xattr -cr Asterix.app` once). **On iOS** the IPA is unsigned: install it with a sideloading tool such as
+AltStore or Sideloadly, which signs it for your device.
+
+At the first start the game asks for its language with six flags; the choice is kept (and can be changed on the
+OPTIONS page).
+
+## Controls
+
+| | Keyboard | Gamepad | Touch screen |
+|---|---|---|---|
+| Move | arrow keys | d-pad or left stick | on-screen pad |
+| Jump / punch / run | V / B / C | south / east / west button | on-screen buttons |
+| Choose in menus | Enter | Start (outside a level) | OK |
+| Pause menu (CONTINUE, OPTIONS, EXIT) | Esc | Start (in a level) | menu button; Android: back |
+| Fast forward | Tab (held) | right trigger (held) | button (held) |
+| Rewind (when on) | Backspace (held) | left trigger (held) | button (held) |
+| Full screen | F11 or Alt+Enter | | always on phones and consoles |
+
+**Nintendo Switch**: the d-pad or the stick moves, A jumps, B punches, X runs, + is Start, ZR fast forwards, ZL
+rewinds; the Joy-Cons and a Pro Controller rumble, and in handheld mode the touch screen has the on-screen
+controls. **PlayStation Vita**: Cross jumps, Circle punches (and chooses in menus), Square runs, Start opens the
+pause menu.
+
+## Settings
+
+**Esc** (or Start) in a level opens the pause menu; its **OPTIONS** page changes the settings at once and keeps
+them. Everything is also in `AsterixObelixRecomp.cfg`, written with explanations on the first start, in your
+user directory:
+
+| System | User directory |
+|---|---|
+| Windows | `%APPDATA%\asterixobelixrecomp\` |
+| macOS | `~/Library/Application Support/asterixobelixrecomp/` |
+| Linux | `~/.local/share/asterixobelixrecomp/` |
+| Android, iOS | the app's own storage |
+| Nintendo Switch | `sdmc:/switch/AsterixObelixRecomp/` on the SD card (also `log.txt`) |
+| PlayStation Vita | `ux0:data/AsterixObelixRecomp/` (also `log.txt`) |
+| Browser | the browser's storage for the page |
+
+| Setting (OPTIONS) | What it does | Default |
+|---|---|---|
+| `language` (LANGUAGE) | `en`, `fr`, `de`, `es`, `it`, `pt`; `ask`: the flags at the next start | chosen at the first start |
+| `scale` (PICTURE) | `omniscale`, `superxbr`, `mmpx`, `crt`, `smooth`, `sharp` (even square pixels); the Switch and the Vita: `smooth`, `sharp` | `omniscale` (Switch, Vita: `sharp`) |
+| `widescreen` (WIDESCREEN) | `window`: as wide as the window; `16:9`, `21:9`; `off`: the original's 320 × 200 | `window` |
+| `interpolate` (SMOOTH MOTION) | scrolling and figures drawn between the game's steps | on |
+| `fps` (FRAMES A SECOND) | `vsync` (the display's refresh), `30`, `60`, `90`, `120`, `0` (no limit) | `vsync` |
+| `show_fps` (SHOW FRAME RATE) | the frame rate in the top right corner, in the game's font | off |
+| `music_volume`, `effects_volume` (MUSIC, SOUND EFFECTS) | 0 to 100 | `100` |
+| `fullscreen` (FULL SCREEN) | start in full screen | off |
+| `fast_forward` (FAST FORWARD) | four times as fast while held | on |
+| `rewind` (REWIND) | back frame by frame while held, through some minutes of the level | off |
+| `rumble` (RUMBLE) | when a punch lands, an enemy is beaten, the player is hit or loses a life: the gamepad's motors, or the phone's when played by touch | on |
+| `touch` (TOUCH CONTROLS) | `auto` (once the screen is touched; hidden again by the mouse, a key or a gamepad), `on`, `off` | `auto` |
+| `developer` (DEVELOPER) | the developer's entries on the OPTIONS page: the level to go to, the lives, invincibility and the game's own debug switches (moving with Tab, collision boxes, enemy types, the bonus level each time) | off |
+| (DIFFICULTY) | easy, medium, hard: the game's own, kept in its registry (`registry.txt`) | medium |
+
+The OPTIONS page's INFORMATION tells the program's version, commit, build time and system.
+
+## Progress
+
+The game keeps no save: after each level it shows a **password** of four faces, which the title menu's
+PASSWORD takes to start from that level. The program keeps nothing but its settings and the game's registry
+(`registry.txt`, the difficulty and the game's own options) in the user directory.
+
+## Known limitations
+
+- Checked in long scripted runs, level 1 and 2 played through by script and by hand in parts; not yet played
+  from start to end on every system. The Windows package and browsers other than Firefox have had the least
+  testing.
+- Android has been run on a phone; the Nintendo Switch and the PlayStation Vita only in emulators so far;
+  macOS and iOS not on devices (the macOS app is not notarized, the iOS app needs a sideloading tool).
+- The game's own settings dialog (a Windows property sheet) is answered as cancelled: its options are on the
+  OPTIONS page or in the game's menus.
+- The shaders have been compared on Vulkan, OpenGL and WebGL2, not yet on Metal or on many real GPUs.
+
+Found a problem? [Open an issue](https://github.com/GameRecomp/AsterixObelixRecomp/issues). Please never attach the
+game's files or recordings of it.
 
 ## For developers
 
-How it works: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). How to build it: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-Rules for contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
+How it works and how to build and test it: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
+[docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). The plan and decisions: [docs/PLAN.md](docs/PLAN.md); what was found
+about the game: [docs/RESEARCH.md](docs/RESEARCH.md); the supported release: [docs/TARGETS.md](docs/TARGETS.md).
+Rules for contributions: [CONTRIBUTING.md](CONTRIBUTING.md). It is the seventh project on the toolchain of
+[TechnoMageRecomp](https://github.com/GameRecomp/TechnoMageRecomp) and its sister projects at
+[GameRecomp](https://github.com/GameRecomp), and like them written entirely in Rust: the converter makes native
+code with Cranelift (x86-64, ARM64), its own 32-bit ARM code generator (the Vita) and its own WebAssembly
+emitter (the browser).
 
-## License
+## Credits and licences
 
-[MIT](LICENSE) applies to the code in this repository. OmniScale is ported from SameBoy (Expat licence,
-[LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)), Super-xBR from Hyllian's shaders in libretro's
-slang-shaders (MIT licence, [LICENSES/Super-xBR.txt](LICENSES/Super-xBR.txt)), MMPX from its paper's supplement
-(MIT licence, [LICENSES/MMPX.txt](LICENSES/MMPX.txt)), CRT-Lottes from libretro's slang-shaders (public domain,
-[LICENSES/CRT-Lottes.txt](LICENSES/CRT-Lottes.txt)); the music's SoundFont is cut from GeneralUser GS
-([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt)); the Switch program holds devkitPro's system libraries
-and SDL3's Switch backend ([LICENSES/Switch.txt](LICENSES/Switch.txt)), the Vita program VitaSDK's libraries and SDL3
-([LICENSES/Vita.txt](LICENSES/Vita.txt)); each package carries them in `LICENSES.txt`
-beside the game's files (the converter writes it), the Switch's and the Vita's their system libraries' too. The game is the
-property of its rights holders.
+[MIT](LICENSE) applies to the code in this repository. *Astérix & Obélix* is the property of its rights
+holders.
+
+- **OmniScale**, ported from [SameBoy](https://github.com/LIJI32/SameBoy): Copyright (c) 2015-2026 Lior
+  Halphon, Expat (MIT) licence ([LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)).
+- **Super-xBR** by Hyllian, from libretro's slang-shaders: MIT ([LICENSES/Super-xBR.txt](LICENSES/Super-xBR.txt)).
+- **MMPX** by Morgan McGuire and Mara Gagiu, from its paper's supplement: MIT
+  ([LICENSES/MMPX.txt](LICENSES/MMPX.txt)).
+- **CRT-Lottes** by Timothy Lottes, from libretro's slang-shaders: public domain
+  ([LICENSES/CRT-Lottes.txt](LICENSES/CRT-Lottes.txt)).
+- **[GeneralUser GS](https://www.schristiancollins.com)** v2.0.3 by S. Christian Collins, the instruments: its
+  licence allows using and changing it in software ([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt));
+  cut down to the instruments the game's music plays, played by [RustySynth](https://github.com/sinshu/rustysynth).
+- The Switch program holds devkitPro's system libraries and SDL3's Switch backend
+  ([LICENSES/Switch.txt](LICENSES/Switch.txt)), the Vita program VitaSDK's libraries and SDL3
+  ([LICENSES/Vita.txt](LICENSES/Vita.txt)).
+- Every package carries `LICENSES.txt` with these licences beside the game's files (the converter writes it).

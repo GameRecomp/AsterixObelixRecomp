@@ -149,8 +149,8 @@ fullscreen = {}
 # How the picture is enlarged: omniscale (the pixel art redrawn at the window's size, its edges
 # smooth; the default), superxbr (Super-xBR: the pixel art doubled, its edges smooth, then
 # enlarged smoothly), mmpx (MMPX: the pixel art doubled in its own colours, then enlarged
-# smoothly), crt (a CRT monitor's scanlines and shadow mask), smooth, or sharp (every pixel an even square at any size; the default on
-# the Switch and the Vita).
+# smoothly), crt (a CRT monitor's scanlines and shadow mask), smooth, or sharp (every pixel an
+# even square at any size; the default on the Switch and the Vita, which have only these two).
 scale = {}
 
 # The view in a level: window (as wide as the window), 16:9, 21:9, or off (the original's
@@ -179,15 +179,17 @@ fast_forward = {}
 # minutes: yes or no (it keeps the game's state of every frame in memory).
 rewind = {}
 
-# A gamepad's rumble when the player is hit (softly) or loses a life (hard): yes or no.
+# Rumble when a punch lands or an enemy is beaten (lightly), the player is hit or loses a life
+# (hard): the gamepad's motors, or the phone's when played by touch: yes or no.
 rumble = {}
 
 # The on-screen controls (a pad, jump, punch, run, OK, the menu; rewind and fast forward when
-# on): auto (shown once the screen is touched, hidden when the mouse is used), on or off.
+# on): auto (shown once the screen is touched, hidden when the mouse, a key or a gamepad is
+# used), on or off.
 touch = {}
 
-# The developer's entries on the OPTIONS page (go to a level, lives, immortality) and the game's
-# own debug menu (F1 in a level): yes or no.
+# The developer's entries on the OPTIONS page (go to a level, lives, invincibility and the
+# game's own debug switches): yes or no.
 developer = {}
 ",
         s.language.as_deref().unwrap_or("ask"),

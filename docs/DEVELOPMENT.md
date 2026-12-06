@@ -261,8 +261,8 @@ source, copy them, the install as `recomp extract` makes it (`orig/asterix/cd-mu
 (`rc_abi::mem::GUEST_TOP`; the game uses about 40 of its address space), and the extended memory mode.
 
 The controls are the Vita's own buttons as a gamepad: the d-pad or the left stick moves, Cross jumps,
-Circle punches (and confirms in the game's menus, as its punch does), Square runs, Start is Esc (the pause
-menu). The picture is sharp, every pixel a square (the default; smooth on the OPTIONS page, no OmniScale on
+Circle punches (and confirms in the game's menus, as its punch does), Square runs, Start is Esc in a level (the
+pause menu) and Enter elsewhere. The picture is sharp, every pixel a square (the default; smooth on the OPTIONS page, no OmniScale on
 the Vita), at 960 × 544 with the wide view as wide as the screen, drawn by SDL's renderer on the Vita's GPU
 (GXM). The guest's thread runs at a lower priority than the program's others (`rc_platform::vita`): the game
 polls its clock in loops that never wait.
