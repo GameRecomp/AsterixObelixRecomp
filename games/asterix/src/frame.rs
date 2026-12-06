@@ -36,6 +36,8 @@ const BUFFER_HEIGHT: u32 = 0x0042_ab1c;
 /// heaps, what a state keeps.
 const DATA: (u32, u32) = (0x0042_7000, 0x0044_b200);
 
+/// The game's key table (a byte per scan code, 1 while held) and the last key after it.
+const KEYS: (u32, u32) = (0x0042_ab96, 0x81);
 /// The bytes rewind's states may take: about 2 KiB a frame in a level, so some minutes.
 const BUDGET: usize = 64 << 20;
 
@@ -88,6 +90,10 @@ fn fixed() -> [(u32, u32); 2] {
 fn pictures(m: Mem) -> Vec<(u32, u32)> {
     let mut v = rc_hle::ddraw::surface_memory();
     v.push((m.ld32(BUFFER), m.ld32(PITCH) * m.ld32(BUFFER_HEIGHT)));
+    // The keys as held now, never put back: a key held a frame before would stay held when
+    // rewinding ends (the player running on with no key down); the game goes on with the keys
+    // (and the on-screen controls) as they are.
+    v.push(KEYS);
     v
 }
 
