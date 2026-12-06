@@ -465,6 +465,8 @@ struct Gen<'a> {
     use_cache: bool,
     /// The statement being emitted needed more scratch registers than there are.
     overflow: bool,
+    /// Why the function cannot be compiled, if it cannot.
+    error: Option<String>,
     blocks: HashMap<u32, Label>,
     body: Label,
     loops: Vec<Label>,
@@ -511,6 +513,7 @@ impl<'a> Gen<'a> {
             locked: 0,
             use_cache: true,
             overflow: false,
+            error: None,
             blocks: HashMap::new(),
             body,
             loops: Vec::new(),
@@ -527,7 +530,17 @@ impl<'a> Gen<'a> {
         }
     }
 
+    /// The function cannot be compiled (reported by [`Gen::finish`]).
+    fn fail(&mut self, why: String) {
+        self.overflow = false;
+        self.free = ALL_FREE;
+        self.error.get_or_insert(why);
+    }
+
     fn finish(mut self) -> Result<Compiled, Error> {
+        if let Some(e) = self.error.take() {
+            return Err(Error(format!("function {:#010x}: {e}", self.f.addr)));
+        }
         self.stubs();
         let frame = frame_size(SLOTS as u32 + 8 * self.max_slots);
         for &w in &self.frame_fix {
@@ -1766,10 +1779,11 @@ impl<'a> Gen<'a> {
                 self.rollback(&cp);
             }
             let Some((pre, s2)) = split(&s, &mut self.next_tmp) else {
-                panic!(
-                    "function {:#010x}: a statement at {:#010x} needs more registers than there are: {s:?}",
-                    self.f.addr, self.at
-                );
+                self.fail(format!(
+                    "a statement at {:#010x} needs more registers than there are: {s:?}",
+                    self.at
+                ));
+                break;
             };
             self.overflow = false;
             for p in pre {
@@ -2000,10 +2014,14 @@ impl<'a> Gen<'a> {
                 | Term::CallIndirect { target: e, .. }
                 | Term::JumpIndirect(e)
                 | Term::JumpTable { target: e, .. } => e,
-                _ => panic!("function {:#010x}: {t:?} out of registers", self.f.addr),
+                _ => {
+                    self.fail(format!("{t:?} out of registers"));
+                    return;
+                }
             };
             let Some((pre, s2)) = split(&S::BreakIf(e.clone()), &mut self.next_tmp) else {
-                panic!("function {:#010x}: {t:?} out of registers", self.f.addr);
+                self.fail(format!("{t:?} out of registers"));
+                return;
             };
             let S::BreakIf(e2) = s2 else { unreachable!() };
             *e = e2;
