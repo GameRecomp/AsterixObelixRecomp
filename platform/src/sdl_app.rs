@@ -192,6 +192,8 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
     let mut frame_size = (0, 0);
     let mut alt = false;
     let mut window_shot = window_shot();
+    // The frame rate's label as last made: its text and picture.
+    let mut label = (String::new(), (Vec::new(), 0, 0));
     loop {
         // Events: a short wait so a frame is shown as soon as it comes.
         let first = events.wait_event_timeout(Duration::from_millis(2));
@@ -357,6 +359,20 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<i32
             _ => Draw::Sharp,
         };
         screen.draw(&pixels, (w, h), dst, how)?;
+        // The frame rate in the window's top right corner (the settings' `show_fps`).
+        if render::show_fps() > 0 {
+            let text = crate::hud::fps_text(crate::fps::get());
+            if label.0 != text {
+                label = (text.clone(), crate::hud::label(&text));
+            }
+            let (px, lw, lh) = &label.1;
+            let (x, y, pw, ph) = crate::hud::place((*lw, *lh), output);
+            screen.draw_over(
+                px,
+                (*lw, *lh),
+                FRect::new(x as f32, y as f32, pw as f32, ph as f32),
+            )?;
+        }
         if let Some((at, path)) = &window_shot {
             if n >= *at {
                 match screen.save(path) {

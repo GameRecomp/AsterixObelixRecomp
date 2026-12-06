@@ -14,6 +14,7 @@
 use std::sync::Condvar;
 use std::sync::{Mutex, OnceLock};
 
+pub mod hud;
 pub mod omniscale;
 /// OmniScale's shader source, the body both GPU versions share (`shaders/omniscale.glsl`): the
 /// browser's player hands it to `web/omniscale.js`.

@@ -131,6 +131,23 @@ impl Screen {
         }
     }
 
+    /// A small picture (RGBA, straight alpha, `w × h`) over what is drawn, into `dst`, pixel for
+    /// pixel or enlarged by whole pixels: the frame rate's label.
+    pub fn draw_over(
+        &mut self,
+        pixels: &[u8],
+        (w, h): (u32, u32),
+        dst: FRect,
+    ) -> Result<(), String> {
+        match self {
+            Screen::Renderer(s) => s.draw_over(pixels, (w, h), dst),
+            Screen::Gl(s) => {
+                s.draw_over(pixels, (w, h), dst);
+                Ok(())
+            }
+        }
+    }
+
     /// The picture drawn, into a BMP file.
     pub fn save(&self, path: &str) -> Result<(), String> {
         match self {
@@ -159,6 +176,8 @@ pub struct RendererScreen {
     // One for the program's life (a texture borrows its creator).
     creator: &'static TextureCreator<WindowContext>,
     texture: Option<(Texture<'static>, (u32, u32))>,
+    /// The label over the picture ([`Screen::draw_over`]).
+    over: Option<(Texture<'static>, (u32, u32))>,
     omniscale: Option<gpu::OmniScale>,
 }
 
@@ -169,6 +188,7 @@ impl RendererScreen {
             canvas,
             creator,
             texture: None,
+            over: None,
             omniscale,
         }
     }
@@ -205,6 +225,25 @@ impl RendererScreen {
     }
 }
 
+impl RendererScreen {
+    fn draw_over(&mut self, pixels: &[u8], size: (u32, u32), dst: FRect) -> Result<(), String> {
+        let e = |x: &dyn std::fmt::Display| x.to_string();
+        if self.over.as_ref().is_none_or(|t| t.1 != size) {
+            let mut t = self
+                .creator
+                .create_texture_streaming(PixelFormat::RGBA32, size.0, size.1)
+                .map_err(|x| e(&x))?;
+            t.set_blend_mode(sdl3::render::BlendMode::Blend);
+            t.set_scale_mode(ScaleMode::Nearest);
+            self.over = Some((t, size));
+        }
+        let (t, _) = self.over.as_mut().expect("texture");
+        t.update(None, pixels, size.0 as usize * 4)
+            .map_err(|x| e(&x))?;
+        self.canvas.copy(t, None, dst).map_err(|x| e(&x))
+    }
+}
+
 /// The window drawn with OpenGL by this module.
 pub struct GlScreen {
     gl: glow::Context,
@@ -214,6 +253,8 @@ pub struct GlScreen {
     vao: glow::VertexArray,
     texture: glow::Texture,
     size: (u32, u32),
+    /// The label over the picture ([`Screen::draw_over`]).
+    over: glow::Texture,
     plain: Program,
     omniscale: Option<Program>,
 }
@@ -297,10 +338,16 @@ impl GlScreen {
             .map_err(|x| eprintln!("SDL: OpenGL without OmniScale's shader ({x}): on the CPU"))
             .ok();
         // SAFETY: the context is current; the objects are made for it.
-        let made = unsafe { (gl.create_vertex_array(), gl.create_texture()) };
-        let (vao, texture) = match made {
-            (Ok(v), Ok(t)) => (v, t),
-            (Err(x), _) | (_, Err(x)) => return Err((window, x)),
+        let made = unsafe {
+            (
+                gl.create_vertex_array(),
+                gl.create_texture(),
+                gl.create_texture(),
+            )
+        };
+        let (vao, texture, over) = match made {
+            (Ok(v), Ok(t), Ok(o)) => (v, t, o),
+            (Err(x), _, _) | (_, Err(x), _) | (_, _, Err(x)) => return Err((window, x)),
         };
         eprintln!(
             "SDL: OpenGL{} {}.{}{}",
@@ -320,6 +367,7 @@ impl GlScreen {
             vao,
             texture,
             size: (0, 0),
+            over,
             plain,
             omniscale,
         })
@@ -388,6 +436,46 @@ impl GlScreen {
             gl.uniform_2_f32(program.output.as_ref(), dw as f32, dh as f32);
             gl.bind_vertex_array(Some(self.vao));
             gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+        }
+    }
+
+    fn draw_over(&mut self, pixels: &[u8], (w, h): (u32, u32), dst: FRect) {
+        let gl = &self.gl;
+        let (_, oh) = self.window.size_in_pixels();
+        let (x, y) = (dst.x.round() as i32, dst.y.round() as i32);
+        let (dw, dh) = (dst.w.round() as i32, dst.h.round() as i32);
+        // SAFETY: the context is current on this thread; `pixels` holds `w × h` RGBA pixels.
+        unsafe {
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(self.over));
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+            gl.tex_image_2d(
+                glow::TEXTURE_2D,
+                0,
+                glow::RGBA8 as i32,
+                w as i32,
+                h as i32,
+                0,
+                glow::RGBA,
+                glow::UNSIGNED_BYTE,
+                glow::PixelUnpackData::Slice(Some(pixels)),
+            );
+            for (p, v) in [
+                (glow::TEXTURE_MIN_FILTER, glow::NEAREST),
+                (glow::TEXTURE_MAG_FILTER, glow::NEAREST),
+                (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE),
+                (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE),
+            ] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, p, v as i32);
+            }
+            gl.viewport(x, oh as i32 - y - dh, dw, dh);
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::SRC_ALPHA, glow::ONE_MINUS_SRC_ALPHA);
+            gl.use_program(Some(self.plain.program));
+            gl.uniform_1_i32(self.plain.image.as_ref(), 0);
+            gl.bind_vertex_array(Some(self.vao));
+            gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
+            gl.disable(glow::BLEND);
         }
     }
 
