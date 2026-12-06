@@ -98,7 +98,16 @@ version=$(cut -d. -f1-2 VERSION)
 vita-mksfoex -s TITLE_ID=ASTX00001 -s APP_VER="$(printf '%05.2f' "$version")" \
     -d ATTRIBUTE2=12 "Astérix & Obélix" "$work/param.sfo"
 "$recomp" icon --icon tools/icons/asterix.svg -o "$work/icon0.png" --system vita 128
+# The licences, in the package beside the program: its own, the libraries it holds
+# (LICENSES/Vita.txt) and the GeneralUser GS instruments built in.
+{
+    cat LICENSE
+    printf '\n\n'
+    cat LICENSES/Vita.txt
+    printf '\n\nThe instruments of the MIDI music (a subset of GeneralUser GS, built in)\n\n'
+    cat LICENSES/GeneralUser-GS.txt
+} > "$work/LICENSES.txt"
 mkdir -p "$(dirname "$out")"
 vita-pack-vpk -s "$work/param.sfo" -b "$work/eboot.bin" -a "$work/icon0.png=sce_sys/icon0.png" \
-    "$out" > /dev/null
+    -a "$work/LICENSES.txt=LICENSES.txt" "$out" > /dev/null
 echo "build-vita: $out ($(du -h "$out" | cut -f1))"

@@ -204,7 +204,8 @@ nightly of `vita/rust-toolchain.toml`; std built for Rust's own `armv7-sony-vita
 `-Zbuild-std`, no patches); the program (`--no-default-features --features window`) linked by VitaSDK's gcc
 with SDL3 and the Vita's stub libraries; `vita-elf-create`, `vita-make-fself`, `vita-mksfoex` (title id
 `ASTX00001`, "Astérix & Obélix", extended memory) and `vita-pack-vpk` with the icon (`recomp icon --system
-vita`: the Vita takes only 8-bit palette PNGs). With the lifted code in `generated/` (`recomp lift`) the
+vita`: the Vita takes only 8-bit palette PNGs) and `LICENSES.txt` (the program's licence, `LICENSES/Vita.txt`
+for VitaSDK's libraries and SDL3, among them pthread-embedded under the LGPL 2.1, and GeneralUser GS). With the lifted code in `generated/` (`recomp lift`) the
 game's code is compiled into the program, as in a desktop build; without it (CI) the program only says so.
 The converter makes no Vita packages: its native code comes from Cranelift, which has no 32-bit ARM back
 end, so a `.vpk` is built from source by whoever owns the game.

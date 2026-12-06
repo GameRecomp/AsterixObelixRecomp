@@ -110,4 +110,6 @@ Rules for contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 [MIT](LICENSE) applies to the code in this repository. OmniScale is ported from SameBoy (Expat licence,
 [LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)); the music's SoundFont is cut from GeneralUser GS
 ([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt)); the Switch program holds devkitPro's system libraries
-and SDL3's Switch backend ([LICENSES/Switch.txt](LICENSES/Switch.txt)). The game is the property of its rights holders.
+and SDL3's Switch backend ([LICENSES/Switch.txt](LICENSES/Switch.txt)), the Vita program VitaSDK's libraries and SDL3
+([LICENSES/Vita.txt](LICENSES/Vita.txt)); each package carries the licences that apply to it. The game is the
+property of its rights holders.
