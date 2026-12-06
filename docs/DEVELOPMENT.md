@@ -89,14 +89,15 @@ frame by frame in a level; `games/asterix/src/frame.rs` keeps the game's state e
 `rc_runtime::rewind`, about 2 KiB a frame, 64 MiB at most), `rumble` (`yes`: a gamepad rumbles when a player
 is hit or loses a life), `touch` (`auto`, `on`, `off`: the on-screen controls, `platform/src/touch.rs`, laid out on the whole window or page:
 in the bars beside or below the picture where there are some) and
-`developer` (`no`: with `yes` the game's own debug menu, F1 in a level, and the OPTIONS page's LEVEL, LIVES
-and INVINCIBLE; `games/asterix/src/developer.rs`). `--language` and `RC_LANGUAGE` take precedence. The pause
+`developer` (`no`: with `yes` the OPTIONS page's LEVEL, LIVES, INVINCIBLE, MOVE WITH TAB, SHOW COLLISION, SHOW
+ENEMY TYPES and AUTO BONUS LEVEL, the game's debug menu's switches; the menu itself, F1, is not shown;
+`games/asterix/src/developer.rs`). `--language` and `RC_LANGUAGE` take precedence. The pause
 menu's OPTIONS page (Esc in a level) changes all but the language and writes the file at once
 (`games/asterix/src/patches.rs`); its INFORMATION page shows the version, commit, build time, system and code.
 
 Keys the program adds: Tab (held) fast forward, Backspace (held) rewind, F11 and Alt+Enter full screen; the
-gamepads' triggers fast forward (right) and rewind (left). The game's debug menu: F1 in a level once
-unlocked (the setting, or the game's own code typed at its logos, docs/RESEARCH.md).
+gamepads' triggers fast forward (right) and rewind (left). The game's MOVE WITH TAB (developer) moves the
+player with Tab held: with fast forward on, Tab does both.
 The game's own settings (controls, sound, difficulty) stay in its registry, `registry.txt` beside it; the
 OPTIONS page's DIFFICULTY is the game's, written there (the key made if the game never wrote it).
 

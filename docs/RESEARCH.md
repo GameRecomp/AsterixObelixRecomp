@@ -188,7 +188,9 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   level (the key state of scan code 0x3b, `0x42abd1`) shows LEVEL (the level to go to: it sets `0x42c770` and
   `0x42c77c`, `0x443a10` = 2 and `0x431c50` = 1), IMMORTALITY (`0x432102`, the status bar's face then
   flashes), MOVE WITH TAB (`0x432106`), SHOW COLLISION (`0x43210a`), SHOW ENEMY TYPES (`0x43210e`) and AUTO
-  BONUS LEVEL (`0x432112`), over a copy of the picture, until RETURN.
+  BONUS LEVEL (`0x432112`), over a copy of the picture, until RETURN. The switches are read where they act
+  (the collision boxes and enemy types after the scene, `0x40d29f`; Tab's moving, `0x41213c`), not by the menu:
+  the program leaves the menu out (F1 does nothing) and puts them on its OPTIONS page.
 - **The cheat codes** (`0x40fc0e`, called each frame of the two logos, `0x416a53` and `0x416adb`): a key held
   alone (taken from the key states) goes on with the code typed so far (`0x43212c`) in the scan codes at
   `0x432130`: K E V D O S, then `0xff`: the debug menu's switch on, and the PC speaker's ports beep three

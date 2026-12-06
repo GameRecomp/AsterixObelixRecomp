@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: MIT
-//! The developer's tools (the setting `developer`): the game's own debug menu and what the
-//! OPTIONS page adds (`patches`): a level to go to, the lives, immortality.
+//! The developer's tools (the setting `developer`): what the OPTIONS page adds (`patches`): a
+//! level to go to, the lives, and the game's debug switches (immortality, move with Tab, show
+//! collision, show enemy types, automatic bonus level), translated.
 //!
 //! The game has a debug menu of its own, shared with the DOS version: F1 in a level, once it is
 //! unlocked, shows LEVEL (the level to go to), IMMORTALITY, MOVE WITH TAB, SHOW COLLISION, SHOW
-//! ENEMY TYPES and AUTO BONUS LEVEL. It is unlocked by typing a code while the publisher's and
-//! the developer's logos are shown (`CHEAT`), which then sounds the PC speaker through its ports:
-//! the original program would fail there under Windows NT, and so would the recompiled one.
-//! The code's check is done here instead, the same way but without the speaker; with the setting
-//! on, the menu is unlocked from the start.
+//! ENEMY TYPES and AUTO BONUS LEVEL, in English only. It is not shown here (F1 does nothing):
+//! its switches are read where they act, not by the menu, and are all on the OPTIONS page. It
+//! is unlocked by typing a code while the publisher's and the developer's logos are shown
+//! (`CHEAT`), which then sounds the PC speaker through its ports: the original program would
+//! fail there under Windows NT, and so would the recompiled one. The code's check is done here
+//! instead, the same way but without the speaker.
 //!
 //! A level is gone to as the debug menu does: the next level set, the level's end asked for (the
 //! game then loads it as after a level, without its score and password screens). The levels
@@ -37,6 +39,12 @@ const SECRET: u32 = 0x0041_1778;
 /// collision, show enemy types, automatic bonus level.
 const DEBUG: u32 = 0x0043_20fe;
 pub const IMMORTAL: u32 = DEBUG + 4;
+/// The debug menu's other switches: move with Tab, show collision, show enemy types, automatic
+/// bonus level (on the OPTIONS page, as immortality).
+pub const SWITCHES: [u32; 4] = [DEBUG + 8, DEBUG + 12, DEBUG + 16, DEBUG + 20];
+/// The debug menu (F1 in a level, once unlocked): not shown, its switches are the OPTIONS
+/// page's.
+const DEBUG_MENU: u32 = 0x0040_f8fa;
 /// The level being played (0 to 20, the bonus levels above), the next one and the one before.
 pub const LEVEL: u32 = 0x0042_c770;
 const NEXT_LEVEL: u32 = 0x0042_c77c;
@@ -143,7 +151,14 @@ pub fn set_lives(m: Mem, n: u32) {
     }
 }
 
+/// The debug menu: not shown (its switches are the OPTIONS page's).
+fn debug_menu(c: &mut Cpu) {
+    let eax = c.r[EAX];
+    ret_stdcall(c, eax, 0);
+}
+
 pub fn register() {
+    hook(DEBUG_MENU, debug_menu);
     hook(CHEAT, cheat);
 }
 

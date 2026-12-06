@@ -5,7 +5,7 @@
 //! the program's settings: the music's and the sound effects' volume, full screen, the picture
 //! smooth, sharp or by OmniScale, the wide view (`wide`), the frame rate's limit and its display,
 //! fast forward, rewind, the rumble, the on-screen controls and the developer's tools (`developer`: with them on, the
-//! level to go to, the lives and immortality); the game's own difficulty; and INFORMATION, a
+//! level to go to, the lives and the game's debug switches); the game's own difficulty; and INFORMATION, a
 //! page of what this program is (its version, commit, build time, system and code). The page is drawn by the game's own routines in its font and works as its menus
 //! do (up and down choose, left and right or a button change; a list longer than the screen
 //! scrolls); the choices apply at once and are kept: the program's in `AsterixObelixRecomp.cfg`
@@ -277,13 +277,41 @@ const SYSTEM: Texts = [
 ];
 const CODE: Texts = ["CODE", "CODE", "CODE", "CÓDIGO", "CÓDIGO", "CODICE"];
 const GAME: Texts = ["JEU", "GAME", "SPIEL", "JUEGO", "JOGO", "GIOCO"];
-const DEBUG_MENU: Texts = [
-    "F1: MENU DE DÉBOGAGE",
-    "F1: DEBUG MENU",
-    "F1: DEBUG-MENÜ",
-    "F1: MENÚ DE DEPURACIÓN",
-    "F1: MENU DE DEPURAÇÃO",
-    "F1: MENU DI DEBUG",
+/// The game's debug switches after immortality: move with Tab, show collision, show enemy
+/// types, automatic bonus level.
+const SWITCH_TEXTS: [Texts; 4] = [
+    [
+        "BOUGER AVEC TAB",
+        "MOVE WITH TAB",
+        "MIT TAB BEWEGEN",
+        "MOVER CON TAB",
+        "MOVER COM TAB",
+        "MUOVI CON TAB",
+    ],
+    [
+        "VOIR LES COLLISIONS",
+        "SHOW COLLISION",
+        "KOLLISION ZEIGEN",
+        "VER COLISIONES",
+        "VER COLISÃO",
+        "MOSTRA COLLISIONI",
+    ],
+    [
+        "TYPES DES ENNEMIS",
+        "SHOW ENEMY TYPES",
+        "GEGNERTYPEN ZEIGEN",
+        "VER TIPOS ENEMIGOS",
+        "VER TIPOS INIMIGOS",
+        "MOSTRA TIPI NEMICI",
+    ],
+    [
+        "NIVEAU BONUS AUTO",
+        "AUTO BONUS LEVEL",
+        "AUTO-BONUSLEVEL",
+        "NIVEL BONUS AUTO",
+        "FASE BONUS AUTO",
+        "LIVELLO BONUS AUTO",
+    ],
 ];
 const ON: Texts = ["OUI", "ON", "AN", "SÍ", "SIM", "ATTIVO"];
 const OFF: Texts = ["NON", "OFF", "AUS", "NO", "NÃO", "SPENTO"];
@@ -473,6 +501,8 @@ enum Entry {
     Level,
     Lives,
     Immortal,
+    /// The game's other debug switches ([`SWITCH_TEXTS`], `developer::SWITCHES`).
+    Switch(usize),
     Information,
     Back,
 }
@@ -500,6 +530,7 @@ fn entries(developer: bool) -> Vec<Entry> {
     ]);
     if developer {
         v.extend([Level, Lives, Immortal]);
+        v.extend((0..developer::SWITCHES.len()).map(Switch));
     }
     v.extend([Information, Back]);
     v
@@ -519,6 +550,8 @@ struct Values {
     level: u32,
     lives: u32,
     immortal: bool,
+    /// The other debug switches (`developer::SWITCHES`).
+    switches: [bool; 4],
 }
 
 /// Change entry `e` one step in direction `dir` (-1, 1; a button: 1).
@@ -569,6 +602,7 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
         // 0 to 99, as the status bar shows them.
         Entry::Lives => v.lives = round(v.lives.min(99), 100),
         Entry::Immortal => v.immortal = !v.immortal,
+        Entry::Switch(i) => v.switches[i] = !v.switches[i],
         Entry::Information | Entry::Back => {}
     }
 }
@@ -611,6 +645,7 @@ fn value(v: &Values, e: Entry, lang: usize) -> String {
         Entry::Difficulty => [EASY, MEDIUM, HARD][v.difficulty.min(2) as usize][lang].to_string(),
         Entry::Lives => format!("{:02}", v.lives.min(99)),
         Entry::Immortal => on_off(v.immortal),
+        Entry::Switch(i) => on_off(v.switches[i]),
         Entry::Level | Entry::Information | Entry::Back => String::new(),
     }
 }
@@ -634,6 +669,7 @@ fn label(e: Entry, lang: usize) -> &'static str {
         Entry::Level => LEVEL[lang],
         Entry::Lives => LIVES[lang],
         Entry::Immortal => IMMORTAL[lang],
+        Entry::Switch(i) => SWITCH_TEXTS[i][lang],
         Entry::Information => INFORMATION[lang],
         Entry::Back => BACK[lang],
     }
@@ -666,6 +702,7 @@ fn options_page(c: &mut Cpu) -> bool {
         level: m.ld32(developer::LEVEL).min(developer::LEVELS - 1),
         lives: developer::lives(m),
         immortal: m.ld32(developer::IMMORTAL) != 0,
+        switches: developer::SWITCHES.map(|a| m.ld32(a) != 0),
     };
     let mut controls = Controls { held: 0xffff };
     let mut chosen = 0usize;
@@ -714,6 +751,10 @@ fn options_page(c: &mut Cpu) -> bool {
                 Entry::Immortal => {
                     change(&mut v, e, dir);
                     m.st32(developer::IMMORTAL, u32::from(v.immortal));
+                }
+                Entry::Switch(i) => {
+                    change(&mut v, e, dir);
+                    m.st32(developer::SWITCHES[i], u32::from(v.switches[i]));
                 }
                 Entry::Difficulty => {
                     change(&mut v, e, dir);
@@ -897,10 +938,6 @@ fn draw_menu(c: &mut Cpu, shift: i32) {
                 draw(c, 1 + 2 * row as u32, at(0x20, false), y, &font::encode(l));
                 draw(c, 2 + 2 * row as u32, at(0x68, false), y, &font::encode(&v));
             }
-            if developer::enabled() {
-                let hint = font::encode(DEBUG_MENU[lang]);
-                draw(c, 13, at(centred(&hint), false), 0x40 + 12 * 6 + 8, &hint);
-            }
             let back = font::encode(BACK[lang]);
             draw(c, 14, at(0x88, true), 0x40 + 12 * VISIBLE as u32 + 8, &back);
         }
@@ -952,6 +989,10 @@ mod tests {
             LEVEL,
             LIVES,
             IMMORTAL,
+            SWITCH_TEXTS[0],
+            SWITCH_TEXTS[1],
+            SWITCH_TEXTS[2],
+            SWITCH_TEXTS[3],
             INFORMATION,
             VERSION,
             COMMIT,
@@ -959,7 +1000,6 @@ mod tests {
             SYSTEM,
             CODE,
             GAME,
-            DEBUG_MENU,
         ] {
             for s in t {
                 let e = font::encode(s);
@@ -987,6 +1027,7 @@ mod tests {
             level: 0,
             lives: 3,
             immortal: false,
+            switches: [false; 4],
         };
         change(&mut v, Entry::Music, -1);
         assert_eq!(v.settings.music_volume, 0.9);
@@ -1051,7 +1092,9 @@ mod tests {
         let plain = entries(false);
         let dev = entries(true);
         assert!(!plain.contains(&Entry::Level));
-        assert_eq!(dev.len(), plain.len() + 3);
+        // The level, the lives, immortality and the four other switches.
+        assert_eq!(dev.len(), plain.len() + 3 + 4);
+        assert!(dev.contains(&Entry::Switch(3)) && !plain.contains(&Entry::Switch(0)));
         assert_eq!(*dev.last().unwrap(), Entry::Back);
         assert_eq!(dev[dev.len() - 2], Entry::Information);
     }

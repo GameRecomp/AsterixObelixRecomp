@@ -68,9 +68,9 @@ The game logic is the original's; around it the program adds options of its own:
 - **Fast forward** (four times as fast) while Tab or the right trigger is held, and **rewind** (off by
   default) while Backspace or the left trigger is held: back frame by frame through some minutes of the
   level.
-- **The developer's tools** (off by default): the game's own **debug menu** (F1 in a level: the level to go
-  to, immortality, collision boxes and more, which the original unlocks with a code at its logos), and on the
-  OPTIONS page the level to go to, the lives and invincibility. An INFORMATION page tells the program's
+- **The developer's tools** (off by default): on the OPTIONS page, in the game's six languages, the level to
+  go to, the lives and the switches of the game's own debug menu (invincibility, moving with Tab, collision
+  boxes, enemy types, the bonus level each time), which the original hides behind a code at its logos and F1. An INFORMATION page tells the program's
   version, commit, build time, system and code.
 - **The music** played by a SoundFont's instruments (as Windows' General MIDI synthesizer played it).
 - **Packages**: Windows as one program, Linux as an AppImage (with its desktop entry and AppStream
