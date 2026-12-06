@@ -339,8 +339,11 @@ fn upload(c: &mut Cpu) {
     call_original(c, UPLOAD);
 }
 
-/// Where the forest's picture is (0: not loaded).
-static FOREST: AtomicU32 = AtomicU32::new(0);
+/// The forest's picture as loaded (its 320 × 200 pixels; empty before): a background copied
+/// from the same pixels is the forest's. By its content, not its address: where the game's
+/// heap puts its pictures differs with what else it holds, and another picture may come where
+/// the forest was (the information screens after the main menu).
+static FOREST: Mutex<Vec<u8>> = Mutex::new(Vec::new());
 /// The frame's background is the forest; it drew its display lists.
 static FOREST_DRAWN: AtomicBool = AtomicBool::new(false);
 /// The forest's pixels as the frame's background was copied (the game may load the picture
@@ -364,24 +367,25 @@ fn load_picture(c: &mut Cpu) {
     };
     call_original(c, LOAD_PICTURE);
     let at = c.r[EAX];
-    if name == FOREST_FILE {
-        FOREST.store(at, Ordering::Relaxed);
-    } else if at == FOREST.load(Ordering::Relaxed) {
-        // Another picture where the forest was (it was let go): not the forest any more, or
-        // the information screens after the main menu would be widened as the forest.
-        FOREST.store(0, Ordering::Relaxed);
+    if name == FOREST_FILE && at != 0 {
+        let mut px = vec![0; (W * H) as usize];
+        c.mem().read(at, &mut px);
+        *FOREST.lock().expect("forest") = px;
     }
 }
 
 /// A screen's background copied: the forest's noted for the frame.
 fn picture_background(c: &mut Cpu) {
-    let forest = FOREST.load(Ordering::Relaxed);
-    if !SIDE.load(Ordering::Relaxed) && forest != 0 && c.r[ESI] == forest {
-        FOREST_DRAWN.store(true, Ordering::Relaxed);
+    let forest = FOREST.lock().expect("forest");
+    if !SIDE.load(Ordering::Relaxed) && !forest.is_empty() {
         let mut px = FOREST_PIXELS.lock().expect("forest");
         px.resize((W * H) as usize, 0);
-        c.mem().read(forest, &mut px);
+        c.mem().read(c.r[ESI], &mut px);
+        if *px == *forest {
+            FOREST_DRAWN.store(true, Ordering::Relaxed);
+        }
     }
+    drop(forest);
     call_original(c, PICTURE_BACKGROUND);
 }
 
