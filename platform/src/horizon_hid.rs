@@ -65,15 +65,23 @@ unsafe extern "C" {
     fn hidGetTouchScreenStates(states: *mut TouchScreenState, count: usize) -> usize;
 }
 
-/// The controllers connected now: their vibration devices (handles).
-fn vibration_devices() -> Vec<u32> {
+/// The controllers connected now: each one's id and the style it is used in.
+fn connected() -> Vec<(u32, u32, i32)> {
     let mut out = Vec::new();
     for id in PLAYERS.into_iter().chain([HANDHELD]) {
         // SAFETY: a plain query of libnx's HID service (initialised by libnx at start).
         let set = unsafe { hidGetNpadStyleSet(id) };
-        let Some(&(style, n)) = STYLES.iter().find(|(s, _)| set & s != 0) else {
-            continue;
-        };
+        if let Some(&(style, n)) = STYLES.iter().find(|(s, _)| set & s != 0) {
+            out.push((id, style, n));
+        }
+    }
+    out
+}
+
+/// The vibration devices (handles) of the controllers `connected`.
+fn vibration_devices(connected: &[(u32, u32, i32)]) -> Vec<u32> {
+    let mut out = Vec::new();
+    for &(id, style, n) in connected {
         let mut handles = [0u32; 2];
         // SAFETY: room for `n` (at most 2) handles; the style is one the controller has.
         if unsafe { hidInitializeVibrationDevices(handles.as_mut_ptr(), n, id, style) } == 0 {
@@ -102,6 +110,9 @@ fn send(devices: &[u32], amp: f32) {
 /// The game's rumble on the Switch's controllers.
 #[derive(Default)]
 pub struct Rumble {
+    /// The controllers the devices were set up for, and their devices: set up again only when
+    /// the controllers change (libnx's set-up is for once a controller, not once a rumble).
+    connected: Vec<(u32, u32, i32)>,
     devices: Vec<u32>,
     until: Option<Instant>,
 }
@@ -109,7 +120,11 @@ pub struct Rumble {
 impl Rumble {
     /// Rumble at `strength` (0 to 1000) for `ms` milliseconds, on every controller connected.
     pub fn start(&mut self, strength: u32, ms: u32) {
-        self.devices = vibration_devices();
+        let now = connected();
+        if now != self.connected {
+            self.devices = vibration_devices(&now);
+            self.connected = now;
+        }
         send(&self.devices, strength.min(1000) as f32 / 1000.0);
         self.until = Some(Instant::now() + Duration::from_millis(u64::from(ms)));
     }
