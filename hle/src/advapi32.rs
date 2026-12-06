@@ -283,6 +283,35 @@ fn RegSetValueExA(c: &mut Cpu) {
     ret_stdcall(c, r.err().unwrap_or(ERROR_SUCCESS), 6);
 }
 
+/// Set value `name` of key `key` (its full path, `HKEY_CURRENT_USER\\…`), the key made if it is
+/// not there, and keep it in the file: a setting the program changes for the game (the pause
+/// menu's difficulty), read by the game at its next start as if it had written it.
+pub fn set_value(key: &str, name: &str, kind: u32, data: &[u8]) {
+    with(|r| {
+        let (_, values) = r
+            .keys
+            .entry(key.to_ascii_uppercase())
+            .or_insert_with(|| (key.to_string(), BTreeMap::new()));
+        let v = Value {
+            name: name.to_string(),
+            kind,
+            data: data.to_vec(),
+        };
+        if values.get(&name.to_ascii_uppercase()) != Some(&v) {
+            values.insert(name.to_ascii_uppercase(), v);
+            save(r);
+        }
+    });
+}
+
+/// Value `name` of key `key` (as [`set_value`]), if it is there.
+pub fn value(key: &str, name: &str) -> Option<Vec<u8>> {
+    with(|r| {
+        let (_, values) = r.keys.get(&key.to_ascii_uppercase())?;
+        Some(values.get(&name.to_ascii_uppercase())?.data.clone())
+    })
+}
+
 pub fn register() {
     imports::register(
         "advapi32.dll",
@@ -324,6 +353,17 @@ mod tests {
         let mut back = Registry::default();
         parse(&mut back, &text);
         assert_eq!(back.keys, r.keys);
+    }
+
+    #[test]
+    fn a_value_set_by_the_program_is_read_back() {
+        let key = "HKEY_CURRENT_USER\\Software\\Test & Set";
+        assert_eq!(value(key, "Difficulty"), None);
+        set_value(key, "Difficulty", 4, &[2, 0, 0, 0]);
+        assert_eq!(
+            value(&key.to_lowercase(), "DIFFICULTY"),
+            Some(vec![2, 0, 0, 0])
+        );
     }
 
     #[test]
