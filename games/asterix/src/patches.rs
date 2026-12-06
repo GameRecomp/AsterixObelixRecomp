@@ -277,6 +277,18 @@ const SYSTEM: Texts = [
 ];
 const CODE: Texts = ["CODE", "CODE", "CODE", "CÓDIGO", "CÓDIGO", "CODICE"];
 const GAME: Texts = ["JEU", "GAME", "SPIEL", "JUEGO", "JOGO", "GIOCO"];
+const LANGUAGE_TEXT: Texts = [
+    "LANGUE", "LANGUAGE", "SPRACHE", "IDIOMA", "IDIOMA", "LINGUA",
+];
+/// Each language's name in itself, in the game's order (the font has no Ê).
+const LANGUAGE_NAMES: Texts = [
+    "FRANÇAIS",
+    "ENGLISH",
+    "DEUTSCH",
+    "ESPAÑOL",
+    "PORTUGUES",
+    "ITALIANO",
+];
 /// The game's debug switches after immortality: move with Tab, show collision, show enemy
 /// types, automatic bonus level.
 const SWITCH_TEXTS: [Texts; 4] = [
@@ -483,6 +495,8 @@ const VOLUME_STEP: f32 = 0.1;
 /// The page's entries.
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Entry {
+    /// The game's language (kept, `language`).
+    Language,
     Music,
     Effects,
     FullScreen,
@@ -510,7 +524,7 @@ enum Entry {
 /// The entries in their order (the developer's when on); BACK, the last, stays below the list.
 fn entries(developer: bool) -> Vec<Entry> {
     use Entry::*;
-    let mut v = vec![Music, Effects];
+    let mut v = vec![Language, Music, Effects];
     // Android and iOS: always the whole screen.
     if !cfg!(any(target_os = "android", target_os = "ios")) {
         v.push(FullScreen);
@@ -545,6 +559,8 @@ const VISIBLE: usize = 7;
 #[derive(Clone, Debug, PartialEq)]
 struct Values {
     settings: Settings,
+    /// The game's language (0 to 5, the game's order).
+    language: u32,
     difficulty: u32,
     /// The level to go to (0 to 20), the lives, immortality.
     level: u32,
@@ -602,6 +618,7 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
         // 0 to 99, as the status bar shows them.
         Entry::Lives => v.lives = round(v.lives.min(99), 100),
         Entry::Immortal => v.immortal = !v.immortal,
+        Entry::Language => v.language = round(v.language, 6),
         Entry::Switch(i) => v.switches[i] = !v.switches[i],
         Entry::Information | Entry::Back => {}
     }
@@ -645,6 +662,7 @@ fn value(v: &Values, e: Entry, lang: usize) -> String {
         Entry::Difficulty => [EASY, MEDIUM, HARD][v.difficulty.min(2) as usize][lang].to_string(),
         Entry::Lives => format!("{:02}", v.lives.min(99)),
         Entry::Immortal => on_off(v.immortal),
+        Entry::Language => LANGUAGE_NAMES[v.language.min(5) as usize].to_string(),
         Entry::Switch(i) => on_off(v.switches[i]),
         Entry::Level | Entry::Information | Entry::Back => String::new(),
     }
@@ -669,6 +687,7 @@ fn label(e: Entry, lang: usize) -> &'static str {
         Entry::Level => LEVEL[lang],
         Entry::Lives => LIVES[lang],
         Entry::Immortal => IMMORTAL[lang],
+        Entry::Language => LANGUAGE_TEXT[lang],
         Entry::Switch(i) => SWITCH_TEXTS[i][lang],
         Entry::Information => INFORMATION[lang],
         Entry::Back => BACK[lang],
@@ -698,6 +717,7 @@ fn options_page(c: &mut Cpu) -> bool {
     let m = c.mem();
     let mut v = Values {
         settings: settings::current(),
+        language: m.ld32(LANGUAGE).min(5),
         difficulty: m.ld32(DIFFICULTY),
         level: m.ld32(developer::LEVEL).min(developer::LEVELS - 1),
         lives: developer::lives(m),
@@ -747,6 +767,10 @@ fn options_page(c: &mut Cpu) -> bool {
                 Entry::Lives => {
                     change(&mut v, e, dir);
                     developer::set_lives(m, v.lives);
+                }
+                Entry::Language => {
+                    change(&mut v, e, dir);
+                    crate::language::set(m, v.language);
                 }
                 Entry::Immortal => {
                     change(&mut v, e, dir);
@@ -989,6 +1013,8 @@ mod tests {
             LEVEL,
             LIVES,
             IMMORTAL,
+            LANGUAGE_TEXT,
+            LANGUAGE_NAMES,
             SWITCH_TEXTS[0],
             SWITCH_TEXTS[1],
             SWITCH_TEXTS[2],
@@ -1023,6 +1049,7 @@ mod tests {
     fn values_step_and_wrap() {
         let mut v = Values {
             settings: Settings::default(),
+            language: 1,
             difficulty: 1,
             level: 0,
             lives: 3,

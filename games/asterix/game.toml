@@ -67,6 +67,7 @@ hooks = [
   0x417412, # a screen's background copied: the forest's screens widened (wide.rs)
   0x40de77, # the last display list drawn: the forest's sides get sprites only if drawn
   0x40f8fa, # the game's debug menu (F1): not shown, its switches on OPTIONS (developer.rs)
+  0x416d83, # the flag screen: shown once, its language kept (language.rs)
 ]
 points = [
   0x40e628, # the level loop's step: the last step's camera and places kept (smooth.rs)

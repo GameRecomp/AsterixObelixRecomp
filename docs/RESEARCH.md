@@ -191,6 +191,10 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   BONUS LEVEL (`0x432112`), over a copy of the picture, until RETURN. The switches are read where they act
   (the collision boxes and enemy types after the scene, `0x40d29f`; Tab's moving, `0x41213c`), not by the menu:
   the program leaves the menu out (F1 does nothing) and puts them on its OPTIONS page.
+- **The language**: the flag screen (`0x416d83`) starts at English (`0x4351a3` = 1) and moves through the six
+  flags (two columns: French, English, German; Spanish, Brazilian Portuguese, Italian) until a button or a
+  time-out (1500 ticks); the game reads `0x4351a3` wherever it shows a text, so a change takes effect at once.
+  The program shows the screen at the first start only, keeping the choice (`language.rs`).
 - **The cheat codes** (`0x40fc0e`, called each frame of the two logos, `0x416a53` and `0x416adb`): a key held
   alone (taken from the key states) goes on with the code typed so far (`0x43212c`) in the scan codes at
   `0x432130`: K E V D O S, then `0xff`: the debug menu's switch on, and the PC speaker's ports beep three

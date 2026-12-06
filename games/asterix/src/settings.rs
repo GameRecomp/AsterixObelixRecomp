@@ -60,7 +60,8 @@ impl Widescreen {
 /// The settings as read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
-    /// `None`: the system's language.
+    /// The game's language, as chosen with its flags at the first start (or on the OPTIONS
+    /// page); `None`: not chosen yet (the flags are shown, the system's language first).
     pub language: Option<String>,
     pub fullscreen: bool,
     /// How the picture is enlarged: smooth, sharp or OmniScale.
@@ -120,8 +121,8 @@ pub fn render(s: &Settings) -> String {
 # A line per setting: key = value. The pause menu's OPTIONS page (Esc in a level) changes them
 # too. Delete the file to get the defaults back.
 
-# The language the game starts in (it asks with its flags too): en, fr, de, es, it, pt,
-# or system for the system's.
+# The game's language: en, fr, de, es, it, pt. Chosen with the game's flags at the first start
+# and kept here (ask: the flags are shown again); the OPTIONS page changes it too.
 language = {}
 
 # Start in full screen (F11 or Alt+Enter switch at any time): yes or no.
@@ -168,7 +169,7 @@ touch = {}
 # own debug menu (F1 in a level): yes or no.
 developer = {}
 ",
-        s.language.as_deref().unwrap_or("system"),
+        s.language.as_deref().unwrap_or("ask"),
         yes(s.fullscreen),
         match s.scale {
             Scale::Smooth => "smooth",
@@ -217,7 +218,7 @@ pub fn parse(text: &str) -> Settings {
         let (k, v) = (k.trim(), v.trim().to_ascii_lowercase());
         let yes = matches!(v.as_str(), "yes" | "on" | "true" | "1");
         match k {
-            "language" => s.language = (v != "system" && !v.is_empty()).then_some(v),
+            "language" => s.language = (!matches!(v.as_str(), "system" | "ask" | "")).then_some(v),
             "fullscreen" => s.fullscreen = yes,
             "scale" => {
                 s.scale = match v.as_str() {

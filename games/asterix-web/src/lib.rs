@@ -63,6 +63,10 @@ mod smooth;
 mod label;
 
 #[cfg(target_family = "wasm")]
+#[path = "../../asterix/src/language.rs"]
+mod language;
+
+#[cfg(target_family = "wasm")]
 mod web {
     use rc_platform::Input;
     use rc_runtime::host;
@@ -146,6 +150,7 @@ mod web {
         crate::wide::register();
         crate::frame::register();
         crate::developer::register();
+        crate::language::register();
         crate::patches::set_code_kind("WEBASSEMBLY");
         crate::smooth::register();
         rc_platform::set_present_hook(present);

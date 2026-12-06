@@ -71,7 +71,8 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 ## Settings
 
 `AsterixObelixRecomp.cfg` in the user directory (written with its defaults and explanations at the first
-start): `language` (`system` or `en`, `fr`, `de`, …), `fullscreen` (`yes`/`no`), `scale` (`smooth`, `sharp` or
+start): `language` (`en`, `fr`, `de`, `es`, `it`, `pt`: chosen with the game's flags at the first start and kept, then
+the flags are skipped; `ask` shows them again; the OPTIONS page's LANGUAGE changes it; `games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`smooth`, `sharp` or
 `omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
 `platform/shaders/omniscale.glsl`: natively on SDL's GPU renderer (Vulkan or Metal; `platform/src/gpu.rs`),
 else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`, where there is neither on the

@@ -8,6 +8,7 @@
 mod developer;
 mod frame;
 mod label;
+mod language;
 mod patches;
 mod settings;
 mod smooth;
@@ -202,6 +203,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     wide::register();
     frame::register();
     developer::register();
+    language::register();
     smooth::register();
     if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
         rc_runtime::imports::set_trace(true);
