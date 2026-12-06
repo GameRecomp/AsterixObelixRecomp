@@ -589,7 +589,8 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
         Entry::Effects => s.effects_volume = step(s.effects_volume),
         Entry::FullScreen => s.fullscreen = !s.fullscreen,
         Entry::Picture => {
-            // Smooth, sharp, OmniScale, round in either direction (the Vita: no OmniScale).
+            // Smooth, sharp, OmniScale, round in either direction (the Vita, the Switch: no
+            // OmniScale).
             let all: &[Scale] = if rc_platform::render::OMNISCALE {
                 &[Scale::Smooth, Scale::Sharp, Scale::OmniScale]
             } else {
@@ -978,9 +979,10 @@ fn draw_menu(c: &mut Cpu, shift: i32) {
 
 pub fn register() {
     hook(PAUSE_MENU, pause_menu);
-    // The game has no gamepad button for its pause menu (Esc): a gamepad's Start is Esc, on every
-    // system (the Switch and the Vita have no keyboard at all).
-    rc_platform::pad::set_start_key(0x01, 0x1b);
+    // The game has no gamepad button for its pause menu (Esc): a gamepad's Start is Esc in a
+    // level, Enter elsewhere (`frame`), on every system (the Switch and the Vita have no
+    // keyboard at all).
+    rc_platform::pad::set_start_key(0x1c, 0x0d);
 }
 
 #[cfg(test)]

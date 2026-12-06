@@ -160,7 +160,15 @@ fn level_frame(c: &mut Cpu) {
 
 fn show(c: &mut Cpu) {
     let m = c.mem();
-    if m.ld32(c.r[ESP]) == LEVEL_LOOP {
+    let level = m.ld32(c.r[ESP]) == LEVEL_LOOP;
+    // A gamepad's Start: Esc in a level (its pause menu), Enter elsewhere (it skips the intro's
+    // screens, chooses a flag, starts from the main menu): Esc there ends the game.
+    if level {
+        rc_platform::pad::set_start_key(0x01, 0x1b);
+    } else {
+        rc_platform::pad::set_start_key(0x1c, 0x0d);
+    }
+    if level {
         level_frame(c);
     } else {
         // Not in a level's loop: the rumble starts afresh in the next level.

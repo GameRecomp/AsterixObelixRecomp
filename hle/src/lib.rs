@@ -110,10 +110,19 @@ fn on_input(i: rc_platform::Input) {
             }
             let before = std::mem::replace(&mut *PAD.lock().expect("pad"), (buttons, x, y)).0;
             // Start as the key the game wants for it (rc_platform::pad::set_start_key).
+            // The key is the one pressed when Start went down, let go when it goes up (the game
+            // may want another key meanwhile).
+            static HELD: Mutex<Option<(u8, u32)>> = Mutex::new(None);
             let start = rc_platform::pad::START;
-            if let Some((scan, vk)) = rc_platform::pad::start_key() {
-                if (before ^ buttons) & start != 0 {
-                    key_message(scan, vk, buttons & start != 0, false);
+            if (before ^ buttons) & start != 0 {
+                let mut held = HELD.lock().expect("start");
+                if buttons & start != 0 {
+                    *held = rc_platform::pad::start_key();
+                    if let Some((scan, vk)) = *held {
+                        key_message(scan, vk, true, false);
+                    }
+                } else if let Some((scan, vk)) = held.take() {
+                    key_message(scan, vk, false, false);
                 }
             }
         }
