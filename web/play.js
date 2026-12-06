@@ -335,7 +335,8 @@ function showFps(fps) {
     // As near the right edge as it goes: a pixel of the game's away.
     fpsPicture.style.top = fpsPicture.style.right = `${k}px`;
   }
-  if (fps === null || pic) {
+  // The game's font only, where the game has one: none until it is drawn.
+  if (fps === null || pic || player.fpsOwnFont()) {
     if (fpsLabel) fpsLabel.style.display = 'none';
     return;
   }

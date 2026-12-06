@@ -523,8 +523,9 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
             touch_key = 0;
         }
         // The frame rate in the window's top right corner (the settings' `show_fps`): in the
-        // game's font, as large as its pixels, where it draws it; else in our own.
-        if render::show_fps() > 0 {
+        // game's font, as large as its pixels, where it draws it; else in our own (unless the
+        // game has a font of its own for it, not yet drawn).
+        if render::show_fps() > 0 && (crate::hud::picture().is_some() || !crate::hud::own_font()) {
             if let Some((px, lw, lh, key)) = crate::hud::picture() {
                 let scale = (dst.h / 200.0).floor() as u32;
                 let (x, y, pw, ph) = crate::hud::place_picture((lw, lh), output, scale);

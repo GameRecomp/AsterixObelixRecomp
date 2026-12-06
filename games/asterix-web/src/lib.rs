@@ -28,7 +28,7 @@
 //! | `rc_rumble() -> n` | the gamepads' rumble now, 0 to 1000 |
 //! | `rc_touch_screen(w, h)`, `rc_finger(id, phase, x, y) -> taken`, `rc_touch_used(on)` | the on-screen controls, on the page |
 //! | `rc_touch_key() -> u32`, `rc_touch_picture() -> ptr` | their layer (RGBA of the page's size) when it changed |
-//! | `rc_fps_picture_key()`, `rc_fps_picture_size()`, `rc_fps_picture()` | the frame rate's label in the game's font |
+//! | `rc_fps_picture_key()`, `rc_fps_picture_size()`, `rc_fps_picture()`, `rc_fps_own_font()` | the frame rate's label in the game's font (and none in the page's while it is not drawn) |
 //!
 //! The player's other exports (`rc_pad_style`, `rc_hardware_cursor`) belong to TechnoMage's
 //! options and do nothing here.
@@ -151,6 +151,7 @@ mod web {
         crate::frame::register();
         crate::developer::register();
         crate::language::register();
+        crate::label::register();
         crate::patches::set_code_kind("WEBASSEMBLY");
         crate::smooth::register();
         rc_platform::set_present_hook(present);
@@ -327,6 +328,12 @@ mod web {
     #[no_mangle]
     pub extern "C" fn rc_fps_picture_key() -> u32 {
         rc_platform::hud::picture().map_or(0, |p| p.3 as u32)
+    }
+
+    /// 1: the label is the game's font only (none until it is drawn).
+    #[no_mangle]
+    pub extern "C" fn rc_fps_own_font() -> u32 {
+        u32::from(rc_platform::hud::own_font())
     }
 
     #[no_mangle]

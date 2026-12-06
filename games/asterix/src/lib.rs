@@ -204,6 +204,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     frame::register();
     developer::register();
     language::register();
+    label::register();
     smooth::register();
     if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
         rc_runtime::imports::set_trace(true);

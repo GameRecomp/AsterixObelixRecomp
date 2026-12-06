@@ -5,11 +5,11 @@
 //! view would carry it into its sides).
 //!
 //! The game's font is loaded in a level only, and drawn in its palette, which fades: so its
-//! letters for the label (the digits, F, P, S) are drawn once by the game's text routine, a
-//! second into a level, and kept as pictures; every label after is put together from them, on
-//! every screen. A letter is drawn into the game's buffer twice, over two different fills: a
-//! pixel the same both times is the letter's (with its outline), one that differs is the
-//! fill's, transparent. The game's data and buffer are put back after, as for the wide view's
+//! letters for the label (the digits, F, P, S) are drawn by the game's text routine a second
+//! into a level, and kept as pictures, also in the user directory for later starts (which show
+//! them from their first screen); every label is put together from them, on every screen.
+//! A letter is drawn into the game's buffer twice, over two different fills: a pixel the same
+//! both times is the letter's (with its outline), one that differs is the fill's, transparent. The game's data and buffer are put back after, as for the wide view's
 //! side pictures.
 
 use crate::wide;
@@ -48,6 +48,61 @@ struct Font {
 }
 
 static FONT_PICTURES: Mutex<Option<Font>> = Mutex::new(None);
+/// The kept letters were looked for; the game drew them in this run.
+static TRIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static DRAWN_HERE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// The letters' file in the user directory (the game's own pictures of them: made from the
+/// player's copy of the game, kept beside the settings).
+const KEPT: &str = "label-letters.bin";
+const MAGIC: &[u8; 4] = b"RCL1";
+
+/// The letters as kept: the magic, the rows (2 bytes), the count, then for each its character,
+/// its width and its RGBA ([`AREA`]).
+fn encode(f: &Font) -> Vec<u8> {
+    let mut out = MAGIC.to_vec();
+    out.extend_from_slice(&[f.rows.0 as u8, f.rows.1 as u8, f.letters.len() as u8]);
+    for l in &f.letters {
+        out.extend_from_slice(&[l.ch as u8, l.width as u8]);
+        out.extend(l.rgba.iter().flatten());
+    }
+    out
+}
+
+fn decode(data: &[u8]) -> Option<Font> {
+    let size = (AREA.0 * AREA.1) as usize;
+    let rest = data.strip_prefix(MAGIC)?;
+    let (&[y0, y1, n], mut rest) = rest.split_first_chunk::<3>()?;
+    let mut letters = Vec::new();
+    for _ in 0..n {
+        let (&[ch, width], r) = rest.split_first_chunk::<2>()?;
+        let px = r.get(..size * 4)?;
+        letters.push(Letter {
+            ch: char::from(ch),
+            width: usize::from(width).min(AREA.0 as usize),
+            rgba: px.as_chunks::<4>().0.to_vec(),
+        });
+        rest = &r[size * 4..];
+    }
+    let rows = (usize::from(y0), usize::from(y1));
+    (rows.1 > rows.0 && rows.1 <= AREA.1 as usize && !letters.is_empty())
+        .then_some(Font { letters, rows })
+}
+
+fn load() -> Option<Font> {
+    let path = crate::settings::user_file(KEPT)?;
+    decode(&rc_runtime::host::read(&path).ok()?)
+}
+
+fn save(f: &Font) {
+    if let Some(path) = crate::settings::user_file(KEPT) {
+        crate::settings::write_bytes(&path, &encode(f));
+    }
+}
+
+/// The label is the game's font only: the window and the page show none in theirs.
+pub fn register() {
+    rc_platform::hud::set_own_font();
+}
 
 /// Before a frame goes to DirectDraw: the label made again if its text changed; `level`: the
 /// frame is a level's (where the font is loaded).
@@ -58,8 +113,21 @@ pub fn frame(c: &mut Cpu, level: bool) {
         return;
     }
     let mut font = FONT_PICTURES.lock().expect("font");
-    if font.is_none() && level && c.mem().ld32(TICKS) > SETTLED {
-        *font = draw_letters(c);
+    // The letters kept from an earlier start, at once (the font is loaded in a level only).
+    if font.is_none() && !TRIED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        *font = load();
+    }
+    // Drawn by the game once in a level (a second in, its colours settled), and kept.
+    if !DRAWN_HERE.load(std::sync::atomic::Ordering::Relaxed)
+        && level
+        && c.mem().ld32(TICKS) > SETTLED
+    {
+        if let Some(f) = draw_letters(c) {
+            save(&f);
+            *font = Some(f);
+            TEXT.lock().expect("label").clear();
+            DRAWN_HERE.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
     }
     let Some(font) = font.as_ref() else {
         return;
@@ -167,6 +235,26 @@ fn draw_letters(c: &mut Cpu) -> Option<Font> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_letters_are_kept_and_read_back() {
+        let size = (AREA.0 * AREA.1) as usize;
+        let font = Font {
+            letters: vec![Letter {
+                ch: '7',
+                width: 6,
+                rgba: (0..size).map(|i| [i as u8, 1, 2, 255]).collect(),
+            }],
+            rows: (2, 11),
+        };
+        let back = decode(&encode(&font)).expect("decoded");
+        assert_eq!(
+            (back.rows, back.letters[0].ch, back.letters[0].width),
+            ((2, 11), '7', 6)
+        );
+        assert_eq!(back.letters[0].rgba, font.letters[0].rgba);
+        assert!(decode(b"RCL1").is_none() && decode(b"other").is_none());
+    }
 
     #[test]
     fn a_label_is_put_together_from_its_letters() {

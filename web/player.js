@@ -202,6 +202,7 @@ export async function run({ runtime, code, fs, present, presentCanvas, pointer, 
       return new Uint8ClampedArray(ex.memory.buffer, at, w * h * 4);
     },
     // The frame rate's label in the game's font (key 0: none).
+    fpsOwnFont: () => !!(ex.rc_fps_own_font && ex.rc_fps_own_font()),
     fpsPicture: () => {
       const key = ex.rc_fps_picture_key ? ex.rc_fps_picture_key() : 0;
       if (!key) return null;

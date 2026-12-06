@@ -101,6 +101,9 @@ gamepads' triggers fast forward (right) and rewind (left). The game's MOVE WITH 
 player with Tab held: with fast forward on, Tab does both.
 The game's own settings (controls, sound, difficulty) stay in its registry, `registry.txt` beside it; the
 OPTIONS page's DIFFICULTY is the game's, written there (the key made if the game never wrote it).
+`label-letters.bin` beside them keeps the frame rate label's letters as the game drew them in its first
+level: the game loads its font in levels only, so the label is shown from the first screen of later starts
+(and not at all before the first level of the first start, never in another font).
 
 ## Run-time options
 

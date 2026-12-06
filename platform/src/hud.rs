@@ -72,6 +72,18 @@ pub fn set_picture(rgba: Vec<u8>, w: u32, h: u32) {
     *p = Some((std::sync::Arc::new(rgba), w, h, n));
 }
 
+/// The game draws its label in its own font (`set_picture`): none in ours meanwhile, so the
+/// label always looks the same (it is left out until the game has its picture).
+static OWN_FONT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_own_font() {
+    OWN_FONT.store(true, std::sync::atomic::Ordering::Relaxed);
+}
+
+pub fn own_font() -> bool {
+    OWN_FONT.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The game's label: its RGBA, size and number.
 pub fn picture() -> Option<Picture> {
     PICTURE.lock().expect("label").clone()

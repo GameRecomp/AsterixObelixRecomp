@@ -288,6 +288,26 @@ pub fn load(dir: Option<&Path>) -> Settings {
     s
 }
 
+/// A file `name` in the user directory (beside the settings), if there is one.
+pub fn user_file(name: &str) -> Option<PathBuf> {
+    let g = CURRENT.lock().expect("settings");
+    let path = g.as_ref()?.0.as_ref()?;
+    Some(path.with_file_name(name))
+}
+
+/// Write `data` to `path` (a file of the program's own, in the user directory).
+pub fn write_bytes(path: &Path, data: &[u8]) {
+    let how = host::Open {
+        write: true,
+        create: true,
+        truncate: true,
+        ..host::Open::default()
+    };
+    if let Err(e) = host::File::open(path, how).and_then(|mut f| f.write_all(data)) {
+        rc_runtime::log!("asterix: {}: {e}", path.display());
+    }
+}
+
 /// The current settings.
 pub fn current() -> Settings {
     CURRENT
