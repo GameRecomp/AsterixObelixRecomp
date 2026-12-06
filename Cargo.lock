@@ -883,6 +883,7 @@ version = "1.0.0"
 name = "rc-cli"
 version = "1.0.0"
 dependencies = [
+ "png",
  "rc-convert",
  "rc-discover",
  "rc-emit-native",

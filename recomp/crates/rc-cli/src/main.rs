@@ -72,7 +72,7 @@ USAGE:
                                             runtime (type2-runtime) and the game's icon, its
                                             packages are AppImages; for macos and ios --icon
                                             alone gives the app its icon
-    recomp icon --icon I.svg -o OUT.png SIZE
+    recomp icon --icon I.svg -o OUT.png [--system vita] SIZE
                                             the icon drawn as a PNG of SIZE pixels a side (an
                                             Android app's launcher icons, tools/build-android)
     recomp download [--games DIR] [--dest DIR] GAME LANGUAGE
@@ -283,7 +283,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 .to_string_lossy()
                 .parse()
                 .map_err(|_| "icon: the size is a number of pixels")?;
-            package::icon(svg, size, out)
+            package::icon(svg, size, out, o.system.as_deref() == Some("vita"))
         }
         "template" => {
             let o = parse_opts(rest)?;

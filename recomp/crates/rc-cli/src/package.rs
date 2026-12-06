@@ -110,6 +110,13 @@ fn linux_files(games: &Path, game: &str) -> Result<Option<LinuxFiles>, String> {
 /// The icon as a PNG of `px` pixels a side, transparent around it (an AppImage's `.DirIcon`
 /// and the hicolor theme's).
 fn icon_png(svg: &[u8], px: u32) -> Result<Vec<u8>, String> {
+    icon_pixmap(svg, px)?
+        .encode_png()
+        .map_err(|e| format!("the icon: {e}"))
+}
+
+/// The icon drawn at `px` pixels a side, transparent around it.
+fn icon_pixmap(svg: &[u8], px: u32) -> Result<resvg::tiny_skia::Pixmap, String> {
     use resvg::{tiny_skia, usvg};
     let tree = usvg::Tree::from_data(svg, &usvg::Options::default())
         .map_err(|e| format!("the icon: {e}"))?;
@@ -125,13 +132,73 @@ fn icon_png(svg: &[u8], px: u32) -> Result<Vec<u8>, String> {
         tiny_skia::Transform::from_row(scale, 0.0, 0.0, scale, tx, ty),
         &mut pixmap.as_mut(),
     );
-    pixmap.encode_png().map_err(|e| format!("the icon: {e}"))
+    Ok(pixmap)
 }
 
-/// `recomp icon --icon I.svg -o OUT.png SIZE`: the icon as a PNG of `size` pixels a side.
-pub fn icon(svg: &Path, size: u32, out: &Path) -> Result<ExitCode, String> {
+/// The PlayStation Vita's icon: its system takes only 8-bit palette PNGs. The icon on white
+/// (the system rounds it off), its colours the 256 most frequent at 5 bits a channel, each
+/// pixel the nearest of them.
+fn palette_png(svg: &[u8], px: u32) -> Result<Vec<u8>, String> {
+    let pixmap = icon_pixmap(svg, px)?;
+    // Premultiplied RGBA over white.
+    let rgb: Vec<[u8; 3]> = pixmap
+        .data()
+        .chunks_exact(4)
+        .map(|p| {
+            let back = 255 - p[3];
+            [p[0] + back, p[1] + back, p[2] + back]
+        })
+        .collect();
+    let mut counts = std::collections::HashMap::<[u8; 3], usize>::new();
+    for c in &rgb {
+        *counts.entry(c.map(|v| v & 0xf8)).or_default() += 1;
+    }
+    let mut colours: Vec<([u8; 3], usize)> = counts.into_iter().collect();
+    colours.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let palette: Vec<[u8; 3]> = colours
+        .iter()
+        .take(256)
+        .map(|(c, _)| c.map(|v| v | (v >> 5)))
+        .collect();
+    let dist = |a: &[u8; 3], b: &[u8; 3]| -> u32 {
+        a.iter()
+            .zip(b)
+            .map(|(&x, &y)| (i32::from(x) - i32::from(y)).pow(2) as u32)
+            .sum()
+    };
+    let mut nearest = std::collections::HashMap::<[u8; 3], u8>::new();
+    let indices: Vec<u8> = rgb
+        .iter()
+        .map(|c| {
+            *nearest.entry(*c).or_insert_with(|| {
+                (0..palette.len())
+                    .min_by_key(|&i| dist(c, &palette[i]))
+                    .unwrap_or(0) as u8
+            })
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, px, px);
+    enc.set_color(png::ColorType::Indexed);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.set_palette(palette.concat());
+    let mut w = enc.write_header().map_err(|e| format!("the icon: {e}"))?;
+    w.write_image_data(&indices)
+        .map_err(|e| format!("the icon: {e}"))?;
+    w.finish().map_err(|e| format!("the icon: {e}"))?;
+    Ok(out)
+}
+
+/// `recomp icon --icon I.svg -o OUT.png [--system vita] SIZE`: the icon as a PNG of `size`
+/// pixels a side (for the PlayStation Vita an 8-bit palette PNG, opaque).
+pub fn icon(svg: &Path, size: u32, out: &Path, vita: bool) -> Result<ExitCode, String> {
     let svg = fs::read(svg).map_err(|e| format!("{}: {e}", svg.display()))?;
-    let png = icon_png(&svg, size.clamp(16, 4096))?;
+    let size = size.clamp(16, 4096);
+    let png = if vita {
+        palette_png(&svg, size)?
+    } else {
+        icon_png(&svg, size)?
+    };
     fs::write(out, png).map_err(|e| format!("{}: {e}", out.display()))?;
     Ok(ExitCode::SUCCESS)
 }

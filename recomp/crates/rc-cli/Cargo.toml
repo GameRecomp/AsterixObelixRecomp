@@ -27,6 +27,8 @@ rc-convert.workspace = true
 serde_json.workspace = true
 # The iOS template's icons from the game's SVG (pure Rust).
 resvg = { version = "0.50", default-features = false }
+# The PlayStation Vita's icon as an 8-bit palette PNG.
+png = "0.18"
 
 [lints]
 workspace = true
