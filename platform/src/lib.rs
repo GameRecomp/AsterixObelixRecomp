@@ -33,6 +33,8 @@ pub mod overlay;
 pub mod screen;
 #[cfg(all(feature = "sdl", not(target_family = "wasm")))]
 pub mod sdl_app;
+#[cfg(target_os = "vita")]
+pub mod vita;
 #[cfg(windows)]
 pub mod windows;
 
@@ -424,7 +426,15 @@ pub mod render {
 
     static SCALE: AtomicU8 = AtomicU8::new(0);
 
+    /// Whether this system offers OmniScale. The PlayStation Vita does not: its picture is
+    /// smooth or sharp (sharp by default), and OmniScale's CPU threads stay out of its frames.
+    pub const OMNISCALE: bool = !cfg!(target_os = "vita");
+
     pub fn set_scale(s: Scale) {
+        let s = match s {
+            Scale::OmniScale if !OMNISCALE => Scale::Sharp,
+            s => s,
+        };
         SCALE.store(s as u8, Ordering::Relaxed);
     }
 

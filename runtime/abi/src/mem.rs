@@ -7,7 +7,7 @@
 //! smaller and every access is checked. The Switch commits a program's memory as it is
 //! allocated (no pages on first touch): there the region is [`GUEST_TOP`] bytes, checked as on
 //! 32-bit hosts (the converter's native code, which does not check, stays inside it as the game
-//! does).
+//! does). The PlayStation Vita, a 32-bit host, commits it as the Switch does.
 
 use std::sync::OnceLock;
 
@@ -23,9 +23,12 @@ const WHOLE: bool = cfg!(target_pointer_width = "64") && !cfg!(target_os = "hori
 /// reserved; in a browser below 768 MiB, so that guest memory fits the 4 GiB of WebAssembly
 /// memory beside the runtime; on the Switch 128 MiB, committed at the start (Astérix & Obélix
 /// uses about 40 MiB: its image, the dynamic allocations from 32 MiB up and the information
-/// blocks below the top; homebrew started from the album has about 440 MB in all).
+/// blocks below the top; homebrew started from the album has about 440 MB in all); on the
+/// PlayStation Vita 96 MiB, as its memory is all in use once allocated.
 pub const GUEST_TOP: u32 = if cfg!(target_os = "horizon") {
     0x0800_0000
+} else if cfg!(target_os = "vita") {
+    0x0600_0000
 } else if cfg!(target_pointer_width = "64") {
     0x8000_0000
 } else {

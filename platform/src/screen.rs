@@ -5,7 +5,8 @@
 //! 2. OpenGL (desktop 3.3 core, or ES 3.0 on Android, iOS and the like), drawn here: SDL's own
 //!    OpenGL renderer takes no shaders of its own, so this draws the picture itself, through
 //!    OmniScale's shader (`shaders/omniscale.glsl`, GLSL as it is) or a plain one.
-//! 3. SDL's usual renderer (Direct3D 11, the software renderer, …): OmniScale on the CPU.
+//! 3. SDL's usual renderer (Direct3D 11, the PlayStation Vita's GXM, the software renderer, …):
+//!    OmniScale on the CPU.
 //!
 //! `RC_RENDERER=gpu|gl|sdl` starts the search there (`sdl`: SDL's usual renderer, chosen by
 //! `SDL_RENDER_DRIVER`); `gles` is `gl` with OpenGL ES 3.0, as on phones.
@@ -54,7 +55,10 @@ impl Screen {
     /// Open the window (`title`, its size in window coordinates) with the first renderer that
     /// can be had.
     pub fn open(video: &VideoSubsystem, title: &str, size: (u32, u32)) -> Result<Screen, String> {
-        let start = std::env::var("RC_RENDERER").unwrap_or_default();
+        // The PlayStation Vita: SDL's renderer (on its GPU, GXM); SDL has neither its GPU
+        // renderer nor OpenGL there.
+        let start = std::env::var("RC_RENDERER")
+            .unwrap_or_else(|_| if cfg!(target_os = "vita") { "sdl" } else { "" }.into());
         let build = |opengl: bool| {
             let mut b = video.window(title, size.0, size.1);
             b.position_centered().resizable().high_pixel_density();

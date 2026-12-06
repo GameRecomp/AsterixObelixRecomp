@@ -134,6 +134,10 @@ fn unpacked(exe: &Path) -> Option<PathBuf> {
 fn run(a: &Args) -> Result<ExitCode, String> {
     // In a converter package the game's files are in data/game beside the program.
     let packaged = data_dir().map(|d| d.join("game")).filter(|d| d.is_dir());
+    // The PlayStation Vita: the game's files on the memory card.
+    #[cfg(target_os = "vita")]
+    let packaged = packaged
+        .or_else(|| Some(rc_platform::vita::data_dir().join("game")).filter(|d| d.is_dir()));
     let Some(dir) = a.game_dir.clone().or(packaged) else {
         return Err(
             "usage: asterix --game-dir DIR [--language en|fr|de|es|it|nl|sv|...] [--check] [--headless] (see docs/DEVELOPMENT.md)".into(),
@@ -346,19 +350,21 @@ fn code_in_program(exe: &str) -> Option<&'static [u8]> {
 
 /// Where the game's settings and saves go: `$XDG_DATA_HOME/asterixobelixrecomp` or the
 /// platform's equivalent (Android: the app's own storage; iOS: the app's Documents, which the
-/// Files app shows; the Switch: `sdmc:/switch/AsterixObelixRecomp` on the SD card);
-/// `RC_USER_DIR` overrides it.
+/// Files app shows; the Switch: `sdmc:/switch/AsterixObelixRecomp` on the SD card; the
+/// PlayStation Vita: `ux0:data/AsterixObelixRecomp`); elsewhere `RC_USER_DIR` overrides it.
 fn user_dir() -> Option<PathBuf> {
     #[cfg(target_os = "horizon")]
     let d = rc_platform::horizon::user_dir();
-    #[cfg(not(target_os = "horizon"))]
+    #[cfg(target_os = "vita")]
+    let d = rc_platform::vita::data_dir();
+    #[cfg(not(any(target_os = "horizon", target_os = "vita")))]
     let d = system_user_dir()?.join("asterixobelixrecomp");
     std::fs::create_dir_all(&d).ok()?;
     Some(d)
 }
 
 /// The system's directory for programs' data (or `RC_USER_DIR`), where [`user_dir`] is.
-#[cfg(not(target_os = "horizon"))]
+#[cfg(not(any(target_os = "horizon", target_os = "vita")))]
 fn system_user_dir() -> Option<PathBuf> {
     #[cfg(all(target_os = "android", feature = "window"))]
     let app = rc_platform::android::internal_dir();
@@ -453,6 +459,11 @@ pub extern "C" fn switch_main(
 
 /// The program: the game in a window (or headless, see [`Args`]).
 pub fn main() -> ExitCode {
+    #[cfg(target_os = "vita")]
+    {
+        rc_platform::vita::log_to_file();
+        rc_platform::vita::env_from_file();
+    }
     crash_log();
     let a = args();
     // What the window needs before it opens.

@@ -180,7 +180,8 @@ fn use_system_charset() {
             target_os = "macos",
             target_os = "ios",
             target_os = "android",
-            target_os = "horizon"
+            target_os = "horizon",
+            target_os = "vita"
         ))
     ))]
     {
@@ -280,11 +281,18 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
     let mut pads = Pads::default();
     let mut events = sdl.event_pump().map_err(|x| e(&x))?;
 
-    // The guest: its end ends the program.
+    // The guest: its end ends the program. Its calls nest on this stack (the PlayStation
+    // Vita's memory is smaller, and so is the stack there).
     std::thread::Builder::new()
         .name("guest".into())
-        .stack_size(64 << 20)
+        .stack_size(if cfg!(target_os = "vita") {
+            8 << 20
+        } else {
+            64 << 20
+        })
         .spawn(move || {
+            #[cfg(target_os = "vita")]
+            crate::vita::lower_priority();
             guest();
             exit_from_guest(0);
         })
@@ -411,6 +419,20 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                     pads.open.remove(&which);
                     pad::set_connected(!pads.open.is_empty());
                 }
+                // The PlayStation Vita has no keyboard: Start is Esc there, the pause menu.
+                Event::GamepadButtonDown {
+                    button: Button::Start,
+                    ..
+                }
+                | Event::GamepadButtonUp {
+                    button: Button::Start,
+                    ..
+                } if cfg!(target_os = "vita") => input(Input::Key {
+                    scan: 0x01,
+                    vk: 0x1b,
+                    down: matches!(ev, Event::GamepadButtonDown { .. }),
+                    repeat: false,
+                }),
                 Event::GamepadButtonDown { button, .. } => pads.button(button, true),
                 Event::GamepadButtonUp { button, .. } => pads.button(button, false),
                 Event::GamepadAxisMotion { axis, value, .. } => pads.axis(axis, value),

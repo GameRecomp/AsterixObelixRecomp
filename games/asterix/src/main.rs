@@ -5,6 +5,14 @@
 //! a command prompt it writes to that prompt's console (`rc_platform::windows::attach_console`).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+/// The PlayStation Vita: the size of newlib's heap, which holds the guest's memory (96 MiB,
+/// `rc_runtime::mem::GUEST_TOP`) and the program's own.
+#[cfg(target_os = "vita")]
+#[no_mangle]
+#[used]
+#[allow(non_upper_case_globals)]
+static _newlib_heap_size_user: u32 = 192 << 20;
+
 fn main() -> std::process::ExitCode {
     #[cfg(windows)]
     rc_platform::windows::attach_console();

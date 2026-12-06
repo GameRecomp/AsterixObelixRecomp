@@ -20,6 +20,6 @@ unsafe_op_in_unsafe_fn = "deny"
 undocumented_unsafe_blocks = "warn"
 
 # Executable memory for the converter's native code (the Switch has none for homebrew: its code
-# runs from the program's own section).
-[target.'cfg(not(any(target_family = "wasm", target_os = "horizon")))'.dependencies]
+# runs from the program's own section; the PlayStation Vita's is compiled into the program).
+[target.'cfg(not(any(target_family = "wasm", target_os = "horizon", target_os = "vita")))'.dependencies]
 memmap2 = "0.9"
