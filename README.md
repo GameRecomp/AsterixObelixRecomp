@@ -48,8 +48,8 @@ not yet run on a console; the converter does not make it. See [docs/PLAN.md](doc
 | F1 | the game's own debug menu in a level (with the developer setting on) |
 | F11, Alt+Enter | full screen |
 
-A gamepad: the stick or the directional buttons move, South jumps, East punches, West runs; the right trigger
-fast forwards, the left trigger rewinds. On a touch screen the controls appear on the picture.
+A gamepad: the stick or the directional buttons move, South jumps, East punches, West runs, Start opens the
+pause menu; the right trigger fast forwards, the left trigger rewinds. On a touch screen the controls appear on the picture.
 
 **On a Nintendo Switch** that runs homebrew: convert the game for `switch` (the page's "Nintendo Switch", or
 `recomp convert --system switch`), copy `Asterix-switch.nro` to `/switch/` on the SD card and start it from

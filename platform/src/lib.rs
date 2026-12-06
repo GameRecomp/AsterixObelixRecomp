@@ -78,6 +78,20 @@ pub mod pad {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     static CONNECTED: AtomicBool = AtomicBool::new(false);
+    /// The key a gamepad's Start stands for (scan code << 8 | virtual key; 0: none).
+    static START_KEY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    /// Start also presses key `(scan, vk)`: for a game that has no button for it (its pause
+    /// menu on Esc, say), on every system and in the browser.
+    pub fn set_start_key(scan: u8, vk: u32) {
+        START_KEY.store(u32::from(scan) << 8 | (vk & 0xff), Ordering::Relaxed);
+    }
+
+    /// The key Start stands for, if any: `(scan, vk)`.
+    pub fn start_key() -> Option<(u8, u32)> {
+        let k = START_KEY.load(Ordering::Relaxed);
+        (k != 0).then_some(((k >> 8) as u8, k & 0xff))
+    }
 
     /// Whether a gamepad is connected (the backend sets it; the joystick's presence).
     pub fn set_connected(on: bool) {

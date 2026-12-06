@@ -978,6 +978,9 @@ fn draw_menu(c: &mut Cpu, shift: i32) {
 
 pub fn register() {
     hook(PAUSE_MENU, pause_menu);
+    // The game has no gamepad button for its pause menu (Esc): a gamepad's Start is Esc, on every
+    // system (the Switch and the Vita have no keyboard at all).
+    rc_platform::pad::set_start_key(0x01, 0x1b);
 }
 
 #[cfg(test)]

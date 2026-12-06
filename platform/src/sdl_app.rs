@@ -46,16 +46,6 @@ struct Pads {
 
 impl Pads {
     fn button(&mut self, b: Button, down: bool) {
-        // The Switch has no keyboard: its + is Esc too, the pause menu (the game takes no button
-        // for it).
-        if cfg!(target_os = "horizon") && b == Button::Start {
-            input(Input::Key {
-                scan: 0x01,
-                vk: 0x1b,
-                down,
-                repeat: false,
-            });
-        }
         let bit = match b {
             Button::South => pad::SOUTH,
             Button::East => pad::EAST,
@@ -419,20 +409,6 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
                     pads.open.remove(&which);
                     pad::set_connected(!pads.open.is_empty());
                 }
-                // The PlayStation Vita has no keyboard: Start is Esc there, the pause menu.
-                Event::GamepadButtonDown {
-                    button: Button::Start,
-                    ..
-                }
-                | Event::GamepadButtonUp {
-                    button: Button::Start,
-                    ..
-                } if cfg!(target_os = "vita") => input(Input::Key {
-                    scan: 0x01,
-                    vk: 0x1b,
-                    down: matches!(ev, Event::GamepadButtonDown { .. }),
-                    repeat: false,
-                }),
                 Event::GamepadButtonDown { button, .. } => pads.button(button, true),
                 Event::GamepadButtonUp { button, .. } => pads.button(button, false),
                 Event::GamepadAxisMotion { axis, value, .. } => pads.axis(axis, value),

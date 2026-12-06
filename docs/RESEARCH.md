@@ -247,7 +247,7 @@ libc patch as WarioLand3Recomp's RESEARCH.md describes them):
   the runtime copies it into the user directory first: an empty copy made the game read garbage offsets and
   fault in its first frames. `rc_runtime::host::copy` falls back to the bytes.
 - **sdl3-switch's pad**: the Switch's A is SDL's south button (A jumps, as South does elsewhere), B east
-  (punch), X west (run); the game takes no button for its pause menu, so + also sends Esc. No rumble, no
+  (punch), X west (run); the game takes no button for its pause menu, so + also sends Esc (as Start does on every system). No rumble, no
   touch.
 - **Drawing**: Mesa's OpenGL ES 3.2 over nouveau; `screen.rs` asks for ES 3.0 there, so OmniScale's shader
   runs on the GPU when it is chosen (SDL's GPU renderer has no Switch driver; `sharp` is the default there).
@@ -278,7 +278,7 @@ Found while porting (2026-12-06; docs/PLAN.md M8 and decision log):
 - **SDL3's Vita backend**: the GXM renderer (SDL's GPU renderer and OpenGL are not there); its present
   queues the frame on the display (`sceGxmDisplayQueueAddEntry`). The Vita's buttons are SDL's gamepad:
   Cross south (jump), Circle east (punch, which also chooses in the game's menus), Square west (run); the
-  game takes no button for its pause menu, so Start sends Esc.
+  game takes no button for its pause menu, so Start sends Esc (on every system).
 - **Icon**: the Vita takes only 8-bit palette PNGs for `sce_sys/icon0.png` (`recomp icon --system vita`).
 - **(open)** The real console: the frame rate (the lifted code's checked memory accesses, the frame's
   conversion, the music's synthesizer on a 444 MHz Cortex-A9), the touch screen (SDL's Vita touch to the

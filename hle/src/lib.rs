@@ -104,7 +104,14 @@ fn on_input(i: rc_platform::Input) {
         }),
         Input::Pad { buttons, x, y } => {
             rc_platform::controls::pad(buttons);
-            *PAD.lock().expect("pad") = (buttons, x, y);
+            let before = std::mem::replace(&mut *PAD.lock().expect("pad"), (buttons, x, y)).0;
+            // Start as the key the game wants for it (rc_platform::pad::set_start_key).
+            let start = rc_platform::pad::START;
+            if let Some((scan, vk)) = rc_platform::pad::start_key() {
+                if (before ^ buttons) & start != 0 {
+                    key_message(scan, vk, buttons & start != 0, false);
+                }
+            }
         }
     }
 }
