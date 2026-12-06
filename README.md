@@ -100,7 +100,7 @@ user directory:
 | Windows | `%APPDATA%\asterixobelixrecomp\` |
 | macOS | `~/Library/Application Support/asterixobelixrecomp/` |
 | Linux | `~/.local/share/asterixobelixrecomp/` |
-| Android, iOS | the app's own storage (Android: the log, `log.txt`, in `Android/data/io.github.gamerecomp.asterixobelixrecomp/files/`, readable over USB) |
+| Android, iOS | the app's own storage |
 | Nintendo Switch | `sdmc:/switch/AsterixObelixRecomp/` on the SD card (also `log.txt`) |
 | PlayStation Vita | `ux0:data/AsterixObelixRecomp/` (also `log.txt`) |
 | Browser | the browser's storage for the page |
