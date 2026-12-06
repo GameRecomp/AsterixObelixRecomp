@@ -3,7 +3,7 @@
 //!
 //! The pause menu (Esc in a level) gets an entry in the middle, OPTIONS, which opens a page of
 //! the program's settings: the music's and the sound effects' volume, full screen, the picture
-//! smooth, sharp or by OmniScale, the frame rate's limit and its display; and the game's own
+//! smooth, sharp or by OmniScale, the wide view (`wide`), the frame rate's limit and its display; and the game's own
 //! difficulty. The page is drawn by the game's own routines in its font and works as its menus
 //! do (up and down choose, left and right or a button change; a list longer than the screen
 //! scrolls); the choices apply at once and are kept: the program's in `AsterixObelixRecomp.cfg`
@@ -15,7 +15,7 @@
 //!
 //! Used by the native shell and the browser player (`asterix-web` includes this file).
 
-use crate::settings::{self, Settings};
+use crate::settings::{self, Settings, Widescreen};
 use rc_platform::render::Scale;
 use rc_runtime::cpu::{EAX, EDX, ESI};
 use rc_runtime::dispatch::{call_guest, hook};
@@ -151,6 +151,17 @@ const NO_LIMIT: Texts = [
     "SIN LÍMITE",
     "SEM LIMITE",
     "ILLIMITATI",
+];
+const WIDESCREEN: Texts = [
+    "ÉCRAN LARGE",
+    "WIDESCREEN",
+    "BREITBILD",
+    "PANORÁMICA",
+    "TELA LARGA",
+    "SCHERMO LARGO",
+];
+const WINDOW: Texts = [
+    "FENETRE", "WINDOW", "FENSTER", "VENTANA", "JANELA", "FINESTRA",
 ];
 const SHOW_FPS: Texts = [
     "AFFICHER LES IPS",
@@ -355,6 +366,7 @@ enum Entry {
     Effects,
     FullScreen,
     Picture,
+    Widescreen,
     Fps,
     ShowFps,
     Difficulty,
@@ -362,11 +374,12 @@ enum Entry {
 }
 
 /// The entries in their order; BACK, the last, stays below the list.
-const ENTRIES: [Entry; 8] = [
+const ENTRIES: [Entry; 9] = [
     Entry::Music,
     Entry::Effects,
     Entry::FullScreen,
     Entry::Picture,
+    Entry::Widescreen,
     Entry::Fps,
     Entry::ShowFps,
     Entry::Difficulty,
@@ -407,6 +420,11 @@ fn change(v: &mut Values, e: Entry, dir: i32) {
             let n = rc_platform::render::FRAME_LIMITS.len() as i32;
             s.frame_limit = (i32::from(s.frame_limit) + dir).rem_euclid(n) as u8;
         }
+        Entry::Widescreen => {
+            let all = Widescreen::ALL;
+            let i = all.iter().position(|&x| x == s.widescreen).unwrap_or(0) as i32;
+            s.widescreen = all[(i + dir).rem_euclid(all.len() as i32) as usize];
+        }
         Entry::ShowFps => s.show_fps = !s.show_fps,
         Entry::Difficulty => v.difficulty = (v.difficulty.min(2) as i32 + dir).rem_euclid(3) as u32,
         Entry::Back => {}
@@ -431,6 +449,11 @@ fn value(v: &Values, e: Entry, lang: usize) -> String {
             0 => NO_LIMIT[lang].to_string(),
             f => f.to_string(),
         },
+        Entry::Widescreen => match s.widescreen {
+            Widescreen::Off => OFF[lang].to_string(),
+            Widescreen::Window => WINDOW[lang].to_string(),
+            w => w.name().to_string(),
+        },
         Entry::ShowFps => on_off(s.show_fps),
         Entry::Difficulty => [EASY, MEDIUM, HARD][v.difficulty.min(2) as usize][lang].to_string(),
         Entry::Back => String::new(),
@@ -443,6 +466,7 @@ fn label(e: Entry, lang: usize) -> &'static str {
         Entry::Effects => EFFECTS[lang],
         Entry::FullScreen => FULL_SCREEN[lang],
         Entry::Picture => PICTURE[lang],
+        Entry::Widescreen => WIDESCREEN[lang],
         Entry::Fps => FPS[lang],
         Entry::ShowFps => SHOW_FPS[lang],
         Entry::Difficulty => DIFFICULTY_TEXT[lang],
@@ -584,6 +608,8 @@ mod tests {
             OFF,
             BACK,
             SHOW_FPS,
+            WIDESCREEN,
+            WINDOW,
             DIFFICULTY_TEXT,
             EASY,
             MEDIUM,
@@ -634,6 +660,11 @@ mod tests {
         assert_eq!(value(&v, Entry::Picture, 0), "OMNISCALE");
         change(&mut v, Entry::Picture, 1);
         assert_eq!(value(&v, Entry::Picture, 1), "SMOOTH");
+        change(&mut v, Entry::Widescreen, -1);
+        assert_eq!(value(&v, Entry::Widescreen, 2), "FENSTER");
+        change(&mut v, Entry::Widescreen, 1);
+        change(&mut v, Entry::Widescreen, 1);
+        assert_eq!(value(&v, Entry::Widescreen, 1), "16:9");
         change(&mut v, Entry::ShowFps, 1);
         assert_eq!(value(&v, Entry::ShowFps, 1), "ON");
         assert_eq!(value(&v, Entry::Difficulty, 2), "MITTEL");

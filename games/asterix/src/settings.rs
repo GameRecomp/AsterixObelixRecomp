@@ -16,6 +16,47 @@ use std::sync::Mutex;
 /// The file's name in the user directory.
 pub const FILE: &str = "AsterixObelixRecomp.cfg";
 
+/// The view's shape in a level (`wide`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Widescreen {
+    /// The original's 320 × 200.
+    #[default]
+    Off,
+    Wide16x9,
+    Wide21x9,
+    /// As wide as the window.
+    Window,
+}
+
+impl Widescreen {
+    pub const ALL: [Widescreen; 4] = [
+        Widescreen::Off,
+        Widescreen::Wide16x9,
+        Widescreen::Wide21x9,
+        Widescreen::Window,
+    ];
+
+    /// The name in the settings file.
+    pub fn name(self) -> &'static str {
+        match self {
+            Widescreen::Off => "off",
+            Widescreen::Wide16x9 => "16:9",
+            Widescreen::Wide21x9 => "21:9",
+            Widescreen::Window => "window",
+        }
+    }
+
+    /// The width per height in thousandths (`wide::set_aspect`).
+    fn aspect(self) -> u32 {
+        match self {
+            Widescreen::Off => 0,
+            Widescreen::Wide16x9 => 1778,
+            Widescreen::Wide21x9 => 2370,
+            Widescreen::Window => crate::wide::WINDOW,
+        }
+    }
+}
+
 /// The settings as read.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
@@ -24,6 +65,8 @@ pub struct Settings {
     pub fullscreen: bool,
     /// How the picture is enlarged: smooth, sharp or OmniScale.
     pub scale: Scale,
+    /// The view in a level: the original's, or wider.
+    pub widescreen: Widescreen,
     /// Index into `rc_platform::render::FRAME_LIMITS` (0: no limit).
     pub frame_limit: u8,
     /// The frame rate shown in the window's top right corner.
@@ -38,6 +81,7 @@ impl Default for Settings {
             language: None,
             fullscreen: false,
             scale: Scale::Smooth,
+            widescreen: Widescreen::Off,
             frame_limit: 2,
             show_fps: false,
             music_volume: 1.0,
@@ -67,6 +111,10 @@ fullscreen = {}
 # redrawn at the window's size, its edges smooth).
 scale = {}
 
+# The view in a level: off (the original's 320 x 200), 16:9, 21:9, or window (as wide as the
+# window). The level goes on beside the original picture; menus keep their proportions.
+widescreen = {}
+
 # Frames a second at most: 30, 60, 90, 120, or 0 for as many as the game draws.
 fps = {}
 
@@ -84,6 +132,7 @@ effects_volume = {}
             Scale::Sharp => "sharp",
             Scale::OmniScale => "omniscale",
         },
+        s.widescreen.name(),
         rc_platform::render::FRAME_LIMITS[usize::from(s.frame_limit)],
         yes(s.show_fps),
         percent(s.music_volume),
@@ -118,6 +167,12 @@ pub fn parse(text: &str) -> Settings {
                     "omniscale" => Scale::OmniScale,
                     _ => Scale::Smooth,
                 }
+            }
+            "widescreen" => {
+                s.widescreen = Widescreen::ALL
+                    .into_iter()
+                    .find(|w| w.name() == v)
+                    .unwrap_or_default()
             }
             "fps" => {
                 s.frame_limit = rc_platform::render::FRAME_LIMITS
@@ -174,6 +229,7 @@ pub fn apply(s: &Settings) {
         rc_platform::render::set_frame_limit(s.frame_limit);
     }
     rc_platform::render::set_scale(s.scale);
+    crate::wide::set_aspect(s.widescreen.aspect());
     rc_platform::render::set_show_fps(u8::from(s.show_fps));
     rc_platform::render::set_fullscreen(s.fullscreen);
     if let Some(c) = CURRENT.lock().expect("settings").as_mut() {
@@ -218,6 +274,7 @@ mod tests {
             language: Some("de".into()),
             fullscreen: true,
             scale: Scale::OmniScale,
+            widescreen: Widescreen::Wide21x9,
             frame_limit: 0,
             show_fps: true,
             music_volume: 0.3,
@@ -237,5 +294,8 @@ mod tests {
         assert_eq!(s.effects_volume, 1.0);
         assert_eq!(parse("fps = 120").frame_limit, 4);
         assert!(parse("show_fps = yes").show_fps && !s.show_fps);
+        assert_eq!(parse("widescreen = WINDOW").widescreen, Widescreen::Window);
+        assert_eq!(parse("widescreen = 16:9").widescreen, Widescreen::Wide16x9);
+        assert_eq!(s.widescreen, Widescreen::Off);
     }
 }

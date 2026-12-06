@@ -23,7 +23,9 @@
 //! | `rc_scale() -> u32` | how the picture is enlarged: 0 smooth, 1 sharp, 2 OmniScale |
 //! | `rc_omniscale_glsl() -> ptr`, `rc_omniscale_glsl_len() -> n` | OmniScale's shader body (UTF-8) |
 //!
-//! The player's other exports (`rc_output`, `rc_finger`, `rc_touch_used`, `rc_pad_style`,
+//! | `rc_output(w, h)` | the size the page shows the picture at |
+//!
+//! The player's other exports (`rc_finger`, `rc_touch_used`, `rc_pad_style`,
 //! `rc_rumble`, `rc_hardware_cursor`) belong to TechnoMage's options and do nothing here.
 
 /// The game project's changes and the program's settings, as in the native shell.
@@ -34,6 +36,10 @@ mod patches;
 #[cfg(target_family = "wasm")]
 #[path = "../../asterix/src/settings.rs"]
 mod settings;
+
+#[cfg(target_family = "wasm")]
+#[path = "../../asterix/src/wide.rs"]
+mod wide;
 
 #[cfg(target_family = "wasm")]
 mod web {
@@ -115,6 +121,7 @@ mod web {
         crate::settings::apply(&cfg);
         rc_hle::register_all();
         crate::patches::register();
+        crate::wide::register();
         rc_platform::set_present_hook(present);
         if host::env("RC_TRACE").is_some_and(|v| v.contains("imports")) {
             rc_runtime::imports::set_trace(true);
@@ -242,10 +249,13 @@ mod web {
         rc_platform::OMNISCALE_GLSL.len()
     }
 
-    // TechnoMage's options the player still calls: nothing to do here.
-
+    /// The size the page shows the picture at (pixels): a wide view as wide as it.
     #[no_mangle]
-    pub extern "C" fn rc_output(_width: u32, _height: u32) {}
+    pub extern "C" fn rc_output(width: u32, height: u32) {
+        rc_platform::render::set_output_size(width, height);
+    }
+
+    // TechnoMage's options the player still calls: nothing to do here.
 
     #[no_mangle]
     pub extern "C" fn rc_finger(_id: u32, _phase: u32, _x: i32, _y: i32) -> u32 {

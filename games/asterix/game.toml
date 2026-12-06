@@ -49,6 +49,11 @@ data = [{ start = 0x421e75, end = 0x421ee0 }]
 [binary.patch]
 hooks = [
   0x40eafb, # the pause menu (Esc in a level): CONTINUE, OPTIONS, EXIT
+  0x402bc5, # a frame handed to DirectDraw: the wide view's sides drawn (wide.rs)
+  0x40d136, # the level's picture drawn: a frame the wide view widens
+  0x40e1a3, # palette cycling, 0x40e236 tile animation, 0x40d4e7 the status bar: not in a
+  0x40e236, # wide view's side pictures (they step animations, the status bar is the
+  0x40d4e7, # original picture's)
 ]
 
 [[binary]]

@@ -7,6 +7,7 @@
 
 mod patches;
 mod settings;
+mod wide;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -155,6 +156,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
     rc_runtime::vfs::init(dir, user_dir());
     rc_hle::register_all();
     patches::register();
+    wide::register();
     if std::env::var("RC_TRACE").is_ok_and(|v| v.contains("imports")) {
         rc_runtime::imports::set_trace(true);
     }
