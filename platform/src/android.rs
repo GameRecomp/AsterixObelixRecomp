@@ -70,7 +70,12 @@ pub fn bundled_data() -> Option<PathBuf> {
     let index = String::from_utf8(asset("data/files.txt")?).ok()?;
     let root = internal_dir()?.join("data");
     let stamp = root.join("files.txt");
-    if std::fs::read_to_string(&stamp).ok().as_deref() == Some(index.as_str()) {
+    // The index names the files and their sizes only: a package converted again keeps the
+    // game's files and often its code's length, and was taken for the one unpacked before (the
+    // first installation's code ran on, without what came since). The code's checksum goes
+    // with it.
+    let stamp_text = format!("{index}# code {:016x}\n", code_checksum(&index));
+    if std::fs::read_to_string(&stamp).ok().as_deref() == Some(stamp_text.as_str()) {
         return Some(root);
     }
     eprintln!("android: unpacking the game's files to {}", root.display());
@@ -108,8 +113,33 @@ pub fn bundled_data() -> Option<PathBuf> {
             eprintln!("android: {percent} % unpacked");
         }
     }
-    std::fs::write(&stamp, &index).ok()?;
+    std::fs::write(&stamp, &stamp_text).ok()?;
     Some(root)
+}
+
+/// The converted code's checksum (FNV-1a over the `code-*` files the index lists).
+fn code_checksum(index: &str) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for line in index.lines() {
+        let Some((_, path)) = line.split_once(' ') else {
+            continue;
+        };
+        if !path
+            .rsplit('/')
+            .next()
+            .is_some_and(|n| n.starts_with("code-"))
+        {
+            continue;
+        }
+        for &b in path
+            .as_bytes()
+            .iter()
+            .chain(&asset(&format!("data/{path}")).unwrap_or_default())
+        {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    }
+    h
 }
 
 /// One asset into a file, replaced whole.

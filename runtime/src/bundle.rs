@@ -73,6 +73,29 @@ fn safe(name: &str) -> bool {
             .all(|p| !p.is_empty() && p != "." && p != "..")
 }
 
+/// FNV-1a over the names and bytes of the converted code's files (`code-*`) among `files`.
+fn code_checksum(program: &Path, files: &[(String, u64, u64)]) -> std::io::Result<u64> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = File::open(program)?;
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    let mut mix = |bytes: &[u8]| {
+        for &b in bytes {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    for (n, at, size) in files {
+        if !n.rsplit('/').next().is_some_and(|x| x.starts_with("code-")) {
+            continue;
+        }
+        mix(n.as_bytes());
+        f.seek(SeekFrom::Start(*at))?;
+        let mut bytes = vec![0u8; *size as usize];
+        f.read_exact(&mut bytes)?;
+        mix(&bytes);
+    }
+    Ok(h)
+}
+
 /// The files appended to the program at `program` unpacked into a folder below `base` named
 /// after them (`package-<…>`), once: a later start finds it complete and uses it. Folders of
 /// other versions below `base` are removed. `None` when the program carries no files.
@@ -81,7 +104,13 @@ pub fn unpack(program: &Path, base: &Path) -> std::io::Result<Option<PathBuf>> {
         return Ok(None);
     };
     let len = std::fs::metadata(program)?.len();
-    let name = format!("package-{dir_at:x}-{len:x}");
+    // Where the files are and how long the program is do not tell one package from another
+    // converted again (the game's files the same, the code often as long): the code's checksum
+    // goes into the name too, or an older package's code would run on.
+    let name = format!(
+        "package-{dir_at:x}-{len:x}-{:016x}",
+        code_checksum(program, &files)?
+    );
     let dir = base.join(&name);
     if dir.join(COMPLETE).is_file() {
         return Ok(Some(dir));
