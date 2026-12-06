@@ -476,9 +476,21 @@ pub fn log(msg: &str) {
     imp::log(msg)
 }
 
+/// Who ends the process instead of [`exit`] ending it at once (the window: the game's thread
+/// must not end the process while the window's thread is inside the graphics driver).
+static EXIT_HOOK: std::sync::OnceLock<fn(i32) -> !> = std::sync::OnceLock::new();
+
+/// Have `f` end the process when the game asks to (`ExitProcess`, the end of a scripted run).
+pub fn set_exit_hook(f: fn(i32) -> !) {
+    let _ = EXIT_HOOK.set(f);
+}
+
 /// End the process.
 pub fn exit(code: i32) -> ! {
-    imp::exit(code)
+    match EXIT_HOOK.get() {
+        Some(f) => f(code),
+        None => imp::exit(code),
+    }
 }
 
 /// A frame has been handed over: in a browser, let it show it and handle input before the game
