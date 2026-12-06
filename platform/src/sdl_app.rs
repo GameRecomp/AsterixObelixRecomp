@@ -256,6 +256,7 @@ fn window_loop(app: &App, guest: impl FnOnce() + Send + 'static) -> Result<i32, 
         })
         .unwrap_or((1280, 960));
     let mut screen = Screen::open(&video, app.title, size)?;
+    render::set_shaders(screen.shades(render::Scale::Crt));
     set_icon(screen.window(), app);
     // It shows the frames, at the display's refresh: vsync paces the game by it.
     render::set_window_shows_frames(true);

@@ -172,6 +172,12 @@ impl Screen {
     /// game's picture (a frame of doubled pixels halved), drawn into the largest place of its
     /// proportions in whole pixels, centred; else the picture is scaled here, on the CPU.
     pub fn prepare(&self, scale: Scale, rgba: Vec<u8>, (fw, fh): (u32, u32)) -> Prepared {
+        // CRT-Lottes has no CPU version: without its shader, OmniScale.
+        let scale = if scale == Scale::Crt && !self.shades(scale) {
+            Scale::OmniScale
+        } else {
+            scale
+        };
         let output = self.output_size();
         let (ow, oh) = output;
         let centred = |(dw, dh): (u32, u32)| {

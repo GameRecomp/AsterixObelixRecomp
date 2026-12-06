@@ -10,4 +10,5 @@ pub const SHADER_LIST: &[(&str, &str, &str)] = &[
     ("superxbr1", "superxbr.glsl", "superxbr_pass1"),
     ("superxbr2", "superxbr.glsl", "superxbr_pass2"),
     ("mmpx", "mmpx.glsl", "mmpx"),
+    ("crt", "crt-lottes.glsl", "crt_lottes"),
 ];

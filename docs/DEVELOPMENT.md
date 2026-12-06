@@ -73,23 +73,26 @@ cargo run --release -p rc-hle --bin sf2-subset -- GeneralUser-GS.sf2 assets/musi
 `AsterixObelixRecomp.cfg` in the user directory (written with its defaults and explanations at the first
 start): `language` (`en`, `fr`, `de`, `es`, `it`, `pt`: chosen with the game's flags at the first start and kept, then
 the flags are skipped; `ask` shows them again; the OPTIONS page's LANGUAGE changes it;
-`games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`omniscale`, the default, `superxbr`,
-`mmpx`, `smooth` or `sharp`, the Switch's and the PlayStation Vita's default (neither has the pixel art
-scalers);
-`sharp`: sharp-bilinear on every system, the picture enlarged by the largest whole factor that fits
-(nearest, on the CPU, `rc_platform::chain::sharp`; in the browser on a canvas), then linearly to its size,
-so that every pixel is an even square at any size (nearest neighbour where the factor fills the place);
-`omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by one shader,
-`platform/shaders/omniscale.glsl`; `superxbr`: Hyllian's Super-xBR, the picture doubled by three passes
-(`platform/shaders/superxbr.glsl`; doubled twice when the window is at least three times the picture's
-size), then enlarged linearly; `mmpx`: McGuire's and Gagiu's MMPX, the picture doubled by one pass
-(`platform/shaders/mmpx.glsl`) in its own colours, as often as Super-xBR, then enlarged linearly. All
-natively on SDL's GPU renderer (Vulkan or Metal; `platform/src/gpu.rs`,
-the passes into render targets), else on OpenGL 3.3 or OpenGL ES 3.0 drawn by `platform/src/screen.rs`
-(framebuffers), where there is neither on the CPU's threads (`platform/src/omniscale.rs`,
-`platform/src/superxbr.rs`, `platform/src/mmpx.rs`, the same algorithms; Super-xBR doubled once there:
-twice takes about 40 ms a frame on a 16-thread laptop, once 11 ms; MMPX twice in 6 ms); in the browser by WebGL2 (`web/scale.js`). The passes of each,
-the same on every path: `platform/src/chain.rs`),
+`games/asterix/src/language.rs`), `fullscreen` (`yes`/`no`), `scale` (`omniscale`, the default,
+`superxbr`, `mmpx`, `crt`, `smooth` or `sharp`, the Switch's and the PlayStation Vita's default, which have
+neither of the others: `sharp` is sharp-bilinear on every system, the picture enlarged by the largest
+whole factor that fits (nearest, on the CPU, `rc_platform::chain::sharp`; in the browser on a canvas),
+then linearly to its size, so that every pixel is an even square at any size (nearest neighbour where the
+factor fills the place); `omniscale`: the game's 320×200 pixel art redrawn at exactly the window's size by
+one shader, `platform/shaders/omniscale.glsl`; `superxbr`: Hyllian's Super-xBR, the picture doubled by
+three passes (`platform/shaders/superxbr.glsl`; twice when the window is at least three times the
+picture's size), then enlarged linearly; `mmpx`: McGuire's and Gagiu's MMPX, the picture doubled by one
+pass (`platform/shaders/mmpx.glsl`) in its own colours, as often as Super-xBR, then enlarged linearly;
+`crt`: Timothy Lottes' CRT shader at the window's size (`platform/shaders/crt-lottes.glsl`: scanlines,
+bloom, a curved screen, a shadow mask). All natively on SDL's GPU renderer (Vulkan or Metal;
+`platform/src/gpu.rs`, the passes into render targets), else on OpenGL 3.3 or OpenGL ES 3.0 drawn by
+`platform/src/screen.rs` (framebuffers), where there is neither on the CPU's threads
+(`platform/src/omniscale.rs`, `platform/src/superxbr.rs`, `platform/src/mmpx.rs`, the same algorithms;
+Super-xBR doubled once there: twice takes about 40 ms a frame on a 16-thread laptop, once 11 ms; MMPX
+twice in 6 ms; CRT-Lottes has no CPU version, 37 ms a frame at 1080p on that laptop: the OPTIONS page
+does not offer it there, and a settings file asking for it gets OmniScale); in the browser by WebGL2
+(`web/scale.js`; without WebGL2 the page enlarges the picture smoothly). The passes of each, the same on
+every path: `platform/src/chain.rs`),
 `widescreen` (`window`, the default, `16:9`, `21:9` or `off`: in a level the view wider than the original's
 320 × 200, the level drawn on beside it, `games/asterix/src/wide.rs`), `fps` (`vsync`, the default: a frame as the display shows one, the window telling the game when it has; 30, 60,
 90, 120, 0 for no limit), `interpolate` (`yes`, the default: smooth motion, the level drawn between the game's

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! The scalers' shaders (`src/shader_list.rs`: OmniScale, Super-xBR's passes, MMPX)
+//! The scalers' shaders (`src/shader_list.rs`: OmniScale, Super-xBR's passes, MMPX, CRT-Lottes)
 //! for SDL's GPU renderer (`src/gpu.rs`): each shared body wrapped in a fragment shader of SDL's
 //! interface, translated by naga (pure Rust) to SPIR-V for Vulkan and to MSL for Metal, into
 //! `OUT_DIR`, with `shaders.rs` there listing them for `gpu.rs`. Direct3D 12 would want DXIL,

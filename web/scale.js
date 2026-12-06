@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-// The pixel art scalers on WebGL2 (`scale = omniscale`, `superxbr`, `mmpx` in the browser): the game's
-// picture redrawn at the size it is shown in, on the GPU, as the native window's renderers do.
-// The player gives the shaders (`player.scalerShader(i)`: platform/shaders/, the native GPU
-// renderers' bodies; OmniScale: SameBoy's, Expat licence, LICENSES/OmniScale.txt; Super-xBR:
-// Hyllian's, MIT licence, LICENSES/Super-xBR.txt; MMPX: McGuire's and Gagiu's, MIT licence,
-// LICENSES/MMPX.txt) and each scaler's passes
-// (`player.scalePlan`: rc_platform::chain::plan): passes into framebuffers, the last step into
-// the canvas.
+// The pixel art scalers on WebGL2 (`scale = omniscale`, `superxbr`, `mmpx`, `crt` in the
+// browser): the game's picture redrawn at the size it is shown in, on the GPU, as the native
+// window's renderers do. The player gives the shaders (`player.scalerShader(i)`:
+// platform/shaders/, the native GPU renderers' bodies; OmniScale: SameBoy's, Expat licence,
+// LICENSES/OmniScale.txt; Super-xBR: Hyllian's, MIT licence, LICENSES/Super-xBR.txt; MMPX:
+// McGuire's and Gagiu's, MIT licence, LICENSES/MMPX.txt; CRT-Lottes: Timothy Lottes', public
+// domain, LICENSES/CRT-Lottes.txt) and each scaler's passes (`player.scalePlan`:
+// rc_platform::chain::plan): passes into framebuffers, the last step into the canvas.
 //
 //   const s = createScaler(player);           // null without WebGL2
 //   s.draw(rgba, w, h, outW, outH, scale);    // the frame (false: not a scaler's); s.canvas holds it

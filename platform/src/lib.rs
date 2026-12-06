@@ -463,11 +463,14 @@ pub mod render {
         SuperXbr,
         /// MMPX (`crate::mmpx`): doubled (twice for a large window), then linearly.
         Mmpx,
+        /// CRT-Lottes (`shaders/crt-lottes.glsl`): scanlines and a shadow mask at the window's
+        /// size; only as a shader ([`available`]).
+        Crt,
     }
 
     static SCALE: AtomicU8 = AtomicU8::new(0);
 
-    /// Whether this system offers the pixel art scalers (OmniScale, Super-xBR, MMPX). The handhelds
+    /// Whether this system offers the pixel art scalers (OmniScale, Super-xBR, MMPX, CRT). The handhelds
     /// do not (the PlayStation Vita, the Nintendo Switch): their picture is smooth or sharp
     /// (sharp by default), and the scalers' shaders and CPU threads stay out of their frames.
     pub const OMNISCALE: bool = !cfg!(any(target_os = "vita", target_os = "horizon"));
@@ -480,6 +483,7 @@ pub mod render {
             Scale::OmniScale,
             Scale::SuperXbr,
             Scale::Mmpx,
+            Scale::Crt,
         ]
     } else {
         &[Scale::Smooth, Scale::Sharp]
@@ -488,6 +492,21 @@ pub mod render {
     /// Whether this system offers `s` ([`OFFERED`]).
     pub fn offered(s: Scale) -> bool {
         OFFERED.contains(&s)
+    }
+
+    /// Whether the window's scalers run as shaders: 0 not known yet, 1 yes, 2 no.
+    static SHADERS: AtomicU8 = AtomicU8::new(0);
+
+    /// The window can draw the scalers' shaders (`on`) or not, as it opens.
+    pub fn set_shaders(on: bool) {
+        SHADERS.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+    }
+
+    /// Whether `s` is offered here and now, on the OPTIONS page: CRT-Lottes only where its shader
+    /// runs (on the CPU it is too slow, a frame at 1080p taking two; where it is chosen without
+    /// one, OmniScale is drawn).
+    pub fn available(s: Scale) -> bool {
+        offered(s) && (s != Scale::Crt || SHADERS.load(Ordering::Relaxed) != 2)
     }
 
     /// The scaling: `s` where it is offered, else sharp.
@@ -509,6 +528,7 @@ pub mod render {
                 2 => Scale::OmniScale,
                 3 => Scale::SuperXbr,
                 4 => Scale::Mmpx,
+                5 => Scale::Crt,
                 _ => return None,
             })
         }

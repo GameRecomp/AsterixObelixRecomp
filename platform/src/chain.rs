@@ -12,6 +12,7 @@
 //!   place is at least three times the picture's size, then enlarged linearly into the place.
 //! - MMPX: the picture doubled by one pass (`shaders/mmpx.glsl`), twice as Super-xBR, then
 //!   enlarged linearly into the place.
+//! - CRT-Lottes: one shader at the place's size (`shaders/crt-lottes.glsl`).
 //!
 //! The picture is the game's own pixels: a frame of doubled pixels (this game's 320×200 picture
 //! shown as 640×400) is halved first (`omniscale::picture`), and the place is the largest of the
@@ -32,15 +33,17 @@ pub enum Shader {
     SuperXbr1,
     SuperXbr2,
     Mmpx,
+    Crt,
 }
 
 impl Shader {
-    pub const ALL: [Shader; 5] = [
+    pub const ALL: [Shader; 6] = [
         Shader::OmniScale,
         Shader::SuperXbr0,
         Shader::SuperXbr1,
         Shader::SuperXbr2,
         Shader::Mmpx,
+        Shader::Crt,
     ];
 
     /// Its name (`superxbr1`): its files in `OUT_DIR`, the browser's name for it.
@@ -60,6 +63,7 @@ impl Shader {
             "omniscale.glsl" => crate::OMNISCALE_GLSL,
             "superxbr.glsl" => SUPERXBR_GLSL,
             "mmpx.glsl" => MMPX_GLSL,
+            "crt-lottes.glsl" => CRT_GLSL,
             f => unreachable!("{f}"),
         }
     }
@@ -75,6 +79,9 @@ pub const SUPERXBR_GLSL: &str = include_str!("../shaders/superxbr.glsl");
 
 /// MMPX's pass (`shaders/mmpx.glsl`).
 pub const MMPX_GLSL: &str = include_str!("../shaders/mmpx.glsl");
+
+/// CRT-Lottes (`shaders/crt-lottes.glsl`).
+pub const CRT_GLSL: &str = include_str!("../shaders/crt-lottes.glsl");
 
 /// A pass: `shader` drawn into a picture of `size`, from the previous one (the first from the
 /// game's picture).
@@ -118,6 +125,7 @@ pub fn shaders(scale: Scale) -> &'static [Shader] {
         Scale::OmniScale => &[Shader::OmniScale],
         Scale::SuperXbr => &[Shader::SuperXbr0, Shader::SuperXbr1, Shader::SuperXbr2],
         Scale::Mmpx => &[Shader::Mmpx],
+        Scale::Crt => &[Shader::Crt],
     }
 }
 
@@ -126,9 +134,9 @@ pub fn shaders(scale: Scale) -> &'static [Shader] {
 pub fn plan(scale: Scale, picture: (u32, u32), place: (u32, u32)) -> Option<Plan> {
     match scale {
         Scale::Smooth | Scale::Sharp => None,
-        Scale::OmniScale => Some(Plan {
+        Scale::OmniScale | Scale::Crt => Some(Plan {
             passes: Vec::new(),
-            last: Last::Shader(Shader::OmniScale),
+            last: Last::Shader(shaders(scale)[0]),
         }),
         Scale::SuperXbr | Scale::Mmpx => {
             let mut passes = Vec::new();
@@ -152,7 +160,8 @@ pub fn plan(scale: Scale, picture: (u32, u32), place: (u32, u32)) -> Option<Plan
 
 /// The CPU's version of `scale` for a `picture` (RGBA, `w × h`, the game's own pixels) shown in
 /// `place`: the pixels, their size, and whether they are to be enlarged linearly into the place
-/// (else they are the place's size). None for those that are not shaders' (smooth, sharp).
+/// (else they are the place's size). None for those that are not shaders' (smooth, sharp) and
+/// for CRT-Lottes, which has no CPU version.
 pub fn cpu(
     scale: Scale,
     picture: &[u8],
@@ -174,6 +183,8 @@ pub fn cpu(
             let (px, pw, ph) = crate::mmpx::scale(picture, w, h, doublings((w, h), place));
             Some((px, pw, ph, true))
         }
+        // Only as a shader: on the CPU a frame at 1080p takes 37 ms on a 16-thread laptop.
+        Scale::Crt => None,
     }
 }
 

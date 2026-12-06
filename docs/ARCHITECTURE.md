@@ -111,7 +111,7 @@ A thin Rust API between the HLE layer and the host; nothing above it names SDL t
   Metal (`gpu`; the pixel art scalers' shaders, `shaders/*.glsl` translated by `build.rs` with naga, custom
   render states there, a scaler's passes into render targets), else OpenGL 3.3 or ES 3.0 drawn by `screen`
   itself (the shaders' GLSL as it is, the passes into framebuffers), else SDL's usual renderer with the
-  scalers on the CPU (`omniscale`, `superxbr`, `mmpx`). Which passes a scaler draws at which sizes is `chain`'s,
+  scalers on the CPU (`omniscale`, `superxbr`, `mmpx`; CRT-Lottes is a shader only, OmniScale there). Which passes a scaler draws at which sizes is `chain`'s,
   the same for every path and for the browser's WebGL2 (`web/scale.js`).
   Keyboard events become scan codes and virtual keys, the mouse is mapped through the letterboxing, gamepads
   become one joystick, the mixer feeds an SDL audio stream. F11 or Alt+Enter switch to full screen.

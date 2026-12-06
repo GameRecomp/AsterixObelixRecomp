@@ -101,12 +101,12 @@
       <li xml:lang="es">Pantalla panorámica (16:9, 21:9 o tan ancha como la ventana): el nivel sigue a ambos lados de la imagen original</li>
       <li xml:lang="it">Widescreen (16:9, 21:9 o largo quanto la finestra): il livello prosegue ai lati dell’immagine originale</li>
       <li xml:lang="pt_BR">Tela panorâmica (16:9, 21:9 ou tão larga quanto a janela): a fase continua ao lado da imagem original</li>
-      <li>The picture smooth, sharp or redrawn at any size by OmniScale, Super-xBR or MMPX</li>
-      <li xml:lang="de">Das Bild weich, scharf oder von OmniScale, Super-xBR oder MMPX in jeder Größe neu gezeichnet</li>
-      <li xml:lang="fr">L’image lissée, nette ou redessinée à toute taille par OmniScale, Super-xBR ou MMPX</li>
-      <li xml:lang="es">La imagen suavizada, nítida o redibujada a cualquier tamaño por OmniScale, Super-xBR o MMPX</li>
-      <li xml:lang="it">L’immagine morbida, nitida o ridisegnata a qualsiasi dimensione da OmniScale, Super-xBR o MMPX</li>
-      <li xml:lang="pt_BR">A imagem suave, nítida ou redesenhada em qualquer tamanho pelo OmniScale, pelo Super-xBR ou pelo MMPX</li>
+      <li>The picture smooth, sharp, redrawn at any size by OmniScale, Super-xBR or MMPX, or as a CRT monitor</li>
+      <li xml:lang="de">Das Bild weich, scharf, von OmniScale, Super-xBR oder MMPX in jeder Größe neu gezeichnet oder wie auf einem Röhrenmonitor</li>
+      <li xml:lang="fr">L’image lissée, nette, redessinée à toute taille par OmniScale, Super-xBR ou MMPX, ou comme sur un moniteur cathodique</li>
+      <li xml:lang="es">La imagen suavizada, nítida, redibujada a cualquier tamaño por OmniScale, Super-xBR o MMPX, o como en un monitor CRT</li>
+      <li xml:lang="it">L’immagine morbida, nitida, ridisegnata a qualsiasi dimensione da OmniScale, Super-xBR o MMPX, o come su un monitor a tubo catodico</li>
+      <li xml:lang="pt_BR">A imagem suave, nítida, redesenhada em qualquer tamanho pelo OmniScale, pelo Super-xBR ou pelo MMPX, ou como num monitor CRT</li>
       <li>Gamepads with rumble, and on-screen controls for touch screens</li>
       <li xml:lang="de">Gamepads mit Vibration und Bildschirmsteuerung für Touchscreens</li>
       <li xml:lang="fr">Les manettes avec vibrations, et des commandes à l’écran pour les écrans tactiles</li>

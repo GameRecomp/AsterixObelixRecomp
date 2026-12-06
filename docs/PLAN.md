@@ -201,6 +201,12 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       often (6 ms a frame for twice); every new pixel one of the picture's colours, so the GPU renderer,
       OpenGL and the CPU give the same picture (1 step apart, the linear step's rounding); not on the
       Switch or the Vita
+- [x] CRT-Lottes (`scale = crt`; Timothy Lottes' public domain shader as libretro's slang-shaders have it,
+      its parameters' defaults): one pass at the window's size (`platform/shaders/crt-lottes.glsl`) on SDL's
+      GPU renderer, OpenGL and WebGL2 (Vulkan and OpenGL within 1 step at 1728 × 1080); no CPU version: a
+      port with the Gaussians from two powers of two and a table back to sRGB took 37 ms a frame at
+      1728 × 1080 on a busy 16-thread laptop, so where no shader runs the OPTIONS page leaves it out
+      (`render::available`) and a settings file's `crt` draws OmniScale; not on the Switch or the Vita
 - [x] The game's difficulty on the OPTIONS page (the game's variable, kept in its registry value as its dialog
       would); the frame rate shown in the window's top right corner (`show_fps`), natively over the scaled
       picture in a font of its own, in the browser by the page; the page's list scrolls once it outgrows the
@@ -485,6 +491,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | **A gamepad's Start is Esc in a level, Enter elsewhere, on every system** (the pause menu; the intro's screens skipped), the game's opt-in (`rc_platform::pad::set_start_key`, set each frame by `frame.rs`; the HLE layer presses the key and lets the same one go), replacing the Switch's and the Vita's own rules | the game takes no gamepad button for its pause menu; Esc outside a level ends the game (on the Switch it looked like a crash) |
 | 2026-12-06 | **No OmniScale on the Switch** either (`rc_platform::render::OMNISCALE`): smooth or sharp, sharp by default | the maintainer's decision: the shader option misbehaved on the console |
 | 2026-12-06 | **Sharp is sharp-bilinear** (rsn8887's, public domain; libretro's `sharp-bilinear-simple`), not a new option: whole pixels by the largest factor that fits, on the CPU, then linearly; plain nearest neighbour no longer offered | the maintainer's decision: even squares at sizes no whole factor fills (544 / 200 on the Vita, 720 / 200 on the Switch); no shader, so every renderer and system has it |
+| 2026-12-06 | **CRT-Lottes as a picture option, as a shader only** (not on the Switch or the Vita): one pass at the place's size from the picture's own pixels; without a shader (no Vulkan, Metal or OpenGL) not offered, OmniScale drawn instead | the maintainer's request and rule: on the CPU only if it reaches 60 frames a second at 1080p with threads; it did not (37 ms a frame) |
 | 2026-12-06 | **MMPX as a picture option** (not on the Switch or the Vita), doubled as Super-xBR (once, twice from three times the picture's size), then linearly; the same on the CPU (integer rules, cheap) | the maintainer's request |
 | 2026-12-06 | **Super-xBR as a fourth picture option** (not on the Switch or the Vita), libretro's three passes with its preset's settings (mode "Details", edge strength 3), the picture doubled once, or twice from three times its size, then enlarged linearly (the preset's jinc2 and deblur passes left out); one GLSL source for every path, the passes planned once (`chain`); pass 0 writes a picture of twice the size holding the texels and the centres, so each pass reads one texture (SDL's render states bind one); on the CPU doubled once | the maintainer's request; doubling twice on the CPU takes about 40 ms a frame on a 16-thread laptop |
 | 2026-12-06 | **The Vita's package carries its licences** (`LICENSES.txt` in the `.vpk`: the program's, `LICENSES/Vita.txt`, GeneralUser GS); pthread-embedded, linked statically, under the LGPL 2.1, the program's source and build script let it be linked again | the maintainer's decision; the LGPL's terms for a static link |

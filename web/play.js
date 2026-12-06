@@ -639,7 +639,7 @@ async function start() {
         for (const extra of [() => showFps(player.fps()), showTouch, () => fillBars(rgba, w, h)]) {
           try { extra(); } catch (e) { warnOnce(e); }
         }
-        // The pixel art scalers (OmniScale, Super-xBR, MMPX): drawn on the GPU at the size the
+        // The pixel art scalers (OmniScale, Super-xBR, MMPX, CRT): drawn on the GPU at the size the
         // picture is shown in (device pixels), then copied onto the page's canvas.
         if (scale >= 2 && scaler !== null) {
           if (scaler === undefined) {

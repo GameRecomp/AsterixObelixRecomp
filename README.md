@@ -58,13 +58,13 @@ the homebrew menu (best opened over a game, holding R, which gives it the consol
 code and files are inside the `.nro`; settings and saves go to `/switch/AsterixObelixRecomp/`. The stick or
 the d-pad moves, A jumps, B punches, X runs, + opens the pause menu in a level (and skips the intro's screens
 elsewhere), ZR held fast forwards, ZL rewinds; the Joy-Cons and a Pro Controller rumble, and in handheld mode
-the touch screen has the on-screen controls; the picture is sharp or smooth (no OmniScale, Super-xBR or MMPX on the Switch).
+the touch screen has the on-screen controls; the picture is sharp or smooth (none of the pixel art scalers on the Switch).
 
 **On a PlayStation Vita** that runs homebrew (HENkaku or Enso): copy the `.vpk` to the memory card and install
 it with VitaShell; the game's code and files are inside it. Settings and saves go to
 `ux0:data/AsterixObelixRecomp/`. The d-pad or the stick moves, Cross jumps, Circle punches (and chooses in
-menus), Square runs, Start opens the pause menu; the picture is sharp, every pixel a square (no OmniScale,
-Super-xBR or MMPX on the Vita).
+menus), Square runs, Start opens the pause menu; the picture is sharp, every pixel a square (none of the
+pixel art scalers on the Vita).
 
 ## Improvements over the original
 
@@ -76,7 +76,9 @@ The game logic is the original's; around it the program adds options of its own:
   algorithm on the CPU where there is none), by **Super-xBR** (Hyllian's: the pixel art doubled, twice for a
   large window, its edges smooth, then enlarged smoothly; on the GPU as OmniScale, on the CPU doubled once),
   by **MMPX** (McGuire's and Gagiu's: the pixel art doubled in its own colours, its lines and shapes kept,
-  twice for a large window, then enlarged smoothly; GPU and CPU alike),
+  twice for a large window, then enlarged smoothly; GPU and CPU alike), as a **CRT** monitor (Timothy
+  Lottes' shader: scanlines, a shadow mask, a slightly curved screen; only where the shaders run, else
+  OmniScale),
   smooth, or sharp (the Switch's and the Vita's default: every pixel an even square at any size, enlarged by
   whole pixels and then smoothly, sharp-bilinear), the frame rate's limit, the frame rate shown in the top
   right corner, and the game's difficulty (easy, medium, hard; otherwise only in its Windows settings
@@ -118,7 +120,8 @@ Rules for contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 [MIT](LICENSE) applies to the code in this repository. OmniScale is ported from SameBoy (Expat licence,
 [LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)), Super-xBR from Hyllian's shaders in libretro's
 slang-shaders (MIT licence, [LICENSES/Super-xBR.txt](LICENSES/Super-xBR.txt)), MMPX from its paper's supplement
-(MIT licence, [LICENSES/MMPX.txt](LICENSES/MMPX.txt)); the music's SoundFont is cut from GeneralUser GS
+(MIT licence, [LICENSES/MMPX.txt](LICENSES/MMPX.txt)), CRT-Lottes from libretro's slang-shaders (public domain,
+[LICENSES/CRT-Lottes.txt](LICENSES/CRT-Lottes.txt)); the music's SoundFont is cut from GeneralUser GS
 ([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt)); the Switch program holds devkitPro's system libraries
 and SDL3's Switch backend ([LICENSES/Switch.txt](LICENSES/Switch.txt)), the Vita program VitaSDK's libraries and SDL3
 ([LICENSES/Vita.txt](LICENSES/Vita.txt)); each package carries the licences that apply to it. The game is the

@@ -20,7 +20,7 @@
 //! | `rc_key(scan, vk, down)`, `rc_mouse(dx, dy)`, `rc_button(b, down)`, `rc_wheel(dz)`, `rc_cursor(x, y)`, `rc_pad(buttons, x, y)`, `rc_pad_connected(on)` | input |
 //! | `rc_mix(ptr, n)` | `n` interleaved stereo f32 samples at 44.1 kHz into `ptr` |
 //! | `rc_show_fps() -> u32`, `rc_fps() -> f32` | the frame rate, and whether to show it |
-//! | `rc_scale() -> u32` | how the picture is enlarged: 0 smooth, 1 sharp, 2 OmniScale, 3 Super-xBR, 4 MMPX |
+//! | `rc_scale() -> u32` | how the picture is enlarged: 0 smooth, 1 sharp, 2 OmniScale, 3 Super-xBR, 4 MMPX, 5 CRT |
 //! | `rc_scale_plan(scale, w, h, place_w, place_h) -> ptr` | how a scaler draws a `w × h` picture into its place (`rc_platform::chain::plan`): u32s, the passes' count, each pass's shader, width and height, then the last step's shader (`u32::MAX`: linear); null for smooth and sharp |
 //! | `rc_shader_glsl(i) -> ptr`, `rc_shader_glsl_len(i) -> n` | scaler shader `i`'s body (UTF-8), its function as `scaler_run(position, output_resolution)` |
 //!
@@ -256,7 +256,8 @@ mod web {
         rc_platform::audio::mix(out);
     }
 
-    /// How the page enlarges the picture: 0 smooth, 1 sharp; 2 OmniScale, 3 Super-xBR, 4 MMPX
+    /// How the page enlarges the picture: 0 smooth, 1 sharp; 2 OmniScale, 3 Super-xBR, 4 MMPX,
+    /// 5 CRT
     /// (`web/scale.js`, on the GPU at the size it is shown in, [`rc_scale_plan`]).
     #[no_mangle]
     pub extern "C" fn rc_scale() -> u32 {
