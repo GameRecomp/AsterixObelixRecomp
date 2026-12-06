@@ -334,16 +334,32 @@ fn window_loop(title: &str, guest: impl FnOnce() + Send + 'static) -> Result<(),
     }
 }
 
-/// A point of the window (in window coordinates) in the frame's pixels, if inside it.
+/// A point of the window (in window coordinates) in the frame's pixels.
 fn to_frame(
     canvas: &sdl3::render::WindowCanvas,
     frame: (u32, u32),
     x: f32,
     y: f32,
 ) -> Option<(i32, i32)> {
-    let (ww, wh) = canvas.window().size();
-    let (pw, ph) = canvas.output_size().ok()?;
-    // Window coordinates to output pixels (high pixel density displays).
+    let output = canvas.output_size().ok()?;
+    map_point(frame, canvas.window().size(), output, x, y)
+}
+
+/// A point of a `window`-sized window (in window coordinates) in a `frame`-sized frame shown
+/// letterboxed in an `output`-sized drawable (pixels; larger on high pixel density displays),
+/// held to the frame's edges. None before the first frame (no size yet).
+fn map_point(
+    frame: (u32, u32),
+    window: (u32, u32),
+    output: (u32, u32),
+    x: f32,
+    y: f32,
+) -> Option<(i32, i32)> {
+    if frame.0 == 0 || frame.1 == 0 {
+        return None;
+    }
+    let ((ww, wh), (pw, ph)) = (window, output);
+    // Window coordinates to output pixels.
     let (x, y) = (
         x * pw as f32 / ww.max(1) as f32,
         y * ph as f32 / wh.max(1) as f32,
@@ -437,7 +453,38 @@ fn key_of_usage(u: i32) -> Option<(u8, u32)> {
 
 #[cfg(test)]
 mod tests {
-    use super::key_of_usage;
+    use super::{key_of_usage, map_point};
+
+    #[test]
+    fn points_map_into_the_frame() {
+        // Before the first frame (the mouse moved over a new window): nothing, no panic.
+        assert_eq!(
+            map_point((0, 0), (1280, 960), (1280, 960), 10.0, 10.0),
+            None
+        );
+        // A 640×400 frame in a 1280×960 window: letterboxed, 160 pixels above and below.
+        let f = (640, 400);
+        assert_eq!(
+            map_point(f, (1280, 960), (1280, 960), 640.0, 480.0),
+            Some((320, 200))
+        );
+        // Outside the picture (the black bars): held to the edge.
+        assert_eq!(
+            map_point(f, (1280, 960), (1280, 960), 0.0, 0.0),
+            Some((0, 0))
+        );
+        assert_eq!(
+            map_point(f, (1280, 960), (1280, 960), 1279.0, 959.0),
+            Some((639, 399))
+        );
+        // High pixel density: the window's coordinates are half the drawable's pixels.
+        assert_eq!(
+            map_point(f, (640, 480), (1280, 960), 320.0, 240.0),
+            Some((320, 200))
+        );
+        // A window of no size (minimised).
+        assert_eq!(map_point(f, (0, 0), (0, 0), 5.0, 5.0), None);
+    }
 
     #[test]
     fn keys_map_to_windows_codes() {
