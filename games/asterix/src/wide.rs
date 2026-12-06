@@ -38,6 +38,10 @@ const DRAW_SCENE: u32 = 0x0040_d136;
 const PALETTE_CYCLE: u32 = 0x0040_e1a3;
 const TILE_ANIMATION: u32 = 0x0040_e236;
 const STATUS_BAR: u32 = 0x0040_d4e7;
+/// The palette [`UPLOAD`] converts the buffer through (`0x421ef4`, a converter for each pixel
+/// format): 256 entries of 16 bytes, red, green and blue as 6-bit values in the first three
+/// words.
+const PALETTE: u32 = 0x0044_8c30;
 /// Lays out a background plane's rows for the picture (`ecx` its table of 26 rows: the 8-pixel
 /// cell in a ring of 64 and the row's place in the buffer less the sub-cell offset): each row
 /// at `camera x × its factor >> 8` plus its offset, the offsets of rows with waves nudged first
@@ -117,6 +121,9 @@ struct Sides {
     black_right: u32,
     /// The status bar, to be moved to the middle (with a shift).
     hud: Option<Hud>,
+    /// [`PALETTE`] as the frame is uploaded (6-bit red, green, blue): the colours of entries
+    /// the original picture does not show.
+    palette: Vec<[u32; 3]>,
 }
 
 /// The status bar as drawn over the original picture (its palette entries where it drew, and
@@ -281,7 +288,16 @@ fn upload(c: &mut Cpu) {
         s.as_ref().map_or(0, |(l, _)| (l.left << 16) | l.right),
         Ordering::Relaxed,
     );
-    *SIDES.lock().expect("sides") = s.map(|(_, s)| s);
+    let m = c.mem();
+    *SIDES.lock().expect("sides") = s.map(|(_, mut s)| {
+        s.palette = (0..256)
+            .map(|i| {
+                let e = PALETTE + 16 * i;
+                [m.ld32(e), m.ld32(e + 4), m.ld32(e + 8)]
+            })
+            .collect();
+        s
+    });
     call_original(c, UPLOAD);
 }
 
@@ -302,6 +318,7 @@ fn sides(c: &mut Cpu, l: Layout) -> Sides {
         right_w: l.right,
         black_right: l.black_right,
         hud: None,
+        palette: Vec::new(),
     };
     let hud = HUD.lock().expect("hud").take();
     if l.shift() != 0 {
@@ -444,10 +461,15 @@ fn frame(_m: Mem, rgba: &[u8], w: u32, h: u32) -> Option<(Vec<u8>, u32, u32)> {
     if (w, h) != (2 * W, 2 * H) || rgba.len() < (w * h * 4) as usize {
         return None;
     }
-    // Each palette entry's colour as the frame shows it (every entry of the sides that the
-    // original picture shows too; the rest black).
+    // Each palette entry's colour: as the frame shows it where the original picture has the
+    // entry (with the screen's gamma), else from the game's palette (an object or a tile only
+    // beside the picture: black before).
     let px = rgba.as_chunks::<4>().0;
+    let bpp = rc_hle::ddraw::display_mode().2;
     let mut colour = [[0u8, 0, 0, 255]; 256];
+    for (c, &v) in colour.iter_mut().zip(&s.palette) {
+        *c = pixel_colour(v, bpp);
+    }
     for y in 0..H as usize {
         for x in 0..W as usize {
             colour[usize::from(s.centre[y * W as usize + x])] =
@@ -496,6 +518,29 @@ fn frame(_m: Mem, rgba: &[u8], w: u32, h: u32) -> Option<(Vec<u8>, u32, u32)> {
         }
     }
     Some((out, ow as u32, 2 * H))
+}
+
+/// A palette entry (6-bit red, green, blue) as the screen shows it: in a 16-bit mode as the
+/// game converts it (RGB565: red and blue lose their lowest bit) and the screen's pixel is
+/// widened, else widened from 6 bits.
+fn pixel_colour([r, g, b]: [u32; 3], bpp: u32) -> [u8; 4] {
+    let (r, g, b) = (r & 63, g & 63, b & 63);
+    if bpp == 16 {
+        let (r, b) = (r >> 1, b >> 1);
+        [
+            ((r << 3) | (r >> 2)) as u8,
+            ((g << 2) | (g >> 4)) as u8,
+            ((b << 3) | (b >> 2)) as u8,
+            255,
+        ]
+    } else {
+        [
+            ((r << 2) | (r >> 4)) as u8,
+            ((g << 2) | (g >> 4)) as u8,
+            ((b << 2) | (b >> 4)) as u8,
+            255,
+        ]
+    }
 }
 
 /// The wide view's palette entries (`None` black) for sides with a status bar to move: the
@@ -835,6 +880,7 @@ mod tests {
             right_w: 4,
             black_right: 0,
             hud: None,
+            palette: Vec::new(),
         };
         let hud = Hud {
             bar,

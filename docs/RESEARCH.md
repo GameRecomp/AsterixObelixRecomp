@@ -112,8 +112,9 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
 - **The frame**: the game draws into an 8-bit buffer of its own (address at `0x42ab14`, pitch `0x42ab18`, height
   `0x42ab1c`; in a level 336 pixels wide, the 320 × 200 view at (8, 8), `0x42ab04`/`0x42ab08`: an 8-pixel border
   for clipping). `0x402bc5` (called by the frame's routine `0x40906a` through `0x402b55`) locks the 320 × 200
-  offscreen surface, converts the view through the palette (`0x4459ec`, four bytes an entry) and blits it to the
-  primary surface.
+  offscreen surface, converts the view through the palette (`0x421ef4`, a converter for each pixel format; the
+  palette at `0x448c30`, 16 bytes an entry, 6-bit red, green and blue in its first three words; `0x4459ec`, four
+  bytes an entry, is another palette, read on another path of the routine) and blits it to the primary surface.
 - **A level's picture** (`0x40d136`, the pause menu calls it too): palette cycling (`0x40e1a3`) and tile animation
   (`0x40e236`), both stepping their timers each time it runs; the buffer cleared; two background planes
   (`0x40d354`: rows of 8 pixels, each scrolled by `camera x × a factor >> 8` in a ring of 64 cells, a wave table
