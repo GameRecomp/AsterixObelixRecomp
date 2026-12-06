@@ -211,16 +211,23 @@ pub fn make_template(
         }
         return finish_data(z, &app, targets);
     } else if system == "macos" {
-        // An app bundle: the shell in Contents/MacOS/, data/ beside it (where it looks).
+        // An app bundle: the shell in Contents/MacOS/, data/ beside it (where it looks), the
+        // icon (`icons`' `.icns`, if any) in Contents/Resources/.
         let app = format!("{}.app/", stem(game));
+        let icns = icons.iter().find(|(n, _)| n.ends_with(".icns"));
         z.dir(&app).map_err(io)?;
         z.dir(&format!("{app}Contents/")).map_err(io)?;
         z.file(
             &format!("{app}Contents/Info.plist"),
             0o644,
-            info_plist(game, shell_name).as_bytes(),
+            info_plist(game, shell_name, icns.map(|(n, _)| n.as_str())).as_bytes(),
         )
         .map_err(io)?;
+        if let Some((name, data)) = icns {
+            z.dir(&format!("{app}Contents/Resources/")).map_err(io)?;
+            z.file(&format!("{app}Contents/Resources/{name}"), 0o644, data)
+                .map_err(io)?;
+        }
         let macos = format!("{app}Contents/MacOS/");
         z.dir(&macos).map_err(io)?;
         z.file(&format!("{macos}{shell_name}"), 0o755, shell)
@@ -251,10 +258,14 @@ fn finish_data(
     z.finish().map_err(io)
 }
 
-/// A macOS app bundle's `Info.plist`: the program to start and the game's name.
-fn info_plist(game: &str, program: &str) -> String {
+/// A macOS app bundle's `Info.plist`: the program to start, the game's name and its icon file
+/// (in Contents/Resources/).
+fn info_plist(game: &str, program: &str, icon: Option<&str>) -> String {
     let name = stem(game);
     let id = name.to_ascii_lowercase();
+    let icon = icon
+        .map(|i| format!("  <key>CFBundleIconFile</key><string>{i}</string>\n"))
+        .unwrap_or_default();
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -271,11 +282,37 @@ fn info_plist(game: &str, program: &str) -> String {
   <key>LSMinimumSystemVersion</key><string>11.0</string>
   <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
   <key>NSHighResolutionCapable</key><true/>
-</dict>
+{icon}</dict>
 </plist>
 "#,
         version = env!("CARGO_PKG_VERSION"),
     )
+}
+
+/// The macOS icon sizes (`.icns` types, pixels): 16 to 512 points, at 1x and 2x, all PNG.
+pub const MACOS_ICON_SIZES: [([u8; 4], u32); 8] = [
+    (*b"ic11", 32),
+    (*b"ic12", 64),
+    (*b"ic07", 128),
+    (*b"ic13", 256),
+    (*b"ic08", 256),
+    (*b"ic14", 512),
+    (*b"ic09", 512),
+    (*b"ic10", 1024),
+];
+
+/// A macOS icon file (`.icns`) of PNG images (their type, see [`MACOS_ICON_SIZES`]).
+pub fn icns(images: &[([u8; 4], Vec<u8>)]) -> Vec<u8> {
+    let mut body = Vec::new();
+    for (kind, png) in images {
+        body.extend_from_slice(kind);
+        body.extend_from_slice(&(png.len() as u32 + 8).to_be_bytes());
+        body.extend_from_slice(png);
+    }
+    let mut out = b"icns".to_vec();
+    out.extend_from_slice(&(body.len() as u32 + 8).to_be_bytes());
+    out.extend(body);
+    out
 }
 
 /// The iOS app's icons (PNG, with `IOS_ICON_SIZES`' names): the iPhone's 60 points at 2x and 3x,
@@ -832,5 +869,31 @@ mod tests {
             .unwrap();
         let plist = String::from_utf8_lossy(&plist.data);
         assert!(plist.contains("<key>CFBundleExecutable</key><string>asterix</string>"));
+        assert!(!plist.contains("CFBundleIconFile"));
+    }
+
+    #[test]
+    fn a_macos_app_has_its_icon() {
+        let icns = icns(&[(*b"ic07", b"png".to_vec())]);
+        assert_eq!(&icns[..4], b"icns");
+        assert_eq!(u32::from_be_bytes(icns[4..8].try_into().unwrap()), 19);
+        assert_eq!(&icns[8..12], b"ic07");
+        let icons = [("Asterix.icns".to_string(), icns.clone())];
+        let zip = make_template("asterix", "macos", "asterix", b"shell", None, &icons).unwrap();
+        let t = template(&zip).unwrap();
+        let file = |n: &str| {
+            t.entries
+                .iter()
+                .find(|e| e.name == n)
+                .map(|e| e.data.to_vec())
+        };
+        assert_eq!(
+            file("Asterix.app/Contents/Resources/Asterix.icns"),
+            Some(icns)
+        );
+        let plist = String::from_utf8(file("Asterix.app/Contents/Info.plist").unwrap()).unwrap();
+        assert!(
+            plist.contains("<key>CFBundleIconFile</key><string>Asterix.icns</string>\n</dict>")
+        );
     }
 }

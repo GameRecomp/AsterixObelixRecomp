@@ -10,19 +10,24 @@ use crate::native::{compile, programs};
 
 /// `recomp template --game ID --system SYSTEM --shell PROGRAM [--runtime R --icon I.svg] -o
 /// OUT.zip`: with the AppImage runtime and the icon a Linux template makes AppImages, with the
-/// game's desktop entry and AppStream metadata from `games/<game>/linux/` ([`linux_files`]).
+/// game's desktop entry and AppStream metadata from `games/<game>/linux/` ([`linux_files`]);
+/// with the icon alone an iOS app gets its icons, a macOS app its `.icns`.
 pub fn template(
     games: &Path,
     game: &str,
     system: &str,
     shell: &Path,
     appimage: Option<(&Path, &Path)>,
-    ios_icon: Option<&Path>,
+    app_icon: Option<&Path>,
     out: &Path,
 ) -> Result<ExitCode, String> {
     let read = |p: &Path| fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
     let bytes = read(shell)?;
-    let icons = match ios_icon {
+    let icons = match app_icon {
+        Some(svg) if system == "macos" => vec![(
+            format!("{}.icns", rc_convert::stem(game)),
+            macos_icns(&read(svg)?)?,
+        )],
         Some(svg) => ios_icons(&read(svg)?)?,
         None => Vec::new(),
     };
@@ -110,6 +115,16 @@ fn icon_png(svg: &[u8], px: u32) -> Result<Vec<u8>, String> {
         &mut pixmap.as_mut(),
     );
     pixmap.encode_png().map_err(|e| format!("the icon: {e}"))
+}
+
+/// The macOS app's icon (`.icns`, `rc_convert::MACOS_ICON_SIZES`): the emblem as drawn, with
+/// the transparency around it (macOS shows icons as they are).
+fn macos_icns(svg: &[u8]) -> Result<Vec<u8>, String> {
+    let images = rc_convert::MACOS_ICON_SIZES
+        .iter()
+        .map(|&(kind, px)| Ok((kind, icon_png(svg, px)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(rc_convert::icns(&images))
 }
 
 /// The iOS app's icons (`rc_convert::IOS_ICON_SIZES`) from the game's SVG: drawn on a dark
@@ -493,6 +508,28 @@ mod tests {
             svg
         );
         assert_eq!(file(&format!("{id}.svg")), svg.to_vec());
+    }
+
+    #[test]
+    fn the_macos_icon_has_its_sizes() {
+        let svg = include_bytes!("../../../../tools/icons/asterix.svg");
+        let icns = macos_icns(svg).unwrap();
+        assert_eq!(&icns[..4], b"icns");
+        assert_eq!(
+            u32::from_be_bytes(icns[4..8].try_into().unwrap()) as usize,
+            icns.len()
+        );
+        // Each image: its type, its length, a PNG of its size.
+        let mut at = 8;
+        for (kind, px) in rc_convert::MACOS_ICON_SIZES {
+            assert_eq!(icns[at..at + 4], kind);
+            let n = u32::from_be_bytes(icns[at + 4..at + 8].try_into().unwrap()) as usize;
+            let png = &icns[at + 8..at + n];
+            assert_eq!(&png[1..4], b"PNG");
+            assert_eq!(u32::from_be_bytes(png[16..20].try_into().unwrap()), px);
+            at += n;
+        }
+        assert_eq!(at, icns.len());
     }
 
     #[test]
