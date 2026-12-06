@@ -81,6 +81,10 @@ pub struct History {
     ranges: Vec<(u32, u32)>,
     /// The newest state's memory: the ranges one after another.
     ram: Vec<u8>,
+    /// The memory read for the next state, then swapped with `ram`: two buffers that take
+    /// turns, not a new one of a few MiB every frame (on the Switch, whose newlib heap has no
+    /// separate pages for large blocks, that split it up until a large block no longer fit).
+    spare: Vec<u8>,
     /// The bytes the older states take.
     bytes: usize,
 }
@@ -95,6 +99,7 @@ impl History {
             states: VecDeque::new(),
             ranges: Vec::new(),
             ram: Vec::new(),
+            spare: Vec::new(),
             bytes: 0,
         }
     }
@@ -173,13 +178,13 @@ impl History {
             self.clear();
             self.ranges = ranges;
         }
-        let mut now = Vec::new();
+        let mut now = std::mem::take(&mut self.spare);
         Self::read(c.mem(), &self.ranges, &mut now);
         if let Some(newest) = self.states.back_mut() {
             newest.diff = encode(&self.ram, &now);
             self.bytes += newest.diff.len();
         }
-        self.ram = now;
+        self.spare = std::mem::replace(&mut self.ram, now);
         self.states.push_back(Saved {
             regs: Regs::of(c),
             vm: crate::vm::snapshot(),
