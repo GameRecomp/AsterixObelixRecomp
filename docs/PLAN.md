@@ -186,8 +186,11 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       projects' wider views: in a level the scene drawn again with the camera moved left and right, the game's
       data and buffer put back after (the original picture in the middle pixel for pixel the same), kept
       within the level, menus at their proportions; natively and in the browser (the same frames)
-- [ ] Widescreen: objects alive as far as the view reaches, should some appear only at the original view's edge;
-      the pause menu in the view's middle at a level's sides
+- [x] Widescreen: objects made as far beyond the wide view as beyond the original picture (the spawner's
+      strips moved out; none made in sight, probed at 16:9, 21:9 and 3.1:1, the widest), sides of at most 150
+      pixels; the background planes' rows meet the picture's (parallax); the pause menu and OPTIONS in the
+      view's middle, drawn over the sides too; checked in level 1 and the sea level
+- [ ] Browser and native scripted runs drift apart after a few thousand frames under some input (open)
 - [ ] The game's other settings (its property sheet: keys, joystick buttons) offered too
 - [ ] Further improvements decided one by one (decision log), each an option with the original as one choice
 

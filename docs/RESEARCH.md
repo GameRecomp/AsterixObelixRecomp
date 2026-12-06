@@ -117,8 +117,25 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
 - **The wide view** (`games/asterix/src/wide.rs`) draws the scene again with the camera moved by the view's extra
   width and restores the data segment (`0x427000`–`0x44b200`) and the buffer after; the frames' middles equal the
   original's pixel for pixel over a scripted run (walking, a jump, a punch), natively and in the browser.
-  Objects beyond the original view are drawn where the game keeps them **(open: whether some appear only as the
-  original view reaches them)**.
+  A background plane's rows scroll with their own factors, so in a side drawing they are laid out for the
+  frame's camera and moved by the side's offset (`0x40d354`'s table: a cell of a 64-cell ring and the row's
+  place less the sub-cell offset).
+- **Objects**: 64 slots of 0x94 bytes at `0x435d08` (type at +0, −1 free; x at +6, y at +0xc; the level's entry
+  at +0x60), made by `0x418186` (x, y, type). The spawner (`0x4178f0`) scans, each step, two strips chosen by the
+  low two bits of `0x431c48` (the way the camera moves): left x −150…−64, right 384…470, above and below
+  y −150…−64 and 264…350 (x −150…470), and makes the level's objects (a list at `0x42c794`, 22 bytes each,
+  marked 0x8000 once made) found there, with linked partners. Objects are removed 300 pixels left of the camera
+  (`0x4184ac`: kept within −300…+620). Measured over a scripted run: objects are made 64–150 pixels out of sight,
+  removed 300 behind, and move beside the picture as in it.
+- **The wide view and objects**: the spawner's strips go out to the wide view's edges (each side's reach, steps
+  narrower than a strip as a level starts), so objects are made as far beyond the wide view as beyond the
+  original picture: none is made in sight at 354, 474 or 620 pixels (probed). A side reaches at most 150 pixels:
+  further, its strip would lie where objects are removed. With the strips moved the game makes objects a little
+  earlier than the original does; `RC_WIDE_SPAWN=original` keeps its own spawning (the middle then equals the
+  original frame for frame).
+- **Scripted runs in the browser** drift from native ones after a few thousand frames under some input (with
+  or without the wide view: equal at frame 3000, apart at 3400 in a run of running, jumping and punching)
+  **(open)**.
 
 ## The pause menu and the font
 
