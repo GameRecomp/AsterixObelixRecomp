@@ -26,3 +26,18 @@ files, DirectX 6.1 and the setup in `disk1/` (InstallShield 5, old cabinet forma
 The game's data: `OBELIX.EPF` (3 242 164 bytes, SHA-256
 `5c7872d3aa6c9abade14f6cada4a0f9f06c44521a919fa542be15a350587c90a`), the music as `*.MID`, and for the DOS sound
 drivers `DRUM.BNK`, `MELODIC.BNK`, `HMIDRV.386`, `HMIMDRV.386`, `PATCHES.INI`.
+
+## Systems
+
+What the converter makes from the CD (`platforms.json` switches them on the page; docs/DEVELOPMENT.md,
+"Packages"):
+
+| System | Package | Code |
+|--------|---------|------|
+| `windows`, `windows-arm64` | one `.exe` | `x86_64-windows`, `arm64-windows` |
+| `linux`, `linux-arm64` | AppImage | `x86_64-sysv`, `arm64-linux` |
+| `macos` | app (zip) | `arm64-apple`, `x86_64-sysv` |
+| `android` | APK | `arm64-linux`, `x86_64-sysv` |
+| `ios` | IPA (unsigned) | `arm64-apple`, in the program |
+| `switch` | homebrew `.nro` | `arm64-linux`, in the program; the game's files in its RomFS |
+| `web` | stored in the browser | WebAssembly |

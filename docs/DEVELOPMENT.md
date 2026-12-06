@@ -149,6 +149,49 @@ level: the game loads its font in levels only, so the label is shown from the fi
 - **iOS**: `cargo build --profile dist -p asterix --target aarch64-apple-ios` on a Mac, then
   `recomp template --system ios --icon tools/icons/asterix.svg --shell …/asterix`: the converter writes the
   code into the program's `__TEXT,__rcode` section; the IPA is unsigned (a sideloading tool signs it).
+- **Nintendo Switch** (homebrew): one `.nro`, `tools/build-switch` (below); the converter writes the code into
+  the program's own code section and the game's files into its RomFS.
+
+### Nintendo Switch (homebrew)
+
+The Switch's shell is built inside devkitPro's Docker image, pinned by digest (as the templates workflow's
+job `switch` does); `tools/build-switch` fetches and pins the rest: SDL3 release-3.4.18 (commit `829a65d7`)
+with the Switch backend of [neomody77/sdl3-switch](https://github.com/neomody77/sdl3-switch) (commit
+`182e5112`, its `sdl3-switch.patch` checked by SHA-256 and applied with `git apply -p3`), built as a static
+library with devkitPro's `Switch.cmake`; rustup and the nightly of `switch/rust-toolchain.toml`; std built
+for `switch/aarch64-nintendo-switch-newlib.json` (`-Zbuild-std`) from a copy of its source whose libc is
+patched for aarch64 Horizon (`switch/libc-horizon-aarch64.patch`; the libc crate checked against std's lock
+file; the workspace's crates get the same libc through a `[patch]` on the command line and a lock file of
+their own in `build/switch/`, so `Cargo.lock` stays as it is); the shell as a static library without lifted
+code (`--no-default-features --features window,nro-info`); devkitA64's gcc links it with SDL3, Mesa's
+EGL/GLES, libnx and newlib; elf2nro makes the `.nro` with the icon (the SVG as a JPEG by the build script,
+feature `nro-info`) and the NACP (nacptool: "Astérix & Obélix", GameRecomp, `VERSION`).
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp/home -v "$PWD:/src" -w /src \
+  devkitpro/devkita64@sha256:1fc388c3a0d34bd2045a6dadcb1020e069d5f876a187fd705de14b4440c00282 \
+  tools/build-switch build/Asterix-shell.nro              # about 2 GB image; build/switch/, target/switch/
+cargo run --release -p rc-cli -- template --game asterix --system switch \
+  --shell build/Asterix-shell.nro -o templates/Asterix-switch.zip
+cargo run --release -p rc-cli -- convert --system switch --templates templates orig/Asterix.iso
+#   Asterix-switch.nro, about 30 MiB
+```
+
+`tools/build-switch OUT.nro release` keeps the symbols (`addr2line` on `build/switch/asterix.elf`; the
+game's code is in the 8 MiB section `.text.rcode`, without symbols). The template keeps the shell deflated
+(13 MB instead of 26: the empty code section is zeros) with `LICENSES/Switch.txt` beside it, which the
+packages carry in their RomFS as `LICENSES.txt`.
+
+The `.nro` goes to `/switch/` on the SD card and starts from the homebrew menu (opened over a game, holding R,
+it gets the console's full memory; started from the album about 440 MB, of which the game's guest memory
+takes 128 MiB). The user directory is `sdmc:/switch/AsterixObelixRecomp/`: the settings, the game's registry
+and its copy of `OBELIX.EPF` (the game opens it for writing), `log.txt` (what the program prints) and
+`crash.log`. The homebrew menu passes no environment: `env.txt` there sets the run-time options below, a
+`NAME=value` a line (`RC_TRACE=imports,files`, `RC_INPUT=…`, `RC_LANGUAGE=de`; `#` comments).
+
+The controls are the pad's own: the stick or the d-pad moves, A jumps (SDL's backend reports the Switch's A
+as the south button), B punches, X runs, + is Esc (the pause menu), ZR held fast forwards, ZL rewinds (with
+the setting on). The picture is the whole screen, drawn with OpenGL ES 3 over Mesa (`platform/src/screen.rs`).
 
 ### Linux: AppStream and the desktop entry
 

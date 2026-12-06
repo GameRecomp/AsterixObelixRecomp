@@ -230,3 +230,26 @@ Findings about the medium and the game, in our own words. Unknowns are marked **
   `)` Á, `*` Í, `/` Ñ, `;` É, `<` Ó, `=` Ç, `>` Ú, `@` ¿, `a` Ã, `b` Ç, `c` È, `d` Ù (from the glyphs drawn and
   the game's own texts: "OB;LIX", "M>SICA", "NaO", "PId"); no Õ. Codes from `[` on hold pieces of the
   interface (an arrow, PAUSE, the energy bar, the heads).
+## The Nintendo Switch (homebrew)
+
+Found while porting (2026-12-06; docs/PLAN.md M8 and decision log; std on Horizon, newlib's layouts and the
+libc patch as WarioLand3Recomp's RESEARCH.md describes them):
+
+- **The workspace's libc**: the `sdl3` crate depends on the libc crate, which (unpatched) stops for aarch64
+  Horizon; std's patched copy serves the workspace too (`--config patch.crates-io.libc.path=…`, with
+  `resolver.lockfile-path` keeping that lock out of the repository). `sha2`'s `cpufeatures` needs no libc
+  there.
+- **Guest memory**: Horizon has no lazily committed memory; a 4 GiB block cannot be had, so the region is 128
+  MiB, which the game never leaves in a long scripted run (the regions end at 0x2460000, the information
+  blocks below the top). The converter's ARM64 code runs from the program's section as it is.
+- **std's `fs::copy` on the SD card**: it sets the copy's permissions (`fchmod`), which newlib/libnx refuse;
+  the copy is then left empty and the call fails. The game opens `OBELIX.EPF` for reading and writing, so
+  the runtime copies it into the user directory first: an empty copy made the game read garbage offsets and
+  fault in its first frames. `rc_runtime::host::copy` falls back to the bytes.
+- **sdl3-switch's pad**: the Switch's A is SDL's south button (A jumps, as South does elsewhere), B east
+  (punch), X west (run); the game takes no button for its pause menu, so + also sends Esc. No rumble, no
+  touch.
+- **Drawing**: Mesa's OpenGL ES 3.2 over nouveau; `screen.rs` asks for ES 3.0 there, so OmniScale's shader
+  runs on the GPU when it is chosen (SDL's GPU renderer has no Switch driver; `sharp` is the default there).
+- **(open)** The real console: the frame rate with OmniScale's shader at 1280 × 720 or 1920 × 1080 (docked),
+  memory in applet mode (the program's use not measured), the sound's latency.

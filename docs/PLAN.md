@@ -5,7 +5,8 @@
 1. **Astérix & Obélix runs natively** from its original executable: the Windows version of Infogrames' platform
    game (the 2001 re-release, developed by East Point Software), from the multilingual European CD archived on archive.org
    ([TARGETS.md](TARGETS.md)).
-2. **Platforms: Windows, Linux, macOS, Android, iOS and the browser (WebAssembly)**, as TechnoMageRecomp.
+2. **Platforms: Windows, Linux, macOS, Android, iOS and the browser (WebAssembly)**, as TechnoMageRecomp; the
+   Nintendo Switch (homebrew) as the Wario Land projects (decision log, 2026-12-06).
 3. **Rust only** for our code: the recompiler, the runtime, the HLE layer, the platform layer, the converter and
    the lifted game code. No C, C++ or assembly sources; `tools/audit.sh` refuses them.
 4. **SDL3 as the platform, through the `sdl3` crate**: window, picture (SDL's renderer), keyboard, mouse,
@@ -50,7 +51,7 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 | M5  | Picture and input | 🔶 | The title screen through DirectDraw (8-bit palette) in the SDL3 window; keyboard and joystick. |
 | M6  | Sound and music | 🔶 | DirectSound effects; the MIDI music (MCI) played by a SoundFont synthesizer (`rustysynth`). |
 | M7  | In game | 🔶 | Every level can be played through; settings and progress kept. |
-| M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS and browser builds. |
+| M8  | Converter and platforms | 🔶 | `recomp convert` and the browser page take (or download) the ISO and make Windows, Linux, macOS, Android, iOS, Nintendo Switch and browser builds. |
 | M9  | **Release v1.0** | ⬜ | Played through on Linux, Windows and in the browser; release notes. |
 
 ### M0 – Foundation
@@ -287,6 +288,24 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
       icons; CI job (`templates.yml`); the shell checks for `aarch64-apple-ios`
 - [ ] iOS: built on a Mac and run (on in platforms.json, so on the page, before that: the maintainer's
       decision)
+- [x] Nintendo Switch (homebrew `.nro`, decision log 2026-12-06): Rust's std for a target of our own
+      (`switch/`, aarch64 Horizon on devkitA64's newlib and libnx, a pinned nightly, libc patched for std and
+      the workspace, `getrandom` and `sysconf` in `rc_platform::horizon`); SDL3 release-3.4.18 with the
+      sdl3-switch backend; `tools/build-switch` in devkitPro's pinned image; the game's code in an 8 MiB
+      section of the program's text segment, filled by the converter (`rc_convert::nro`, no JIT), the game's
+      files (`game/`, with directories) and the licences in the `.nro`'s RomFS, the icon and the NACP in its
+      assets; 128 MiB of guest memory there, checked (`rc_abi::mem`); the user directory
+      `sdmc:/switch/AsterixObelixRecomp`, `env.txt` for the run-time options; + as Esc
+- [x] `recomp convert --system switch` and the page ("Nintendo Switch") make the `.nro` from the ISO in about
+      2 s (30 MiB; the template 13 MB, deflated); the templates workflow's job `switch` builds the shell in the
+      container. **Not run on GitHub yet**
+- [x] The Switch package started (not on a console): RomFS mounted, the code run from its own section,
+      OpenGL ES 3.2 with OmniScale's shader; the logos, the flags, the intro, the attract demo, then by the
+      pad the title's menu, 1 PLAYER START, the first level (walking, jumping, punching), the pause menu by
+      +. It found that std's `fs::copy` leaves an empty file on the SD card (it cannot set permissions
+      there): the game's copy of `OBELIX.EPF` in the user directory was empty, now copied by its bytes
+- [ ] The Switch package on a real console (**(open)**: none here): its speed, memory in applet mode, rumble
+      and touch (the backend has neither), the music's and effects' sound
 - [ ] Every system checked by hand (the maintainer)
 
 ### M9 – Release v1.0
@@ -392,4 +411,8 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | OpenGL (3.3 core, ES 3.0) for OmniScale's shader where SDL's GPU renderer has no Vulkan or Metal | the maintainer's request; SDL's own OpenGL renderer takes no custom shaders, so with OpenGL the window is drawn by our code (glow, pure Rust bindings), the shader's GLSL used as it is; chosen before the window opens (`SDL_GPUSupportsShaderFormats`), as an OpenGL window must be made as one |
 | 2026-12-06 | OmniScale as one shader on every GPU (SDL's GPU renderer natively, WebGL2 in the browser), the CPU where there is no Vulkan or Metal | the maintainer's choice; SDL 3.4 runs custom shaders only on its GPU renderer; naga (pure Rust) translates GLSL to SPIR-V and MSL, Direct3D's DXIL would need Microsoft's compiler, so the renderer asks SDL for Vulkan or Metal (Windows gets Vulkan); exact window size on the CPU too, cheaper than the whole-factor version thanks to decisions cached per half row of texels |
 | 2026-12-06 | (superseded by the line above) OmniScale on the CPU natively, as a WebGL2 shader in the browser | the maintainer's request for every system; CPU code runs on all of SDL's (Android, the Switch included) without a shader per graphics API; the browser's player has one thread, too few for the CPU version, and SameBoy's OmniScale is a GLSL shader in the first place |
+| 2026-12-06 | **The Nintendo Switch as a homebrew `.nro`**, as WarioLand3Recomp and WarioLandVirtualBoyRecomp do it: SDL3 release-3.4.18 with the Switch backend of github.com/neomody77/sdl3-switch (both pinned), devkitPro's libnx, newlib, Mesa and the GCC runtime as the Switch's system libraries (`LICENSES/Switch.txt`, in each package), std from a target of our own (`switch/`) built by a pinned nightly with `-Zbuild-std` | Rust has no std target for the Switch; "Rust only" stays the rule for our sources, SDL3 the one C dependency we build; the sister projects' way, tried there |
+| 2026-12-06 | **The Switch runs the game's code from the program's text segment** (an 8 MiB section `.text.rcode` marked `RCSPACE`, the iOS section's directory inside), the game's files from the `.nro`'s RomFS (a RomFS with directories: `game/` as a package's `data/game/`) | homebrew gets no memory it may make executable; the RomFS is read-only, and the game's writes go to the user directory anyway (`rc_runtime::vfs`); the Linux ARM64 code runs unchanged (the same calling convention, x18 left alone as Android needs) |
+| 2026-12-06 | **128 MiB of guest memory on the Switch, checked**, instead of the whole 4 GiB address space | Horizon commits memory as it is allocated (no pages on first touch); the game uses about 40 MiB (the image, allocations from 32 MiB, the information blocks below the top); the Rust side checks every access as in the browser, the converter's code does not (the game stays inside, as it does on Windows) |
+| 2026-12-06 | **On the Switch + is Esc** (the pause menu, OPTIONS) besides the game's button 8; `env.txt` in the user directory for the run-time options | the Switch has no keyboard, and the game takes no button for its pause menu; the homebrew menu starts programs without an environment |
 | 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |

@@ -2,8 +2,8 @@
 
 <p align="center"><img src="tools/icons/asterix.svg" width="128" height="128" alt=""></p>
 
-**Play *Astérix & Obélix* (Infogrames, 2001) natively on Windows, Linux, macOS and Android, or right in your
-browser.** The game is abandonware and archived on [archive.org](https://archive.org/details/asterix_202012); the
+**Play *Astérix & Obélix* (Infogrames, 2001) natively on Windows, Linux, macOS, Android and the Nintendo Switch
+(homebrew), or right in your browser.** The game is abandonware and archived on [archive.org](https://archive.org/details/asterix_202012); the
 converter downloads its multilingual CD from there (or takes your own copy) and builds the game from it, on your
 machine.
 
@@ -31,7 +31,8 @@ and its sister projects at [GameRecomp](https://github.com/GameRecomp).
 played through (by scripted input so far); a playthrough by hand and the window, the sound and a gamepad tried
 by hand are open. Windows, Linux, macOS and Android packages and the browser are made by the converter (the
 Android app built and checked, not yet run on a device); iOS is prepared (its shell compiles) but not yet
-built or tried. See [docs/PLAN.md](docs/PLAN.md).
+built or tried; the Nintendo Switch package is built and plays the first level, but has not yet run on a
+console. See [docs/PLAN.md](docs/PLAN.md).
 
 ## Keys
 
@@ -48,6 +49,12 @@ built or tried. See [docs/PLAN.md](docs/PLAN.md).
 
 A gamepad: the stick or the directional buttons move, South jumps, East punches, West runs; the right trigger
 fast forwards, the left trigger rewinds. On a touch screen the controls appear on the picture.
+
+**On a Nintendo Switch** that runs homebrew: convert the game for `switch` (the page's "Nintendo Switch", or
+`recomp convert --system switch`), copy `Asterix-switch.nro` to `/switch/` on the SD card and start it from
+the homebrew menu (best opened over a game, holding R, which gives it the console's full memory). The game's
+code and files are inside the `.nro`; settings and saves go to `/switch/AsterixObelixRecomp/`. The stick or
+the d-pad moves, A jumps, B punches, X runs, + opens the pause menu, ZR held fast forwards, ZL rewinds.
 
 ## Improvements over the original
 
@@ -81,7 +88,8 @@ The game logic is the original's; around it the program adds options of its own:
 - **The music** played by a SoundFont's instruments (as Windows' General MIDI synthesizer played it).
 - **Packages**: Windows as one program, Linux as an AppImage (with its desktop entry and AppStream
   metadata in the game's six languages), macOS as an app with its icon, Android as an app (the whole screen,
-  touch controls, gamepads, the back button for the pause menu), iOS as an app (unsigned, for sideloading); and the browser.
+  touch controls, gamepads, the back button for the pause menu), iOS as an app (unsigned, for sideloading),
+  the Nintendo Switch as a homebrew program (`.nro`); and the browser.
 
 ## For developers
 
@@ -92,4 +100,5 @@ Rules for contributions: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 [MIT](LICENSE) applies to the code in this repository. OmniScale is ported from SameBoy (Expat licence,
 [LICENSES/OmniScale.txt](LICENSES/OmniScale.txt)); the music's SoundFont is cut from GeneralUser GS
-([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt)). The game is the property of its rights holders.
+([LICENSES/GeneralUser-GS.txt](LICENSES/GeneralUser-GS.txt)); the Switch program holds devkitPro's system libraries
+and SDL3's Switch backend ([LICENSES/Switch.txt](LICENSES/Switch.txt)). The game is the property of its rights holders.

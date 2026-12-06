@@ -18,7 +18,9 @@ Added around the game: widescreen, OmniScale, fast forward (Tab), rewind (Backsp
 touch controls (`platform/src/touch.rs`), the game's own debug menu and developer entries (`developer.rs`), an
 INFORMATION page. Packages: Windows one `.exe`, Linux AppImage (AppStream in six languages), macOS app with
 icon, Android APK (`tools/build-android`, SDL's own SDLActivity; built, not yet run on a device), iOS (CI job,
-on in platforms.json and the page, not yet tried on a Mac). CI, pages and release workflows written (not yet run on GitHub).
+on in platforms.json and the page, not yet tried on a Mac), Nintendo Switch homebrew `.nro` (`tools/build-switch` in
+devkitPro's Docker image, `switch/` target and std; the code in the program's section, the game's files in its
+RomFS; plays the first level, not yet run on a console). CI, pages and release workflows written (not yet run on GitHub).
 Open: the game's settings dialog (a property sheet, answered as cancelled: how to offer it is the
 maintainer's decision), a playthrough by hand, the window, the sound and a gamepad tried by hand.
 
