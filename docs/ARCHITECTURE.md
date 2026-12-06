@@ -107,9 +107,10 @@ A thin Rust API between the HLE layer and the host; nothing above it names SDL t
   the **audio mixer** connection (`audio::mix`, 44.1 kHz stereo), render options (full screen, frame limit).
 - **`sdl_app`** (feature `sdl`): the SDL3 window. The guest runs on its own thread; the main thread runs SDL's event
   loop, uploads each new frame into a streaming texture and draws it letterboxed with its proportions kept.
-  The renderer is SDL's GPU renderer where it runs with Vulkan or Metal (`gpu`): OmniScale's shader
-  (`shaders/omniscale.glsl`, translated by `build.rs` with naga) is a custom render state there; elsewhere SDL's
-  usual renderer, and OmniScale on the CPU (`omniscale`).
+  What draws the window (`screen`) is chosen as it opens: SDL's GPU renderer where it runs with Vulkan or
+  Metal (`gpu`; OmniScale's shader, `shaders/omniscale.glsl` translated by `build.rs` with naga, a custom
+  render state there), else OpenGL 3.3 or ES 3.0 drawn by `screen` itself (the shader's GLSL as it is), else
+  SDL's usual renderer with OmniScale on the CPU (`omniscale`).
   Keyboard events become scan codes and virtual keys, the mouse is mapped through the letterboxing, gamepads
   become one joystick, the mixer feeds an SDL audio stream. F11 or Alt+Enter switch to full screen.
 - Without a window (`--headless`, `RC_HEADLESS`) frames are kept for screenshots (`RC_SCREENSHOT`).

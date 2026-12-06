@@ -171,10 +171,12 @@ Status: ✅ done · 🔶 in progress · ⬜ not started
 - [x] OmniScale (SameBoy's, by way of WarioLand3Recomp; Expat licence) at exactly the window's size, from
       the game's 320×200: one shader (`platform/shaders/omniscale.glsl`) on SDL's GPU renderer natively
       (translated by naga at build time to SPIR-V for Vulkan and MSL for Metal; checked on Vulkan, lavapipe),
-      by WebGL2 in the browser (checked in headless Firefox: the same picture as Vulkan's); where there is no
-      Vulkan or Metal (a Direct3D 12 only Windows, the Switch's OpenGL, old Android) on the CPU's threads,
-      the same algorithm (to rounding the same picture; 11 ms a frame at 1080p, 21 ms at 4K on a busy
-      16-thread machine, in the window's thread so the game does not wait)
+      by WebGL2 in the browser (checked in headless Firefox: the same picture as Vulkan's); without Vulkan or
+      Metal (a Direct3D 12 only Windows, the Switch, old Android) on OpenGL 3.3 or ES 3.0, the window drawn by
+      our own GL code (checked with Mesa: GL, ES and Vulkan give the same picture, smooth and sharp the
+      same as SDL's renderer); with none of them on the CPU's threads, the same algorithm (to rounding the
+      same picture; 11 ms a frame at 1080p, 21 ms at 4K on a busy 16-thread machine, in the window's
+      thread so the game does not wait)
 - [ ] OmniScale on Metal (macOS, iOS) seen running: built, not yet tried on a Mac
 - [ ] The game's own settings (its property sheet: keys, joystick buttons, difficulty) offered too
 - [ ] Further improvements decided one by one (decision log), each an option with the original as one choice
@@ -334,6 +336,7 @@ Tracked with answers in [RESEARCH.md](RESEARCH.md):
 | 2026-12-06 | A function called through a table makes its entries functions | Watcom's state handlers: called, and also reached by a jump through the same table |
 | 2026-12-06 | OPTIONS in the pause menu, drawn by the game's own routines in its font and language | the maintainer's request; it looks and works as the game's menus; the hook replaces the menu routine and calls the game's drawing, input and music routines |
 | 2026-12-06 | Portuguese "AJUSTES" for options | the font has no Õ for "OPÇÕES" |
+| 2026-12-06 | OpenGL (3.3 core, ES 3.0) for OmniScale's shader where SDL's GPU renderer has no Vulkan or Metal | the maintainer's request; SDL's own OpenGL renderer takes no custom shaders, so with OpenGL the window is drawn by our code (glow, pure Rust bindings), the shader's GLSL used as it is; chosen before the window opens (`SDL_GPUSupportsShaderFormats`), as an OpenGL window must be made as one |
 | 2026-12-06 | OmniScale as one shader on every GPU (SDL's GPU renderer natively, WebGL2 in the browser), the CPU where there is no Vulkan or Metal | the maintainer's choice; SDL 3.4 runs custom shaders only on its GPU renderer; naga (pure Rust) translates GLSL to SPIR-V and MSL, Direct3D's DXIL would need Microsoft's compiler, so the renderer asks SDL for Vulkan or Metal (Windows gets Vulkan); exact window size on the CPU too, cheaper than the whole-factor version thanks to decisions cached per half row of texels |
 | 2026-12-06 | (superseded by the line above) OmniScale on the CPU natively, as a WebGL2 shader in the browser | the maintainer's request for every system; CPU code runs on all of SDL's (Android, the Switch included) without a shader per graphics API; the browser's player has one thread, too few for the CPU version, and SameBoy's OmniScale is a GLSL shader in the first place |
 | 2026-12-05 | Commits as `TerminShock` (author and committer), messages without AI tools or trailers | the maintainer's rule for the GameRecomp projects |
