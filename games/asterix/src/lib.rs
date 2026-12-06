@@ -102,6 +102,9 @@ fn data_dir() -> Option<PathBuf> {
     return rc_platform::android::bundled_data();
     #[cfg(target_os = "horizon")]
     return Some(PathBuf::from(rc_platform::horizon::PACKAGE_DIR));
+    // The PlayStation Vita: a converter package's files are installed with the program (app0:).
+    #[cfg(target_os = "vita")]
+    return Some(PathBuf::from(rc_platform::vita::PACKAGE_DIR));
     #[allow(unreachable_code)]
     let exe = std::env::current_exe().ok()?;
     if let Some(d) = unpacked(&exe) {
@@ -157,7 +160,7 @@ fn run(a: &Args) -> Result<ExitCode, String> {
             b.table.len()
         ),
         None if code_in_program(EXE).is_some() => {
-            // An iOS or Switch package: the code in the program itself.
+            // An iOS, Switch or Vita package: the code in the program itself.
             let blob = code_in_program(EXE).expect("checked");
             let l = rc_runtime::native::load_in_place(blob)
                 .map_err(|e| format!("the program's code: {e}"))?;
@@ -297,16 +300,39 @@ struct SwitchCode {
 #[used]
 #[link_section = ".text.rcode"]
 static CODE_SECTION: SwitchCode = SwitchCode {
-    mark: switch_mark(),
+    mark: space_mark(SWITCH_CODE),
     rest: [0; SWITCH_CODE - 16],
 };
 
+/// The PlayStation Vita's shell (built without the lifted code): as on the Switch, the
+/// converter writes the game's 32-bit ARM code into this section of the program's text segment
+/// and signs the program again (`rc_convert::vita`); the system maps it executable with the rest
+/// of the program, so nothing is made executable at run time. 4 MiB, page aligned (the game's
+/// code is about 1.3 MB), marked as on the Switch. A program built with the lifted code has none.
+#[cfg(all(target_os = "vita", not(rc_have_generated)))]
+const VITA_CODE: usize = 4 << 20;
+
+#[cfg(all(target_os = "vita", not(rc_have_generated)))]
+#[repr(C, align(4096))]
+struct VitaCode {
+    mark: [u8; 16],
+    rest: [u8; VITA_CODE - 16],
+}
+
+#[cfg(all(target_os = "vita", not(rc_have_generated)))]
+#[used]
+#[link_section = ".text.rcode"]
+static CODE_SECTION: VitaCode = VitaCode {
+    mark: space_mark(VITA_CODE),
+    rest: [0; VITA_CODE - 16],
+};
+
 /// `RCSPACE\0`, the section's size (u32, little-endian), zeros.
-#[cfg(target_os = "horizon")]
-const fn switch_mark() -> [u8; 16] {
+#[cfg(any(target_os = "horizon", all(target_os = "vita", not(rc_have_generated))))]
+const fn space_mark(size: usize) -> [u8; 16] {
     let mut m = [0u8; 16];
     let magic = *b"RCSPACE\0";
-    let size = (SWITCH_CODE as u32).to_le_bytes();
+    let size = (size as u32).to_le_bytes();
     let mut i = 0;
     while i < 8 {
         m[i] = magic[i];
@@ -319,7 +345,7 @@ const fn switch_mark() -> [u8; 16] {
     m
 }
 
-/// The game's code the converter put into the program (iOS, the Switch), if any.
+/// The game's code the converter put into the program (iOS, the Switch, the Vita), if any.
 fn code_in_program(exe: &str) -> Option<&'static [u8]> {
     #[cfg(target_os = "ios")]
     {
@@ -343,7 +369,21 @@ fn code_in_program(exe: &str) -> Option<&'static [u8]> {
         };
         rc_runtime::native::section_blob(section, exe)
     }
-    #[cfg(not(any(target_os = "ios", target_os = "horizon")))]
+    #[cfg(all(target_os = "vita", not(rc_have_generated)))]
+    {
+        // As on the Switch.
+        let section: &'static [u8] = {
+            let p = std::ptr::addr_of!(CODE_SECTION).cast::<u8>();
+            // SAFETY: the static lives for the program and is VITA_CODE bytes; only read.
+            unsafe { std::slice::from_raw_parts(std::ptr::read_volatile(&p), VITA_CODE) }
+        };
+        rc_runtime::native::section_blob(section, exe)
+    }
+    #[cfg(not(any(
+        target_os = "ios",
+        target_os = "horizon",
+        all(target_os = "vita", not(rc_have_generated))
+    )))]
     {
         let _ = exe;
         None

@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! PlayStation Vita: the program's folder on the memory card, `ux0:data/AsterixObelixRecomp`,
-//! holds the game's files (`game/`), the settings, the saves and the log.
+//! holds the settings, the saves, the log and, for a program built from source, the game's
+//! files (`game/`); a converter package carries them in its own folder (`app0:data/game`).
 
 use std::ffi::c_void;
 use std::path::PathBuf;
+
+/// Where a converter package's files are: installed with the program (`data/game/`).
+pub const PACKAGE_DIR: &str = "app0:data";
 
 /// The program's folder: settings, saves, `log.txt`, and the game's files in `game/`.
 pub fn data_dir() -> PathBuf {

@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # Build the PlayStation Vita program: a homebrew package (.vpk) with SDL3, the game program, its
-# icon and its system file (param.sfo).
+# icon and its system file (param.sfo); or the converter's shell.
 #
 #   tools/build-vita OUT.vpk [CARGO_PROFILE]
+#   tools/build-vita --shell OUT.zip [CARGO_PROFILE]
 #
 # With the lifted code in generated/ (`recomp lift`) the game's code is compiled into the
-# program, as in a desktop build; without it the program only says so. The game's files are
-# read from ux0:data/AsterixObelixRecomp/game (docs/DEVELOPMENT.md, PlayStation Vita). The
-# converter makes no Vita packages: Cranelift has no 32-bit ARM back end, so the native code it
-# makes for the other systems cannot run here. RC_VITA_RUSTFLAGS adds flags for the program's
-# Rust (std included), e.g. `-C target-feature=-neon`.
+# program, as in a desktop build, and the game's files are read from
+# ux0:data/AsterixObelixRecomp/game (docs/DEVELOPMENT.md, PlayStation Vita). Without it the
+# program has an empty code section that the converter fills with the game's 32-bit ARM code
+# (rc_convert::vita): --shell writes what `recomp template --system vita` takes, a zip with the
+# program as the Vita's ELF (eboot.velf, which the converter makes into eboot.bin), sce_sys/ and
+# LICENSES.txt. RC_VITA_RUSTFLAGS adds flags for the program's Rust (std included), e.g.
+# `-C target-feature=-neon`.
 #
 # Runs inside VitaSDK's Docker image (arm-vita-eabi-gcc, newlib, the Vita's stub libraries,
 # vita-elf-create, vita-make-fself, vita-mksfoex, vita-pack-vpk; pinned in docs/DEVELOPMENT.md
@@ -25,6 +28,15 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 root=$PWD
+shell=
+if [ "${1:-}" = --shell ]; then
+    shell=1
+    shift
+    if [ -d generated ]; then
+        echo "build-vita: --shell builds the program without the lifted code: move generated/ away" >&2
+        exit 1
+    fi
+fi
 out=${1:?output .vpk}
 case "$out" in /*) ;; *) out=$root/$out ;; esac
 profile=${2:-dist}
@@ -93,7 +105,6 @@ cd "$root"
 # The Vita's program (eboot.bin), its system file and icon (128 pixels, drawn by `recomp icon`;
 # the Vita takes only 8-bit palette PNGs), packed into the .vpk.
 vita-elf-create "$elf" "$work/asterix.velf" > /dev/null
-vita-make-fself -s -c "$work/asterix.velf" "$work/eboot.bin" > /dev/null
 version=$(cut -d. -f1-2 VERSION)
 vita-mksfoex -s TITLE_ID=ASTX00001 -s APP_VER="$(printf '%05.2f' "$version")" \
     -d ATTRIBUTE2=12 "Astérix & Obélix" "$work/param.sfo"
@@ -108,6 +119,22 @@ vita-mksfoex -s TITLE_ID=ASTX00001 -s APP_VER="$(printf '%05.2f' "$version")" \
     cat LICENSES/GeneralUser-GS.txt
 } > "$work/LICENSES.txt"
 mkdir -p "$(dirname "$out")"
+if [ -n "$shell" ]; then
+    # The converter's shell: the ELF with its empty code section, the system file, the icon and
+    # the licences.
+    python3 - "$out" "$work" <<'PY'
+import sys, zipfile
+out, work = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+    z.write(f"{work}/asterix.velf", "eboot.velf")
+    z.write(f"{work}/param.sfo", "sce_sys/param.sfo")
+    z.write(f"{work}/icon0.png", "sce_sys/icon0.png")
+    z.write(f"{work}/LICENSES.txt", "LICENSES.txt")
+PY
+    echo "build-vita: $out ($(du -h "$out" | cut -f1))"
+    exit 0
+fi
+vita-make-fself -s -c "$work/asterix.velf" "$work/eboot.bin" > /dev/null
 vita-pack-vpk -s "$work/param.sfo" -b "$work/eboot.bin" -a "$work/icon0.png=sce_sys/icon0.png" \
     -a "$work/LICENSES.txt=LICENSES.txt" "$out" > /dev/null
 echo "build-vita: $out ($(du -h "$out" | cut -f1))"
