@@ -187,11 +187,17 @@ fn draw_at(c: &mut Cpu, x: u32, y: u32, p: u32) {
     call_guest(c, DRAW_STRING, &[]);
 }
 
-/// The chosen entry's wobble this frame, as the game's menus have it.
-fn wobble(c: &Cpu) -> u32 {
+/// The chosen entry's wobble this frame, as the game's menus have it: a signed offset (the
+/// table holds negative ones too).
+fn wobble(c: &Cpu) -> i32 {
     let m = c.mem();
     let k = (m.ld32(FRAMES).wrapping_mul(2)) & 0x3c;
-    m.ld32(WOBBLE + k)
+    m.ld32(WOBBLE + k) as i32
+}
+
+/// `x` moved by `offset`, as the game's own `add` does (two's complement, wrapping).
+fn shifted(x: u32, offset: i32) -> u32 {
+    x.wrapping_add_signed(offset)
 }
 
 /// About the width of a text in the font (its glyphs are 6 to 9 pixels wide), to centre it.
@@ -267,16 +273,26 @@ fn pause_menu(c: &mut Cpu) {
         let cont = m.ld32(CONTINUE_TEXTS + 4 * lang as u32);
         let leave = m.ld32(EXIT_TEXTS + 4 * lang as u32);
         // The original's places (its texts are padded to be centred there), OPTIONS between.
-        draw_at(c, 0x80 + if chosen == 0 { w } else { 0 }, 0x5f, cont);
+        draw_at(
+            c,
+            shifted(0x80, if chosen == 0 { w } else { 0 }),
+            0x5f,
+            cont,
+        );
         let opt = font::encode(OPTIONS[lang]);
         draw(
             c,
             0,
-            centred(&opt) + if chosen == 1 { w } else { 0 },
+            shifted(centred(&opt), if chosen == 1 { w } else { 0 }),
             0x69,
             &opt,
         );
-        draw_at(c, 0x90 + if chosen == 2 { w } else { 0 }, 0x73, leave);
+        draw_at(
+            c,
+            shifted(0x90, if chosen == 2 { w } else { 0 }),
+            0x73,
+            leave,
+        );
         call_guest(c, PRESENT, &[]);
     };
     let m = c.mem();
@@ -412,7 +428,7 @@ fn options_page(c: &mut Cpu) {
             draw(
                 c,
                 1 + 2 * i as u32,
-                x + shift,
+                shifted(x, shift),
                 y,
                 &font::encode(label(e, lang)),
             );
@@ -466,6 +482,13 @@ mod tests {
                 assert!(e.len() <= 22, "{s:?} is too long");
             }
         }
+    }
+
+    #[test]
+    fn the_wobble_moves_both_ways() {
+        assert_eq!(shifted(0x80, 3), 0x83);
+        assert_eq!(shifted(0x80, -2), 0x7e);
+        assert_eq!(shifted(0x80, 0xffff_fffe_u32 as i32), 0x7e);
     }
 
     #[test]
