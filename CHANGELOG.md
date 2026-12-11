@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The converter page and the browser player in the CD's six languages (English, French, German, Spanish,
+  Italian, Portuguese), the browser's, English where it is none of them (`?lang=` chooses one).
+- Downloading the CD from archive.org is accepted first, in a red banner on the converter page, on every visit;
+  your own copy can be chosen without it.
+
 ## 1.0.0 (2026-12-06)
 
 The first release: *Astérix & Obélix* (Infogrames, 2001; the Windows version) as a native program for
