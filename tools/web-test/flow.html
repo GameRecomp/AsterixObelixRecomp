@@ -51,7 +51,8 @@ if (params.get('cfg')) {
 }
 const rc = [...params].filter(([k]) => k.startsWith('RC_')).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 const f = document.getElementById('f');
-f.src = `/play.html?game=asterix&${rc}`;
+// The player in English (it speaks the browser's language): the run's end is told by its text.
+f.src = `/play.html?game=asterix&lang=en&${rc}`;
 await new Promise((r) => { f.onload = r; });
 const win = f.contentWindow;
 const orig = win.console.log.bind(win.console);

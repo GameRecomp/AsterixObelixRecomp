@@ -17,7 +17,7 @@ export const GAMES = {
     name: 'Astérix & Obélix',
     full: 'Astérix & Obélix (Infogrames, 2001)',
     stem: 'Asterix',
-    size: 'about 60 MiB',
+    size: '60 MiB',
     web: 'asterix',
     icon: 'asterix.svg',
     // One CD for every language: the game asks for the language when it starts (the browser's is

@@ -13,11 +13,15 @@
 // - The game's mouse pointer is the canvas's cursor (CSS), as natively the system's.
 import { gameOf, showIcon } from './games.js';
 import { createScaler, halve } from './scale.js';
+import { t, translatePage } from './i18n.js';
 import { run } from './player.js';
 
 const GAME = gameOf(window.location);
 const USER_DIR = `${GAME.id}-user`;
 const $ = (id) => document.getElementById(id);
+
+// The page in the browser's language.
+translatePage();
 const PREFS = `${GAME.id}.player`;
 
 /* DirectInput scan code and Windows virtual key of a KeyboardEvent.code. */
@@ -62,7 +66,7 @@ function describe(e) {
 
 function fail(text) {
   $('overlay').hidden = false;
-  $('status').textContent = 'The game stopped.';
+  $('status').textContent = t('stopped');
   $('error').textContent = text;
   $('error').hidden = false;
   $('start').hidden = true;
@@ -586,7 +590,7 @@ function updateCode() {
       const m = e.data;
       if (m.type === 'progress') {
         const pct = m.total ? ` ${Math.floor((100 * m.done) / m.total)} %` : '';
-        $('status').textContent = `This version makes new code for the game (${m.stage})${pct}…`;
+        $('status').textContent = t('new_code', { stage: m.stage, pct });
       } else if (m.type === 'done') {
         worker.terminate();
         resolve(m.updated);
@@ -602,16 +606,18 @@ function updateCode() {
 
 async function start() {
   $('start').disabled = true;
-  $('status').textContent = 'Starting…';
+  $('status').textContent = t('starting');
   try {
     if (await updateCode()) game = await findGame();
-    $('status').textContent = 'Starting…';
+    $('status').textContent = t('starting');
     const r = await fetch('player/asterix.wasm');
     if (!r.ok) throw new Error(`This site has no player for ${GAME.name} yet (player/asterix.wasm: ${r.status}).`);
     const runtime = await r.arrayBuffer();
     const user = await loadUser(game.root);
     const fs = gameFs(game, user, (err) => {
-      $('saved').textContent = err ? `Not saved: ${err.message || err}` : `Saved ${new Date().toLocaleTimeString()}`;
+      $('saved').textContent = err
+        ? t('not_saved', { err: err.message || err })
+        : t('saved_at', { time: new Date().toLocaleTimeString() });
     });
     const canvas = $('canvas');
     const ctx = canvas.getContext('2d');
@@ -698,7 +704,7 @@ async function start() {
       exit: (code) => {
         fs.save();
         $('overlay').hidden = false;
-        $('status').textContent = code === 0 ? 'The game has ended.' : `The game stopped (${code}).`;
+        $('status').textContent = code === 0 ? t('ended') : t('stopped_code', { code });
         $('start').hidden = true;
       },
     });
@@ -724,7 +730,7 @@ async function start() {
 async function main() {
   const prefs = loadPrefs();
   showIcon(GAME);
-  document.title = `${GAME.name} Player`;
+  document.title = t('player_title', { name: GAME.name });
   $('title').textContent = GAME.full || GAME.name;
   $('sharp').checked = !!prefs.sharp;
   document.body.classList.toggle('sharp', !!prefs.sharp);
@@ -741,19 +747,20 @@ async function main() {
   });
   $('start').addEventListener('click', start);
   if (!canPlay()) {
-    $('status').textContent = 'This browser cannot run the game: it needs WebAssembly stack switching (JSPI), '
-      + 'which current versions of Chrome, Edge and Firefox have.';
+    $('status').textContent = t('cannot_run');
     return;
   }
   try {
     game = await findGame();
   } catch (_) {
-    $('status').textContent = 'The game is not in this browser yet. Convert it for "Browser" on the converter page first.';
+    $('status').textContent = t('not_converted');
     $('convert').hidden = false;
     return;
   }
   $('title').textContent = game.info.title;
-  $('status').textContent = `${game.info.release}, converted on ${new Date(game.info.converted).toLocaleDateString()}.`;
+  $('status').textContent = t('converted_on', {
+    release: game.info.release, when: new Date(game.info.converted).toLocaleDateString(),
+  });
   $('start').hidden = false;
   navigator.storage?.persist?.().catch(() => {});
 }
