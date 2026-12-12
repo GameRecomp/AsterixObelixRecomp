@@ -56,7 +56,8 @@ recomp convert --system linux --download asterix --language multi    # or fetch 
 ```
 
 (or `windows`, `windows-arm64`, `macos`, `linux-arm64`, `android`, `ios`, `switch`, `vita`). A Linux AppImage
-starts as it is, or with `--appimage-extract-and-run` where FUSE is missing.
+starts as it is, or with `--appimage-extract-and-run` where FUSE is missing. Before it downloads, `recomp` shows
+the notice on the game's copyright, to accept with `yes`.
 
 **On a Nintendo Switch** that runs homebrew: copy `Asterix-switch.nro` to `/switch/` on the SD card and start
 it from the homebrew menu (best opened over a game, holding R, which gives it the console's full memory). The
